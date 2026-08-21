@@ -58,9 +58,12 @@
     gap:8px;
     background:var(--ink);
   }
-  .grid.layout-grid2x2{grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;aspect-ratio:1/1;}
-  .grid.layout-vert{grid-template-columns:1fr;grid-template-rows:repeat(4,1fr);aspect-ratio:0.62/1;}
-  .grid.layout-horiz{grid-template-columns:repeat(4,1fr);grid-template-rows:1fr;aspect-ratio:2.6/1;}
+  /* 出力比がプレビューの外枠を決め、レイアウトは中の割り方だけを決める */
+  .grid.ratio-square{aspect-ratio:1/1;}
+  .grid.ratio-wide{aspect-ratio:16/9;}
+  .grid.layout-grid2x2{grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;}
+  .grid.layout-vert{grid-template-columns:1fr;grid-template-rows:repeat(4,1fr);}
+  .grid.layout-horiz{grid-template-columns:repeat(4,1fr);grid-template-rows:1fr;}
 
   .cell{
     position:relative;
@@ -121,7 +124,7 @@
     gap:10px;
     justify-content:center;
   }
-  .layout-btn{
+  .layout-btn,.ratio-btn{
     background:var(--ink-soft);
     color:var(--text-lt);
     border:1px solid #38354a;
@@ -131,10 +134,17 @@
     font-size:13px;
     cursor:pointer;
   }
-  .layout-btn.active{
+  .layout-btn.active,.ratio-btn.active{
     background:var(--teal);
     border-color:var(--teal);
     color:#f1ede1;
+  }
+  .controls-label{
+    text-align:center;
+    color:var(--text-mut);
+    font-size:11px;
+    letter-spacing:0.08em;
+    margin:18px 0 -4px;
   }
 
   .stamp-btn{
@@ -235,7 +245,7 @@
 
 <main>
   <div class="panel-frame">
-    <div class="grid layout-grid2x2" id="grid">
+    <div class="grid ratio-square layout-grid2x2" id="grid">
       <div class="cell" data-i="0"><div class="num">01</div><div class="plus"><b>＋</b>タップして追加</div></div>
       <div class="cell" data-i="1"><div class="num">02</div><div class="plus"><b>＋</b>タップして追加</div></div>
       <div class="cell" data-i="2"><div class="num">03</div><div class="plus"><b>＋</b>タップして追加</div></div>
@@ -246,6 +256,13 @@
     </div>
   </div>
 
+  <p class="controls-label">出力サイズ</p>
+  <div class="controls">
+    <button class="ratio-btn active" data-ratio="square">1:1 正方形</button>
+    <button class="ratio-btn" data-ratio="wide">16:9 ワイド</button>
+  </div>
+
+  <p class="controls-label">レイアウト</p>
   <div class="controls">
     <button class="layout-btn active" data-layout="grid2x2">田 グリッド</button>
     <button class="layout-btn" data-layout="vert">縦一列</button>
@@ -260,7 +277,7 @@
 </main>
 
 <footer>
-  画像はブラウザ内(canvas)で合成され、サーバーには送信されません。出力はPNG形式です。
+  画像はブラウザ内(canvas)で合成され、サーバーには送信されません。出力はJPEG形式（1:1は2048×2048、16:9は1920×1080）です。
 </footer>
 
 <input type="file" id="fileInput" accept="image/*">
@@ -271,14 +288,20 @@
     <img id="resultImg" alt="合成した画像">
     <p>iPhoneの方：画像を<b>長押し</b>して「写真に追加」を選ぶと保存できます。</p>
     <div class="overlay-actions">
-      <a id="resultDownload" download="yonkoma.png">ダウンロード</a>
+      <a id="resultDownload" download="yonkoma.jpg">ダウンロード</a>
       <button id="resultClose">閉じる</button>
     </div>
   </div>
 </div>
 
 <script>
-const state = { images: [null,null,null,null], layout: 'grid2x2' };
+// 出力サイズ。1:1は2の累乗でVRChatのテクスチャ圧縮に、16:9は動画プレイヤーの実解像度に合わせている。
+// どちらもXの上限4096px以内なので原寸が保持される。
+const OUTPUT = {
+  square: { w:2048, h:2048, label:'2048×2048' },
+  wide:   { w:1920, h:1080, label:'1920×1080' },
+};
+const state = { images: [null,null,null,null], layout: 'grid2x2', ratio: 'square' };
 const grid = document.getElementById('grid');
 const fileInput = document.getElementById('fileInput');
 const captionInput = document.getElementById('caption');
@@ -326,15 +349,26 @@ function loadFile(file, index){
   reader.readAsDataURL(file);
 }
 
-// -- layout switching --
-document.querySelectorAll('.layout-btn').forEach(btn=>{
-  btn.addEventListener('click', ()=>{
-    document.querySelectorAll('.layout-btn').forEach(b=>b.classList.remove('active'));
-    btn.classList.add('active');
-    state.layout = btn.dataset.layout;
-    grid.className = 'grid layout-' + state.layout;
+// -- layout / ratio switching --
+function bindPicker(selector, key){
+  document.querySelectorAll(selector).forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      document.querySelectorAll(selector).forEach(b=>b.classList.remove('active'));
+      btn.classList.add('active');
+      state[key] = btn.dataset[key];
+      grid.className = `grid ratio-${state.ratio} layout-${state.layout}`;
+      updateHint();
+    });
   });
-});
+}
+bindPicker('.layout-btn','layout');
+bindPicker('.ratio-btn','ratio');
+
+const hint = document.querySelector('.hint');
+function updateHint(){
+  hint.textContent = `4枚そろうとスタンプが押せます（出力 ${OUTPUT[state.ratio].label} / JPEG）`;
+}
+updateHint();
 
 function updateStampState(){
   const full = state.images.every(i=>i !== null);
@@ -360,21 +394,37 @@ downloadBtn.addEventListener('click', ()=>{
   resultOverlay.classList.add('open');
 });
 
+// 出力サイズ・レイアウト・キャプション有無から、描画に必要な寸法をすべて出す。
+function gridMetrics(ratio, layout, hasCaption){
+  const {w:W, h:H} = OUTPUT[ratio];
+  // 余白・装飾は出力サイズに比例させる。比率が変わっても見た目の太さが揃う。
+  const unit = (W + H) / 2;
+  const outer = Math.round(unit*0.023);
+  const gutter = Math.round(unit*0.012);
+  // ponytail: キャプションは下部の帯を固定量で削るだけ。プレビューには反映されず折り返しも無い。
+  // テキストはフェーズ4でまとめて作り直す前提の暫定実装。
+  const capH = hasCaption ? Math.round(unit*0.09) : 0;
+
+  const [cols,rows] = layout === 'grid2x2' ? [2,2]
+                    : layout === 'vert'    ? [1,4]
+                    : [4,1];
+
+  const areaW = W - outer*2;
+  const areaH = H - outer*2 - capH;
+  return {
+    W,H,unit,outer,gutter,capH,cols,rows,areaW,areaH,
+    cellW: (areaW - gutter*(cols-1)) / cols,
+    cellH: (areaH - gutter*(rows-1)) / rows,
+  };
+}
+
 function compose(){
   const canvas = document.getElementById('workCanvas');
   const ctx = canvas.getContext('2d');
 
-  const gutter = 14, outer = 44;
   const caption = captionInput.value.trim();
-  const capH = caption ? 90 : 0;
-  let cols, rows, cellW, cellH;
-
-  if(state.layout === 'grid2x2'){ cols=2; rows=2; cellW=480; cellH=480; }
-  else if(state.layout === 'vert'){ cols=1; rows=4; cellW=340; cellH=340; }
-  else { cols=4; rows=1; cellW=340; cellH=340; }
-
-  const W = outer*2 + cellW*cols + gutter*(cols-1);
-  const H = outer*2 + cellH*rows + gutter*(rows-1) + capH;
+  const {W,H,unit,outer,gutter,capH,cols,rows,areaW,areaH,cellW,cellH}
+    = gridMetrics(state.ratio, state.layout, !!caption);
   canvas.width = W; canvas.height = H;
 
   // paper background
@@ -382,6 +432,7 @@ function compose(){
   ctx.fillRect(0,0,W,H);
 
   // panels
+  const stampR = Math.round(unit*0.011);
   state.images.forEach((img,i)=>{
     const c = i % cols, r = Math.floor(i/cols);
     const x = outer + c*(cellW+gutter);
@@ -389,27 +440,30 @@ function compose(){
     drawCover(ctx, img, x, y, cellW, cellH);
 
     // number stamp
+    const sx = x + stampR*1.4, sy = y + stampR*1.4;
     ctx.beginPath();
     ctx.fillStyle = '#c1442d';
-    ctx.arc(x+22, y+22, 16, 0, Math.PI*2);
+    ctx.arc(sx, sy, stampR, 0, Math.PI*2);
     ctx.fill();
     ctx.fillStyle = '#e7e0cf';
-    ctx.font = '700 13px "Space Grotesk", sans-serif';
+    ctx.font = `700 ${Math.round(stampR*0.82)}px "Space Grotesk", sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(String(i+1).padStart(2,'0'), x+22, y+23);
+    ctx.fillText(String(i+1).padStart(2,'0'), sx, sy);
   });
 
   // caption
   if(caption){
     ctx.fillStyle = '#15131c';
-    ctx.font = '500 26px "Zen Kaku Gothic New", sans-serif';
+    ctx.font = `500 ${Math.round(unit*0.028)}px "Zen Kaku Gothic New", sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(caption, W/2, H - capH/2, W - outer*2);
+    ctx.fillText(caption, W/2, outer + areaH + capH/2, areaW);
   }
 
-  return canvas.toDataURL('image/png');
+  // Xは5MB超を受け付けず、2048²の写真をPNGで出すと簡単に超える。
+  // そのうえX側でどのみちJPEG(q85)に再変換されるので、PNGで出す意味がない。
+  return canvas.toDataURL('image/jpeg', 0.92);
 }
 
 function drawCover(ctx, img, x, y, w, h){
@@ -419,6 +473,21 @@ function drawCover(ctx, img, x, y, w, h){
   if(ir > tr){ sh = img.height; sw = sh*tr; sx=(img.width-sw)/2; sy=0; }
   else { sw = img.width; sh = sw/tr; sx=0; sy=(img.height-sh)/2; }
   ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
+}
+
+// -- self check: ?selftest=1 を付けて開くと寸法の整合をコンソールで検証する --
+if(new URLSearchParams(location.search).has('selftest')){
+  for(const ratio of Object.keys(OUTPUT))
+  for(const layout of ['grid2x2','vert','horiz'])
+  for(const cap of [false,true]){
+    const m = gridMetrics(ratio, layout, cap), id = `${ratio}/${layout}/cap=${cap}`;
+    const usedW = m.outer*2 + m.cellW*m.cols + m.gutter*(m.cols-1);
+    const usedH = m.outer*2 + m.cellH*m.rows + m.gutter*(m.rows-1) + m.capH;
+    console.assert(Math.abs(usedW - m.W) < 0.01, `幅が出力サイズと一致しない ${id}`, usedW, m.W);
+    console.assert(Math.abs(usedH - m.H) < 0.01, `高さが出力サイズと一致しない ${id}`, usedH, m.H);
+    console.assert(m.cellW > 0 && m.cellH > 0, `セルが潰れている ${id}`, m);
+  }
+  console.log('selftest done');
 }
 </script>
 </body>

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>よんコマ | 4枚を1枚にまとめる</title>
+<title>よんコマ | 写真を1枚にまとめる</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700;900&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
 <style>
@@ -53,24 +53,23 @@
     padding:20px;
     box-shadow:0 20px 40px -12px rgba(0,0,0,0.6);
   }
+  /* プレビューは出力比そのままの紙。セルは canvas と同じ数値を % にして置くので、
+     見たままが出力される（余白の出方も含めて一致する） */
   .grid{
-    display:grid;
-    gap:8px;
-    background:var(--ink);
+    position:relative;
+    background:var(--paper);
   }
-  /* 出力比がプレビューの外枠を決め、レイアウトは中の割り方だけを決める */
   .grid.ratio-square{aspect-ratio:1/1;}
   .grid.ratio-wide{aspect-ratio:16/9;}
-  .grid.layout-grid2x2{grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;}
-  .grid.layout-vert{grid-template-columns:1fr;grid-template-rows:repeat(4,1fr);}
-  .grid.layout-horiz{grid-template-columns:repeat(4,1fr);grid-template-rows:1fr;}
 
   .cell{
-    position:relative;
+    position:absolute;
     background:var(--paper-dim);
     overflow:hidden;
     cursor:pointer;
   }
+  .cell.has-img.fit-contain{background:var(--paper);}
+  .cell.fit-contain img{object-fit:contain;}
   .cell img{
     position:absolute;inset:0;
     width:100%;height:100%;
@@ -124,7 +123,7 @@
     gap:10px;
     justify-content:center;
   }
-  .layout-btn,.ratio-btn{
+  .layout-btn,.ratio-btn,.count-btn,.mode-btn{
     background:var(--ink-soft);
     color:var(--text-lt);
     border:1px solid #38354a;
@@ -134,7 +133,7 @@
     font-size:13px;
     cursor:pointer;
   }
-  .layout-btn.active,.ratio-btn.active{
+  .layout-btn.active,.ratio-btn.active,.count-btn.active,.mode-btn.active{
     background:var(--teal);
     border-color:var(--teal);
     color:#f1ede1;
@@ -240,21 +239,19 @@
 
 <header>
   <h1>よん<span>コマ</span></h1>
-  <p>写真を4枚選ぶだけ。旅や集会の思い出を、1枚の画像にまとめて持ち帰れます。<br>処理はすべてこの画面の中だけで完結し、どこにもアップロードされません。</p>
+  <p>写真を1〜4枚選ぶだけ。旅や集会の思い出を、1枚の画像にまとめて持ち帰れます。<br>処理はすべてこの画面の中だけで完結し、どこにもアップロードされません。</p>
 </header>
 
 <main>
   <div class="panel-frame">
-    <div class="grid ratio-square layout-grid2x2" id="grid">
-      <div class="cell" data-i="0"><div class="num">01</div><div class="plus"><b>＋</b>タップして追加</div></div>
-      <div class="cell" data-i="1"><div class="num">02</div><div class="plus"><b>＋</b>タップして追加</div></div>
-      <div class="cell" data-i="2"><div class="num">03</div><div class="plus"><b>＋</b>タップして追加</div></div>
-      <div class="cell" data-i="3"><div class="num">04</div><div class="plus"><b>＋</b>タップして追加</div></div>
-    </div>
+    <div class="grid ratio-square" id="grid"></div>
     <div class="caption-row">
       <input id="caption" type="text" maxlength="40" placeholder="キャプション（例：Silver Week LA 2026）">
     </div>
   </div>
+
+  <p class="controls-label">枚数</p>
+  <div class="controls" id="countRow"></div>
 
   <p class="controls-label">出力サイズ</p>
   <div class="controls">
@@ -263,10 +260,13 @@
   </div>
 
   <p class="controls-label">レイアウト</p>
+  <div class="controls" id="layoutRow"></div>
+
+  <p class="controls-label">写真の見せ方</p>
   <div class="controls">
-    <button class="layout-btn active" data-layout="grid2x2">田 グリッド</button>
-    <button class="layout-btn" data-layout="vert">縦一列</button>
-    <button class="layout-btn" data-layout="horiz">横一列</button>
+    <button class="mode-btn" data-mode="nocrop">全体を見せる</button>
+    <button class="mode-btn active" data-mode="balanced">バランス</button>
+    <button class="mode-btn" data-mode="full">余白なし</button>
   </div>
 
   <button class="stamp-btn" id="downloadBtn">
@@ -280,7 +280,7 @@
   画像はブラウザ内(canvas)で合成され、サーバーには送信されません。出力はJPEG形式（1:1は2048×2048、16:9は1920×1080）です。
 </footer>
 
-<input type="file" id="fileInput" accept="image/*">
+<input type="file" id="fileInput" accept="image/*" multiple>
 <canvas id="workCanvas" style="display:none"></canvas>
 
 <div class="overlay" id="resultOverlay">
@@ -301,81 +301,238 @@ const OUTPUT = {
   square: { w:2048, h:2048, label:'2048×2048' },
   wide:   { w:1920, h:1080, label:'1920×1080' },
 };
-const state = { images: [null,null,null,null], layout: 'grid2x2', ratio: 'square' };
+
+// 枚数ごとのレイアウト候補。すべて均等グリッド（セルの大きさが全部同じ）。
+// 大小混在のレイアウトはセル比を写真に合わせる仕組みと噛み合わないので採用していない。
+const LAYOUTS = {
+  1: [{id:'single', label:'1枚',       cols:1, rows:1}],
+  2: [{id:'row2',   label:'横に並べる', cols:2, rows:1},
+      {id:'col2',   label:'縦に並べる', cols:1, rows:2}],
+  3: [{id:'row3',   label:'横に並べる', cols:3, rows:1},
+      {id:'col3',   label:'縦に並べる', cols:1, rows:3}],
+  4: [{id:'grid4',  label:'田グリッド', cols:2, rows:2},
+      {id:'row4',   label:'横に並べる', cols:4, rows:1},
+      {id:'col4',   label:'縦に並べる', cols:1, rows:4}],
+};
+
+// 写真の見せ方。セルの形の決め方と、セルへの入れ方の組み合わせ。
+//   nocrop   … セル比を写真に合わせ、はみ出す分も余白にして全部見せる
+//   balanced … セル比を写真に合わせて切り抜く。写真の向きが揃っていれば切り取りゼロ
+//   full     … 出力を埋めるようにセルを広げて切り抜く。余白は出ないが一番切れる
+const MODES = {
+  nocrop:   { aspect:'auto', fit:'contain' },
+  balanced: { aspect:'auto', fit:'cover'   },
+  full:     { aspect:'fill', fit:'cover'   },
+};
+
+const state = {
+  count: 4,
+  images: [null,null,null,null],
+  ratio: 'square',
+  layout: 'grid4',
+  mode: 'balanced',
+};
+
 const grid = document.getElementById('grid');
 const fileInput = document.getElementById('fileInput');
 const captionInput = document.getElementById('caption');
 const downloadBtn = document.getElementById('downloadBtn');
+const hint = document.querySelector('.hint');
 let activeSlot = null;
 
-// -- slot interaction --
-grid.querySelectorAll('.cell').forEach(cell=>{
-  cell.addEventListener('click', ()=>{
-    activeSlot = parseInt(cell.dataset.i,10);
-    fileInput.click();
-  });
-  cell.addEventListener('dragover', e=>{e.preventDefault(); cell.classList.add('dragover');});
+// -- 寸法計算 --------------------------------------------------------------
+// 出力サイズ・レイアウト・見せ方から、canvas と プレビューの両方が使う寸法を出す。
+// 1か所で計算しているので、プレビューと出力がずれない。
+
+function layoutOf(){
+  return LAYOUTS[state.count].find(l=>l.id===state.layout) || LAYOUTS[state.count][0];
+}
+
+// 入っている写真の向きからセル比を決める。
+// 縦横が混在している場合は単一のセル比では解決しないので、正方形に寄せて左右均等に切る。
+function autoCellAspect(){
+  const ars = state.images.slice(0, state.count).filter(Boolean).map(i=>i.width/i.height);
+  if(!ars.length) return 1;
+  if(ars.some(a=>a>1) && ars.some(a=>a<1)) return 1;
+  ars.sort((a,b)=>a-b);
+  return ars[Math.floor(ars.length/2)]; // 中央値。3:2と4:3が混ざっても極端に寄らない
+}
+
+function metrics(){
+  const {w:W, h:H} = OUTPUT[state.ratio];
+  const {cols, rows} = layoutOf();
+  const {aspect, fit} = MODES[state.mode];
+
+  // 余白・装飾は出力サイズに比例させる。比率が変わっても見た目の太さが揃う。
+  const unit = (W + H) / 2;
+  const outer = Math.round(unit*0.023);
+  const gutter = Math.round(unit*0.012);
+  // ponytail: キャプションは下部の帯を固定量で削るだけ。折り返しも無い。
+  // テキストはフェーズ4でまとめて作り直す前提の暫定実装。
+  const capH = captionInput.value.trim() ? Math.round(unit*0.09) : 0;
+
+  const areaW = W - outer*2;
+  const areaH = H - outer*2 - capH;
+  const maxCellW = (areaW - gutter*(cols-1)) / cols;
+  const maxCellH = (areaH - gutter*(rows-1)) / rows;
+
+  let cellW, cellH;
+  if(aspect === 'fill'){
+    cellW = maxCellW; cellH = maxCellH;
+  } else {
+    // セル比を保ったまま、幅と高さの両方に収まる最大サイズを取る
+    const a = autoCellAspect();
+    cellH = Math.min(maxCellH, maxCellW/a);
+    cellW = cellH * a;
+  }
+
+  // セルの塊を紙の中央に置く。余った紙がそのまま余白になる。
+  const blockW = cellW*cols + gutter*(cols-1);
+  const blockH = cellH*rows + gutter*(rows-1);
+  const x0 = outer + (areaW - blockW)/2;
+  const y0 = outer + (areaH - blockH)/2;
+
+  return {W,H,unit,outer,gutter,capH,cols,rows,areaW,areaH,cellW,cellH,blockW,blockH,x0,y0,fit};
+}
+
+function cellRect(m, i){
+  return {
+    x: m.x0 + (i % m.cols)*(m.cellW + m.gutter),
+    y: m.y0 + Math.floor(i / m.cols)*(m.cellH + m.gutter),
+    w: m.cellW, h: m.cellH,
+  };
+}
+
+// -- プレビュー ------------------------------------------------------------
+
+function renderPreview(){
+  const m = metrics();
+  grid.className = `grid ratio-${state.ratio}`;
+  grid.innerHTML = '';
+  const pct = (v, total)=> (v/total*100) + '%';
+
+  for(let i=0; i<state.count; i++){
+    const r = cellRect(m, i);
+    const cell = document.createElement('div');
+    cell.className = 'cell fit-' + m.fit;
+    cell.dataset.i = i;
+    cell.style.left = pct(r.x, m.W);
+    cell.style.top = pct(r.y, m.H);
+    cell.style.width = pct(r.w, m.W);
+    cell.style.height = pct(r.h, m.H);
+
+    const num = document.createElement('div');
+    num.className = 'num';
+    num.textContent = String(i+1).padStart(2,'0');
+    cell.appendChild(num);
+
+    if(state.images[i]){
+      cell.classList.add('has-img');
+      const tag = document.createElement('img');
+      tag.src = state.images[i].src;
+      cell.appendChild(tag);
+    } else {
+      const plus = document.createElement('div');
+      plus.className = 'plus';
+      plus.innerHTML = '<b>＋</b>タップして追加';
+      cell.appendChild(plus);
+    }
+
+    bindCell(cell);
+    grid.appendChild(cell);
+  }
+  updateStampState();
+}
+
+function bindCell(cell){
+  const i = parseInt(cell.dataset.i, 10);
+  cell.addEventListener('click', ()=>{ activeSlot = i; fileInput.click(); });
+  cell.addEventListener('dragover', e=>{ e.preventDefault(); cell.classList.add('dragover'); });
   cell.addEventListener('dragleave', ()=> cell.classList.remove('dragover'));
   cell.addEventListener('drop', e=>{
     e.preventDefault();
     cell.classList.remove('dragover');
-    const f = e.dataTransfer.files[0];
-    if(f) loadFile(f, parseInt(cell.dataset.i,10));
+    loadFiles(e.dataTransfer.files, i);
   });
-});
+}
 
-fileInput.addEventListener('change', e=>{
-  const f = e.target.files[0];
-  if(f && activeSlot !== null) loadFile(f, activeSlot);
-  fileInput.value = '';
-});
+// -- 画像の読み込み --------------------------------------------------------
+
+function loadFiles(files, startIndex){
+  [...files].filter(f=>f.type.startsWith('image/'))
+    .slice(0, state.count - startIndex)
+    .forEach((file, n)=> loadFile(file, startIndex + n));
+}
 
 function loadFile(file, index){
-  if(!file.type.startsWith('image/')) return;
   const reader = new FileReader();
   reader.onload = ev=>{
     const img = new Image();
     img.onload = ()=>{
       state.images[index] = img;
-      const cell = grid.querySelector(`.cell[data-i="${index}"]`);
-      cell.classList.add('has-img');
-      let tag = cell.querySelector('img');
-      if(!tag){ tag = document.createElement('img'); cell.appendChild(tag); }
-      tag.src = ev.target.result;
-      updateStampState();
+      renderPreview(); // セル比が写真の向きで変わるので、毎回引き直す
     };
     img.src = ev.target.result;
   };
   reader.readAsDataURL(file);
 }
 
-// -- layout / ratio switching --
-function bindPicker(selector, key){
-  document.querySelectorAll(selector).forEach(btn=>{
-    btn.addEventListener('click', ()=>{
-      document.querySelectorAll(selector).forEach(b=>b.classList.remove('active'));
-      btn.classList.add('active');
-      state[key] = btn.dataset[key];
-      grid.className = `grid ratio-${state.ratio} layout-${state.layout}`;
-      updateHint();
-    });
+fileInput.addEventListener('change', e=>{
+  if(activeSlot !== null) loadFiles(e.target.files, activeSlot);
+  fileInput.value = '';
+});
+
+// -- コントロール ----------------------------------------------------------
+
+function renderButtons(row, items, key){
+  row.innerHTML = '';
+  items.forEach(it=>{
+    const b = document.createElement('button');
+    b.className = `${key}-btn` + (String(state[key]) === String(it.id) ? ' active' : '');
+    b.textContent = it.label;
+    b.addEventListener('click', ()=>{ setState(key, it.id); });
+    row.appendChild(b);
   });
 }
-bindPicker('.layout-btn','layout');
-bindPicker('.ratio-btn','ratio');
 
-const hint = document.querySelector('.hint');
-function updateHint(){
-  hint.textContent = `4枚そろうとスタンプが押せます（出力 ${OUTPUT[state.ratio].label} / JPEG）`;
+function setState(key, value){
+  state[key] = value;
+  if(key === 'count'){
+    // 枚数を変えるとレイアウトの選択肢が変わるので、無効なら先頭に戻す
+    if(!LAYOUTS[state.count].some(l=>l.id === state.layout)) state.layout = LAYOUTS[state.count][0].id;
+  }
+  renderControls();
+  renderPreview();
 }
-updateHint();
 
+const countRow = document.getElementById('countRow');
+const layoutRow = document.getElementById('layoutRow');
+
+function renderControls(){
+  renderButtons(countRow, [1,2,3,4].map(n=>({id:n, label:`${n}枚`})), 'count');
+  renderButtons(layoutRow, LAYOUTS[state.count], 'layout');
+  document.querySelectorAll('.ratio-btn').forEach(b=>
+    b.classList.toggle('active', b.dataset.ratio === state.ratio));
+  document.querySelectorAll('.mode-btn').forEach(b=>
+    b.classList.toggle('active', b.dataset.mode === state.mode));
+  hint.textContent = `${state.count}枚そろうとスタンプが押せます（出力 ${OUTPUT[state.ratio].label} / JPEG）`;
+}
+
+document.querySelectorAll('.ratio-btn').forEach(b=>
+  b.addEventListener('click', ()=> setState('ratio', b.dataset.ratio)));
+document.querySelectorAll('.mode-btn').forEach(b=>
+  b.addEventListener('click', ()=> setState('mode', b.dataset.mode)));
+captionInput.addEventListener('input', renderPreview); // キャプション帯の分だけ写真が縮む
+
+function filled(){
+  return state.images.slice(0, state.count).every(i=>i !== null);
+}
 function updateStampState(){
-  const full = state.images.every(i=>i !== null);
-  downloadBtn.classList.toggle('ready', full);
+  downloadBtn.classList.toggle('ready', filled());
 }
 
-// -- compose & download --
+// -- 合成と保存 ------------------------------------------------------------
+
 const resultOverlay = document.getElementById('resultOverlay');
 const resultImg = document.getElementById('resultImg');
 const resultDownload = document.getElementById('resultDownload');
@@ -384,7 +541,7 @@ document.getElementById('resultClose').addEventListener('click', ()=>{
 });
 
 downloadBtn.addEventListener('click', ()=>{
-  if(!state.images.every(i=>i !== null)){
+  if(!filled()){
     downloadBtn.animate([{transform:'rotate(-8deg) translateX(0)'},{transform:'rotate(-8deg) translateX(-4px)'},{transform:'rotate(-8deg) translateX(4px)'},{transform:'rotate(-8deg) translateX(0)'}],{duration:220});
     return;
   }
@@ -394,53 +551,23 @@ downloadBtn.addEventListener('click', ()=>{
   resultOverlay.classList.add('open');
 });
 
-// 出力サイズ・レイアウト・キャプション有無から、描画に必要な寸法をすべて出す。
-function gridMetrics(ratio, layout, hasCaption){
-  const {w:W, h:H} = OUTPUT[ratio];
-  // 余白・装飾は出力サイズに比例させる。比率が変わっても見た目の太さが揃う。
-  const unit = (W + H) / 2;
-  const outer = Math.round(unit*0.023);
-  const gutter = Math.round(unit*0.012);
-  // ponytail: キャプションは下部の帯を固定量で削るだけ。プレビューには反映されず折り返しも無い。
-  // テキストはフェーズ4でまとめて作り直す前提の暫定実装。
-  const capH = hasCaption ? Math.round(unit*0.09) : 0;
-
-  const [cols,rows] = layout === 'grid2x2' ? [2,2]
-                    : layout === 'vert'    ? [1,4]
-                    : [4,1];
-
-  const areaW = W - outer*2;
-  const areaH = H - outer*2 - capH;
-  return {
-    W,H,unit,outer,gutter,capH,cols,rows,areaW,areaH,
-    cellW: (areaW - gutter*(cols-1)) / cols,
-    cellH: (areaH - gutter*(rows-1)) / rows,
-  };
-}
-
 function compose(){
   const canvas = document.getElementById('workCanvas');
   const ctx = canvas.getContext('2d');
-
-  const caption = captionInput.value.trim();
-  const {W,H,unit,outer,gutter,capH,cols,rows,areaW,areaH,cellW,cellH}
-    = gridMetrics(state.ratio, state.layout, !!caption);
-  canvas.width = W; canvas.height = H;
+  const m = metrics();
+  canvas.width = m.W; canvas.height = m.H;
 
   // paper background
   ctx.fillStyle = '#e7e0cf';
-  ctx.fillRect(0,0,W,H);
+  ctx.fillRect(0,0,m.W,m.H);
 
-  // panels
-  const stampR = Math.round(unit*0.011);
-  state.images.forEach((img,i)=>{
-    const c = i % cols, r = Math.floor(i/cols);
-    const x = outer + c*(cellW+gutter);
-    const y = outer + r*(cellH+gutter);
-    drawCover(ctx, img, x, y, cellW, cellH);
+  const stampR = Math.round(m.unit*0.011);
+  for(let i=0; i<state.count; i++){
+    const r = cellRect(m, i);
+    drawImageIn(ctx, state.images[i], r.x, r.y, r.w, r.h, m.fit);
 
-    // number stamp
-    const sx = x + stampR*1.4, sy = y + stampR*1.4;
+    // number stamp。プレビュー(.num)と位置を合わせるため、写真ではなくセルの角に置く
+    const sx = r.x + stampR*1.4, sy = r.y + stampR*1.4;
     ctx.beginPath();
     ctx.fillStyle = '#c1442d';
     ctx.arc(sx, sy, stampR, 0, Math.PI*2);
@@ -450,15 +577,15 @@ function compose(){
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(String(i+1).padStart(2,'0'), sx, sy);
-  });
+  }
 
-  // caption
+  const caption = captionInput.value.trim();
   if(caption){
     ctx.fillStyle = '#15131c';
-    ctx.font = `500 ${Math.round(unit*0.028)}px "Zen Kaku Gothic New", sans-serif`;
+    ctx.font = `500 ${Math.round(m.unit*0.028)}px "Zen Kaku Gothic New", sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(caption, W/2, outer + areaH + capH/2, areaW);
+    ctx.fillText(caption, m.W/2, m.H - m.outer - m.capH/2, m.areaW);
   }
 
   // Xは5MB超を受け付けず、2048²の写真をPNGで出すと簡単に超える。
@@ -466,27 +593,59 @@ function compose(){
   return canvas.toDataURL('image/jpeg', 0.92);
 }
 
-function drawCover(ctx, img, x, y, w, h){
+// cover = セルを埋めて溢れた分を切る / contain = 全体が入るまで縮めて余白を残す
+// CSS の object-fit と同じ挙動にしてあるので、プレビューと出力が一致する
+function drawImageIn(ctx, img, x, y, w, h, fit){
   const ir = img.width / img.height;
   const tr = w / h;
+  if(fit === 'contain'){
+    const dw = ir > tr ? w : h*ir;
+    const dh = ir > tr ? w/ir : h;
+    ctx.drawImage(img, x + (w-dw)/2, y + (h-dh)/2, dw, dh);
+    return;
+  }
   let sx,sy,sw,sh;
-  if(ir > tr){ sh = img.height; sw = sh*tr; sx=(img.width-sw)/2; sy=0; }
-  else { sw = img.width; sh = sw/tr; sx=0; sy=(img.height-sh)/2; }
+  if(ir > tr){ sh = img.height; sw = sh*tr; sx = (img.width-sw)/2; sy = 0; }
+  else       { sw = img.width;  sh = sw/tr; sx = 0; sy = (img.height-sh)/2; }
   ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
 }
 
+renderControls();
+renderPreview();
+
 // -- self check: ?selftest=1 を付けて開くと寸法の整合をコンソールで検証する --
-if(new URLSearchParams(location.search).has('selftest')){
+if(new URLSearchParams(location.search).has('selftest')) selftest();
+
+function selftest(){
+  const save = {...state, images:state.images.slice()};
+  const eps = 0.01;
+  // 縦・横・混在をひと通り
+  const fake = (w,h)=>({width:w, height:h, src:''});
+  const sets = {
+    '全部横': [fake(3000,2000),fake(3000,2000),fake(2400,1800),fake(3000,2000)],
+    '全部縦': [fake(2000,3000),fake(1800,2400),fake(2000,3000),fake(2000,3000)],
+    '混在':   [fake(3000,2000),fake(2000,3000),fake(2400,1800),fake(2000,3000)],
+    '空':     [null,null,null,null],
+  };
+  for(const [name, imgs] of Object.entries(sets))
   for(const ratio of Object.keys(OUTPUT))
-  for(const layout of ['grid2x2','vert','horiz'])
-  for(const cap of [false,true]){
-    const m = gridMetrics(ratio, layout, cap), id = `${ratio}/${layout}/cap=${cap}`;
-    const usedW = m.outer*2 + m.cellW*m.cols + m.gutter*(m.cols-1);
-    const usedH = m.outer*2 + m.cellH*m.rows + m.gutter*(m.rows-1) + m.capH;
-    console.assert(Math.abs(usedW - m.W) < 0.01, `幅が出力サイズと一致しない ${id}`, usedW, m.W);
-    console.assert(Math.abs(usedH - m.H) < 0.01, `高さが出力サイズと一致しない ${id}`, usedH, m.H);
+  for(const count of [1,2,3,4])
+  for(const layout of LAYOUTS[count])
+  for(const mode of Object.keys(MODES)){
+    Object.assign(state, {images:imgs, ratio, count, layout:layout.id, mode});
+    const m = metrics(), id = `${name}/${ratio}/${count}枚/${layout.id}/${mode}`;
     console.assert(m.cellW > 0 && m.cellH > 0, `セルが潰れている ${id}`, m);
+    console.assert(m.blockW <= m.areaW + eps, `塊が横にはみ出す ${id}`, m);
+    console.assert(m.blockH <= m.areaH + eps, `塊が縦にはみ出す ${id}`, m);
+    // 実際のセル矩形から余白の左右・上下が均等かを見る（＝塊が紙の中央にある）
+    const first = cellRect(m, 0), last = cellRect(m, count-1);
+    console.assert(last.x + last.w <= m.W - m.outer + eps, `最後のセルが右にはみ出す ${id}`, last);
+    console.assert(last.y + last.h <= m.H - m.outer - m.capH + eps, `最後のセルが下にはみ出す ${id}`, last);
+    console.assert(Math.abs((first.x - m.outer) - ((m.W - m.outer) - (last.x + last.w))) < eps, `左右中央に無い ${id}`, m);
+    console.assert(Math.abs((first.y - m.outer) - ((m.H - m.outer - m.capH) - (last.y + last.h))) < eps, `上下中央に無い ${id}`, m);
   }
+  Object.assign(state, save);
+  renderControls(); renderPreview();
   console.log('selftest done');
 }
 </script>

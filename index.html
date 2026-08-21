@@ -1,0 +1,425 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>よんコマ | 4枚を1枚にまとめる</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700;900&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#15131c;
+    --ink-soft:#211f2c;
+    --paper:#e7e0cf;
+    --paper-dim:#d8d0ba;
+    --text-lt:#f1ede1;
+    --text-mut:#a29c8c;
+    --stamp:#c1442d;
+    --teal:#3e7c74;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:
+      radial-gradient(circle, rgba(241,237,225,0.05) 1px, transparent 1px) 0 0/16px 16px,
+      var(--ink);
+    color:var(--text-lt);
+    font-family:'Zen Kaku Gothic New', sans-serif;
+    min-height:100vh;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    padding:32px 16px 64px;
+  }
+  header{max-width:640px;text-align:center;margin-bottom:28px;}
+  h1{
+    font-weight:900;
+    font-size:clamp(28px,6vw,40px);
+    letter-spacing:0.02em;
+    margin:0 0 8px;
+  }
+  h1 span{color:var(--stamp);}
+  header p{
+    color:var(--text-mut);
+    font-size:14px;
+    line-height:1.7;
+    margin:0;
+  }
+  main{width:100%;max-width:560px;}
+
+  .panel-frame{
+    background:var(--paper);
+    border-radius:6px;
+    padding:20px;
+    box-shadow:0 20px 40px -12px rgba(0,0,0,0.6);
+  }
+  .grid{
+    display:grid;
+    gap:8px;
+    background:var(--ink);
+  }
+  .grid.layout-grid2x2{grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;aspect-ratio:1/1;}
+  .grid.layout-vert{grid-template-columns:1fr;grid-template-rows:repeat(4,1fr);aspect-ratio:0.62/1;}
+  .grid.layout-horiz{grid-template-columns:repeat(4,1fr);grid-template-rows:1fr;aspect-ratio:2.6/1;}
+
+  .cell{
+    position:relative;
+    background:var(--paper-dim);
+    overflow:hidden;
+    cursor:pointer;
+  }
+  .cell img{
+    position:absolute;inset:0;
+    width:100%;height:100%;
+    object-fit:cover;
+    display:block;
+  }
+  .cell .plus{
+    position:absolute;inset:0;
+    display:flex;align-items:center;justify-content:center;
+    flex-direction:column;gap:4px;
+    color:var(--ink);
+    opacity:0.55;
+    font-size:12px;
+  }
+  .cell .plus b{font-size:26px;font-weight:400;line-height:1;}
+  .cell.has-img .plus{display:none;}
+  .cell .num{
+    position:absolute;top:6px;left:6px;
+    width:24px;height:24px;border-radius:50%;
+    background:var(--stamp);color:var(--paper);
+    font-family:'Space Grotesk',sans-serif;
+    font-weight:700;font-size:12px;
+    display:flex;align-items:center;justify-content:center;
+    box-shadow:0 2px 5px rgba(0,0,0,0.35);
+    z-index:2;
+  }
+  .cell.dragover{outline:3px dashed var(--stamp);outline-offset:-3px;}
+
+  .caption-row{
+    margin-top:14px;
+    text-align:center;
+  }
+  .caption-row input{
+    width:100%;
+    border:none;
+    border-bottom:2px solid var(--ink);
+    background:transparent;
+    color:var(--ink);
+    font-family:'Zen Kaku Gothic New',sans-serif;
+    font-weight:500;
+    font-size:15px;
+    text-align:center;
+    padding:6px 4px;
+  }
+  .caption-row input::placeholder{color:#8a836e;}
+
+  .controls{
+    margin-top:22px;
+    display:flex;
+    flex-wrap:wrap;
+    gap:10px;
+    justify-content:center;
+  }
+  .layout-btn{
+    background:var(--ink-soft);
+    color:var(--text-lt);
+    border:1px solid #38354a;
+    border-radius:20px;
+    padding:8px 16px;
+    font-family:'Zen Kaku Gothic New',sans-serif;
+    font-size:13px;
+    cursor:pointer;
+  }
+  .layout-btn.active{
+    background:var(--teal);
+    border-color:var(--teal);
+    color:#f1ede1;
+  }
+
+  .stamp-btn{
+    margin:30px auto 0;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    width:112px;height:112px;
+    border-radius:50%;
+    border:3px solid var(--stamp);
+    color:var(--stamp);
+    background:transparent;
+    font-family:'Zen Kaku Gothic New',sans-serif;
+    font-weight:900;
+    font-size:15px;
+    letter-spacing:0.1em;
+    transform:rotate(-8deg);
+    cursor:pointer;
+    transition:transform 0.12s ease, background 0.12s ease, color 0.12s ease;
+  }
+  .stamp-btn small{
+    font-weight:500;
+    font-size:10px;
+    letter-spacing:0.05em;
+    margin-top:2px;
+  }
+  .stamp-btn:active{transform:rotate(-8deg) scale(0.94);}
+  .stamp-btn.ready{
+    background:var(--stamp);
+    color:var(--paper);
+  }
+  .hint{
+    text-align:center;
+    color:var(--text-mut);
+    font-size:12px;
+    margin-top:10px;
+  }
+  footer{
+    margin-top:40px;
+    color:#5c5848;
+    font-size:11px;
+    text-align:center;
+    max-width:480px;
+    line-height:1.6;
+  }
+  input[type=file]{display:none;}
+
+  .overlay{
+    position:fixed;inset:0;
+    background:rgba(21,19,28,0.92);
+    display:none;
+    align-items:center;justify-content:center;
+    flex-direction:column;
+    padding:24px;
+    z-index:50;
+  }
+  .overlay.open{display:flex;}
+  .overlay-card{
+    background:var(--paper);
+    border-radius:8px;
+    padding:16px;
+    max-width:420px;
+    width:100%;
+    text-align:center;
+  }
+  .overlay-card img{
+    width:100%;
+    border-radius:4px;
+    display:block;
+    -webkit-touch-callout:default;
+  }
+  .overlay-card p{
+    color:var(--ink);
+    font-size:13px;
+    line-height:1.6;
+    margin:14px 0 4px;
+  }
+  .overlay-actions{
+    display:flex;gap:10px;justify-content:center;margin-top:14px;
+  }
+  .overlay-actions a, .overlay-actions button{
+    font-family:'Zen Kaku Gothic New',sans-serif;
+    font-size:13px;
+    border-radius:20px;
+    padding:9px 18px;
+    text-decoration:none;
+    border:none;
+    cursor:pointer;
+  }
+  .overlay-actions a{background:var(--teal);color:#f1ede1;}
+  .overlay-actions button{background:transparent;color:var(--ink);border:1px solid #b8af95;}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>よん<span>コマ</span></h1>
+  <p>写真を4枚選ぶだけ。旅や集会の思い出を、1枚の画像にまとめて持ち帰れます。<br>処理はすべてこの画面の中だけで完結し、どこにもアップロードされません。</p>
+</header>
+
+<main>
+  <div class="panel-frame">
+    <div class="grid layout-grid2x2" id="grid">
+      <div class="cell" data-i="0"><div class="num">01</div><div class="plus"><b>＋</b>タップして追加</div></div>
+      <div class="cell" data-i="1"><div class="num">02</div><div class="plus"><b>＋</b>タップして追加</div></div>
+      <div class="cell" data-i="2"><div class="num">03</div><div class="plus"><b>＋</b>タップして追加</div></div>
+      <div class="cell" data-i="3"><div class="num">04</div><div class="plus"><b>＋</b>タップして追加</div></div>
+    </div>
+    <div class="caption-row">
+      <input id="caption" type="text" maxlength="40" placeholder="キャプション（例：Silver Week LA 2026）">
+    </div>
+  </div>
+
+  <div class="controls">
+    <button class="layout-btn active" data-layout="grid2x2">田 グリッド</button>
+    <button class="layout-btn" data-layout="vert">縦一列</button>
+    <button class="layout-btn" data-layout="horiz">横一列</button>
+  </div>
+
+  <button class="stamp-btn" id="downloadBtn">
+    保存
+    <small>DOWNLOAD</small>
+  </button>
+  <p class="hint">4枚そろうとスタンプが押せるようになります</p>
+</main>
+
+<footer>
+  画像はブラウザ内(canvas)で合成され、サーバーには送信されません。出力はPNG形式です。
+</footer>
+
+<input type="file" id="fileInput" accept="image/*">
+<canvas id="workCanvas" style="display:none"></canvas>
+
+<div class="overlay" id="resultOverlay">
+  <div class="overlay-card">
+    <img id="resultImg" alt="合成した画像">
+    <p>iPhoneの方：画像を<b>長押し</b>して「写真に追加」を選ぶと保存できます。</p>
+    <div class="overlay-actions">
+      <a id="resultDownload" download="yonkoma.png">ダウンロード</a>
+      <button id="resultClose">閉じる</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const state = { images: [null,null,null,null], layout: 'grid2x2' };
+const grid = document.getElementById('grid');
+const fileInput = document.getElementById('fileInput');
+const captionInput = document.getElementById('caption');
+const downloadBtn = document.getElementById('downloadBtn');
+let activeSlot = null;
+
+// -- slot interaction --
+grid.querySelectorAll('.cell').forEach(cell=>{
+  cell.addEventListener('click', ()=>{
+    activeSlot = parseInt(cell.dataset.i,10);
+    fileInput.click();
+  });
+  cell.addEventListener('dragover', e=>{e.preventDefault(); cell.classList.add('dragover');});
+  cell.addEventListener('dragleave', ()=> cell.classList.remove('dragover'));
+  cell.addEventListener('drop', e=>{
+    e.preventDefault();
+    cell.classList.remove('dragover');
+    const f = e.dataTransfer.files[0];
+    if(f) loadFile(f, parseInt(cell.dataset.i,10));
+  });
+});
+
+fileInput.addEventListener('change', e=>{
+  const f = e.target.files[0];
+  if(f && activeSlot !== null) loadFile(f, activeSlot);
+  fileInput.value = '';
+});
+
+function loadFile(file, index){
+  if(!file.type.startsWith('image/')) return;
+  const reader = new FileReader();
+  reader.onload = ev=>{
+    const img = new Image();
+    img.onload = ()=>{
+      state.images[index] = img;
+      const cell = grid.querySelector(`.cell[data-i="${index}"]`);
+      cell.classList.add('has-img');
+      let tag = cell.querySelector('img');
+      if(!tag){ tag = document.createElement('img'); cell.appendChild(tag); }
+      tag.src = ev.target.result;
+      updateStampState();
+    };
+    img.src = ev.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+// -- layout switching --
+document.querySelectorAll('.layout-btn').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    document.querySelectorAll('.layout-btn').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    state.layout = btn.dataset.layout;
+    grid.className = 'grid layout-' + state.layout;
+  });
+});
+
+function updateStampState(){
+  const full = state.images.every(i=>i !== null);
+  downloadBtn.classList.toggle('ready', full);
+}
+
+// -- compose & download --
+const resultOverlay = document.getElementById('resultOverlay');
+const resultImg = document.getElementById('resultImg');
+const resultDownload = document.getElementById('resultDownload');
+document.getElementById('resultClose').addEventListener('click', ()=>{
+  resultOverlay.classList.remove('open');
+});
+
+downloadBtn.addEventListener('click', ()=>{
+  if(!state.images.every(i=>i !== null)){
+    downloadBtn.animate([{transform:'rotate(-8deg) translateX(0)'},{transform:'rotate(-8deg) translateX(-4px)'},{transform:'rotate(-8deg) translateX(4px)'},{transform:'rotate(-8deg) translateX(0)'}],{duration:220});
+    return;
+  }
+  const dataUrl = compose();
+  resultImg.src = dataUrl;
+  resultDownload.href = dataUrl;
+  resultOverlay.classList.add('open');
+});
+
+function compose(){
+  const canvas = document.getElementById('workCanvas');
+  const ctx = canvas.getContext('2d');
+
+  const gutter = 14, outer = 44;
+  const caption = captionInput.value.trim();
+  const capH = caption ? 90 : 0;
+  let cols, rows, cellW, cellH;
+
+  if(state.layout === 'grid2x2'){ cols=2; rows=2; cellW=480; cellH=480; }
+  else if(state.layout === 'vert'){ cols=1; rows=4; cellW=340; cellH=340; }
+  else { cols=4; rows=1; cellW=340; cellH=340; }
+
+  const W = outer*2 + cellW*cols + gutter*(cols-1);
+  const H = outer*2 + cellH*rows + gutter*(rows-1) + capH;
+  canvas.width = W; canvas.height = H;
+
+  // paper background
+  ctx.fillStyle = '#e7e0cf';
+  ctx.fillRect(0,0,W,H);
+
+  // panels
+  state.images.forEach((img,i)=>{
+    const c = i % cols, r = Math.floor(i/cols);
+    const x = outer + c*(cellW+gutter);
+    const y = outer + r*(cellH+gutter);
+    drawCover(ctx, img, x, y, cellW, cellH);
+
+    // number stamp
+    ctx.beginPath();
+    ctx.fillStyle = '#c1442d';
+    ctx.arc(x+22, y+22, 16, 0, Math.PI*2);
+    ctx.fill();
+    ctx.fillStyle = '#e7e0cf';
+    ctx.font = '700 13px "Space Grotesk", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(i+1).padStart(2,'0'), x+22, y+23);
+  });
+
+  // caption
+  if(caption){
+    ctx.fillStyle = '#15131c';
+    ctx.font = '500 26px "Zen Kaku Gothic New", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(caption, W/2, H - capH/2, W - outer*2);
+  }
+
+  return canvas.toDataURL('image/png');
+}
+
+function drawCover(ctx, img, x, y, w, h){
+  const ir = img.width / img.height;
+  const tr = w / h;
+  let sx,sy,sw,sh;
+  if(ir > tr){ sh = img.height; sw = sh*tr; sx=(img.width-sw)/2; sy=0; }
+  else { sw = img.width; sh = sw/tr; sx=0; sy=(img.height-sh)/2; }
+  ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
+}
+</script>
+</body>
+</html>

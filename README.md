@@ -2,6 +2,8 @@
 
 旅行好き集会（VRChat）で使うブラウザツール置き場。すべて静的HTMLで、Cloudflare Pages にホストしています。
 
+**公開URL: https://ryokozuki-tools.pages.dev/**
+
 ## 収録ツール
 
 ### よんコマ — [`index.html`](index.html)

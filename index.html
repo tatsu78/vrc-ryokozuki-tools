@@ -80,6 +80,15 @@
   }
   .band{align-items:flex-start;text-align:left;}
   .band div{line-height:1.6;width:100%;}
+  /* 投稿者の行。canvas 側と同じ並び（アイコン → 名前 → ＠ID）で組む */
+  .who{
+    position:absolute;
+    display:flex;align-items:center;
+    overflow:hidden;white-space:nowrap;
+  }
+  .who img{border-radius:50%;object-fit:cover;flex:none;}
+  .who .nm{font-weight:700;color:var(--ink);}
+  .who .id{color:#8a836e;}
   .brand{color:#8a836e;letter-spacing:0.12em;}
   .grid.ratio-square{aspect-ratio:1/1;}
   .grid.ratio-wide{aspect-ratio:16/9;}
@@ -145,6 +154,36 @@
     border-color:var(--teal);
   }
   .caption-row textarea::placeholder{color:var(--text-mut);}
+  .who-row{
+    display:flex;
+    align-items:center;
+    gap:8px;
+    margin-bottom:8px;
+  }
+  .who-row input{
+    flex:1;
+    min-width:0;
+    border:1px solid #38354a;
+    border-radius:6px;
+    background:var(--ink);
+    color:var(--text-lt);
+    font-family:'Zen Kaku Gothic New',sans-serif;
+    font-size:13px;
+    padding:8px;
+  }
+  .who-row input:focus{outline:none;border-color:var(--teal);}
+  .who-row input::placeholder{color:var(--text-mut);}
+  .avatar-btn{
+    flex:none;
+    width:38px;height:38px;
+    border-radius:50%;
+    border:1px dashed #4a4660;
+    background:var(--ink) center/cover no-repeat;
+    color:var(--text-mut);
+    font-size:16px;
+    cursor:pointer;
+  }
+  .avatar-btn.has-img{border-style:solid;border-color:var(--teal);color:transparent;}
 
   .controls{
     margin-top:22px;
@@ -287,6 +326,11 @@
   <div class="panel-frame">
     <div class="grid ratio-square" id="grid"></div>
     <div class="caption-row">
+      <div class="who-row">
+        <button type="button" id="avatarBtn" class="avatar-btn" title="アイコンを選ぶ（任意）">＋</button>
+        <input id="nameInput" type="text" maxlength="20" placeholder="名前">
+        <input id="xidInput" type="text" maxlength="20" placeholder="＠ X の ID（任意）">
+      </div>
       <textarea id="caption" maxlength="120" rows="2" placeholder="メモ（任意・全角20文字 × 6行まで）&#10;例：Silver Week LA 2026 ダウンタウンを歩きました"></textarea>
     </div>
   </div>
@@ -318,6 +362,7 @@
 </footer>
 
 <input type="file" id="fileInput" accept="image/*" multiple>
+<input type="file" id="avatarInput" accept="image/*">
 <canvas id="workCanvas" style="display:none"></canvas>
 
 <div class="overlay" id="resultOverlay">
@@ -368,11 +413,16 @@ const state = {
   focal: [{x:0.5,y:0.5},{x:0.5,y:0.5},{x:0.5,y:0.5},{x:0.5,y:0.5}],
   ratio: 'square',
   mode: 'cover',
+  avatar: null, // 投稿者アイコン（任意）
 };
 
 const grid = document.getElementById('grid');
 const fileInput = document.getElementById('fileInput');
 const captionInput = document.getElementById('caption');
+const nameInput = document.getElementById('nameInput');
+const xidInput = document.getElementById('xidInput');
+const avatarInput = document.getElementById('avatarInput');
+const avatarBtn = document.getElementById('avatarBtn');
 const downloadBtn = document.getElementById('downloadBtn');
 const layoutRow = document.getElementById('layoutRow');
 const hint = document.querySelector('.hint');
@@ -480,16 +530,27 @@ function metrics(){
     capH = pad*2 + Math.round(lines.length*textSize*1.6);
   }
 
-  const areaH = H - outer*2 - capH - brandH;
+  // 投稿者の行。名前・ID・アイコンのどれも無ければ高さ0。
+  const who = {
+    name: nameInput.value.trim(),
+    xid: xidInput.value.trim().replace(/^[@＠]/, ''),
+    avatar: state.avatar,
+  };
+  const avatarD = Math.round(idealSize*2);
+  const whoH = (who.name || who.xid || who.avatar) ? Math.round(avatarD*1.5) : 0;
+
+  const top = outer + whoH;
+  const areaH = H - outer*2 - whoH - capH - brandH;
   const geo = blockGeometry(L, areaW, areaH, gutter);
 
   // マス目の塊を紙の中央に置く。余った紙がそのまま余白になる。
   const x0 = outer + (areaW - geo.W)/2;
-  const y0 = outer + (areaH - geo.H)/2;
+  const y0 = top + (areaH - geo.H)/2;
 
   return {W,H,unit,outer,gutter,areaW,areaH,geo,blockW:geo.W,blockH:geo.H,x0,y0,fit,L,
           count:L.count, lines, textSize, capH, brandSize, brandH,
-          capTop: outer + areaH, brandTop: outer + areaH + capH};
+          who, whoH, avatarD, whoSize: idealSize, whoGap: Math.round(idealSize*0.5),
+          capTop: top + areaH, brandTop: top + areaH + capH};
 }
 
 function cellRect(m, i){
@@ -550,6 +611,36 @@ function renderPreview(){
 
     bindCell(cell, m);
     grid.appendChild(cell);
+  }
+
+  if(m.whoH){
+    const w = document.createElement('div');
+    w.className = 'who';
+    w.style.left = pw(m.outer);
+    w.style.right = pw(m.outer);
+    w.style.top = ph(m.outer);
+    w.style.height = ph(m.whoH);
+    w.style.gap = cq(m.whoGap);
+    if(m.who.avatar){
+      const a = document.createElement('img');
+      a.src = m.who.avatar.src;
+      a.style.width = cq(m.avatarD);
+      a.style.height = cq(m.avatarD);
+      w.appendChild(a);
+    }
+    if(m.who.name){
+      const n = document.createElement('span');
+      n.className = 'nm'; n.textContent = m.who.name;
+      n.style.fontSize = cq(m.whoSize);
+      w.appendChild(n);
+    }
+    if(m.who.xid){
+      const d = document.createElement('span');
+      d.className = 'id'; d.textContent = '@' + m.who.xid;
+      d.style.fontSize = cq(m.whoSize);
+      w.appendChild(d);
+    }
+    grid.appendChild(w);
   }
 
   if(m.capH){
@@ -696,6 +787,28 @@ document.querySelectorAll('.mode-btn').forEach(b=>
   b.addEventListener('click', ()=> setState('mode', b.dataset.mode)));
 // 文字を入れると帯の分だけ写真が縮むので、その場で見えるようにする
 captionInput.addEventListener('input', renderPreview);
+nameInput.addEventListener('input', renderPreview);
+xidInput.addEventListener('input', renderPreview);
+
+// 投稿者アイコン（任意）
+avatarBtn.addEventListener('click', ()=> avatarInput.click());
+avatarInput.addEventListener('change', e=>{
+  const file = e.target.files[0];
+  avatarInput.value = '';
+  if(!file || !file.type.startsWith('image/')) return;
+  const reader = new FileReader();
+  reader.onload = ev=>{
+    const img = new Image();
+    img.onload = ()=>{
+      state.avatar = img;
+      avatarBtn.classList.add('has-img');
+      avatarBtn.style.backgroundImage = `url(${ev.target.result})`;
+      renderPreview();
+    };
+    img.src = ev.target.result;
+  };
+  reader.readAsDataURL(file);
+});
 
 function filled(){
   return state.images.slice(0, countOf()).every(i=>i !== null);
@@ -752,6 +865,35 @@ function compose(){
     ctx.fillText(String(i+1).padStart(2,'0'), sx, sy);
   }
 
+  // 投稿者の行。プレビューの .who と同じ並び（アイコン → 名前 → ＠ID）
+  ctx.textBaseline = 'middle';
+  if(m.whoH){
+    const cy = m.outer + m.whoH/2;
+    let x = m.outer;
+    if(m.who.avatar){
+      const r = m.avatarD/2;
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(x + r, cy, r, 0, Math.PI*2);
+      ctx.clip();
+      drawImageIn(ctx, m.who.avatar, x, cy - r, m.avatarD, m.avatarD, 'cover', {x:0.5, y:0.5});
+      ctx.restore();
+      x += m.avatarD + m.whoGap;
+    }
+    ctx.textAlign = 'left';
+    if(m.who.name){
+      ctx.fillStyle = '#15131c';
+      ctx.font = `700 ${m.whoSize}px "Zen Kaku Gothic New", sans-serif`;
+      ctx.fillText(m.who.name, x, cy);
+      x += ctx.measureText(m.who.name).width + m.whoGap;
+    }
+    if(m.who.xid){
+      ctx.fillStyle = '#8a836e';
+      ctx.font = `400 ${m.whoSize}px "Zen Kaku Gothic New", sans-serif`;
+      ctx.fillText('@' + m.who.xid, x, cy);
+    }
+  }
+
   // 文字の帯。プレビューの .band と同じ行送りで積む
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -801,7 +943,7 @@ if(new URLSearchParams(location.search).has('selftest')) selftest();
 
 function selftest(){
   const save = {...state, images:state.images.slice(), focal:state.focal.map(f=>({...f}))};
-  const saveText = captionInput.value;
+  const saveText = captionInput.value, saveName = nameInput.value, saveXid = xidInput.value;
   const eps = 0.01;
   const fake = (w,h)=>({width:w, height:h, src:''});
   const sets = {
@@ -818,13 +960,21 @@ function selftest(){
     'a\nb\nc\nd\ne\nf\ng\nh',  // 改行だけで行数上限を超えるケース
     'ロサンゼルスの街をABC123かけて歩きました。'.repeat(4), // 全角半角の混在
   ];
+  // 投稿者の行: 無し / 名前だけ / 名前＋ID / アイコン＋名前＋ID
+  const whos = [
+    ['', '', null],
+    ['たびっち', '', null],
+    ['Hanako Tabi たびっち', 'tabipro', null],
+    ['Hanako Tabi たびっち', 'tabipro', fake(400,400)],
+  ];
   for(const [name, imgs] of Object.entries(sets))
   for(const text of texts)
+  for(const [wn, wx, wa] of whos)
   for(const ratio of Object.keys(OUTPUT))
   for(const L of LAYOUTS)
   for(const mode of Object.keys(MODES)){
-    Object.assign(state, {images:imgs, ratio, layout:L.id, mode});
-    captionInput.value = text;
+    Object.assign(state, {images:imgs, ratio, layout:L.id, mode, avatar:wa});
+    captionInput.value = text; nameInput.value = wn; xidInput.value = wx;
     const m = metrics(), id = `${name}/"${text.slice(0,6)}"/${ratio}/${L.id}/${mode}`;
     console.assert(m.geo.rects.length === m.count, `マス目の数と枚数が合わない ${id}`);
     console.assert(m.blockW > 0 && m.blockH > 0, `塊が潰れている ${id}`, m);
@@ -852,14 +1002,14 @@ function selftest(){
       console.assert(r.w > 0 && r.h > 0, `セル${i}が潰れている ${id}`, r);
       console.assert(r.x >= m.outer - eps, `セル${i}が左にはみ出す ${id}`, r);
       console.assert(r.x + r.w <= m.W - m.outer + eps, `セル${i}が右にはみ出す ${id}`, r);
-      console.assert(r.y >= m.outer - eps, `セル${i}が上にはみ出す ${id}`, r);
+      console.assert(r.y >= m.outer + m.whoH - eps, `セル${i}が投稿者の行に重なる ${id}`, r);
       console.assert(r.y + r.h <= m.capTop + eps, `セル${i}が文字帯に重なる ${id}`, r);
       minX = Math.min(minX, r.x); minY = Math.min(minY, r.y);
       maxX = Math.max(maxX, r.x + r.w); maxY = Math.max(maxY, r.y + r.h);
     }
     // 塊が紙の中央にあるか（余白が左右・上下で均等）
     console.assert(Math.abs((minX - m.outer) - ((m.W - m.outer) - maxX)) < eps, `左右中央に無い ${id}`, m);
-    console.assert(Math.abs((minY - m.outer) - (m.capTop - maxY)) < eps, `上下中央に無い ${id}`, m);
+    console.assert(Math.abs((minY - m.outer - m.whoH) - (m.capTop - maxY)) < eps, `上下中央に無い ${id}`, m);
     // セル同士が重なっていないか
     for(let i=0; i<m.count; i++) for(let j=i+1; j<m.count; j++){
       const a = cellRect(m,i), b = cellRect(m,j);
@@ -868,7 +1018,7 @@ function selftest(){
     }
   }
   Object.assign(state, save);
-  captionInput.value = saveText;
+  captionInput.value = saveText; nameInput.value = saveName; xidInput.value = saveXid;
   renderControls(); renderPreview();
   console.log('selftest done');
 }

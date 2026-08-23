@@ -73,8 +73,7 @@
     justify-content:center;
     overflow:hidden;
   }
-  .band .t{font-weight:500;line-height:1.4;}
-  .band .d{line-height:1.6;opacity:0.75;}
+  .band div{line-height:1.6;}
   .brand{color:#8a836e;letter-spacing:0.12em;}
   .grid.ratio-square{aspect-ratio:1/1;}
   .grid.ratio-wide{aspect-ratio:16/9;}
@@ -119,7 +118,7 @@
     margin-top:14px;
     text-align:center;
   }
-  .caption-row input{
+  .caption-row textarea{
     width:100%;
     border:none;
     border-bottom:2px solid var(--ink);
@@ -127,25 +126,13 @@
     color:var(--ink);
     font-family:'Zen Kaku Gothic New',sans-serif;
     font-weight:500;
-    font-size:15px;
-    text-align:center;
-    padding:6px 4px;
-  }
-  .caption-row textarea{
-    width:100%;
-    margin-top:8px;
-    border:none;
-    border-bottom:1px solid #b8af95;
-    background:transparent;
-    color:var(--ink);
-    font-family:'Zen Kaku Gothic New',sans-serif;
-    font-size:13px;
+    font-size:14px;
     line-height:1.6;
     text-align:center;
-    padding:4px;
+    padding:6px 4px;
     resize:vertical;
   }
-  .caption-row input::placeholder,.caption-row textarea::placeholder{color:#8a836e;}
+  .caption-row textarea::placeholder{color:#8a836e;}
 
   .controls{
     margin-top:22px;
@@ -154,7 +141,18 @@
     gap:10px;
     justify-content:center;
   }
-  .layout-btn,.ratio-btn,.count-btn,.mode-btn{
+  /* レイアウトは形が分かるようにアイコンで選ぶ。アイコンは定義から生成している */
+  .layout-btn{
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap:5px;
+    padding:10px 12px !important;
+    line-height:1;
+  }
+  .layout-btn svg{fill:currentColor;display:block;}
+  .layout-btn small{font-size:11px;opacity:0.8;}
+  .layout-btn,.ratio-btn,.mode-btn{
     background:var(--ink-soft);
     color:var(--text-lt);
     border:1px solid #38354a;
@@ -164,7 +162,7 @@
     font-size:13px;
     cursor:pointer;
   }
-  .layout-btn.active,.ratio-btn.active,.count-btn.active,.mode-btn.active{
+  .layout-btn.active,.ratio-btn.active,.mode-btn.active{
     background:var(--teal);
     border-color:var(--teal);
     color:#f1ede1;
@@ -277,22 +275,18 @@
   <div class="panel-frame">
     <div class="grid ratio-square" id="grid"></div>
     <div class="caption-row">
-      <input id="caption" type="text" maxlength="40" placeholder="タイトル（例：Silver Week LA 2026）">
-      <textarea id="desc" maxlength="120" rows="2" placeholder="説明（任意・ワールド展示用。空なら帯は出ません）"></textarea>
+      <textarea id="caption" maxlength="120" rows="2" placeholder="メモ（任意・例：Silver Week LA 2026 ダウンタウンを歩きました）"></textarea>
     </div>
   </div>
 
-  <p class="controls-label">枚数</p>
-  <div class="controls" id="countRow"></div>
+  <p class="controls-label">レイアウト</p>
+  <div class="controls" id="layoutRow"></div>
 
   <p class="controls-label">出力サイズ</p>
   <div class="controls">
     <button class="ratio-btn active" data-ratio="square">1:1 正方形</button>
     <button class="ratio-btn" data-ratio="wide">16:9 ワイド</button>
   </div>
-
-  <p class="controls-label">レイアウト</p>
-  <div class="controls" id="layoutRow"></div>
 
   <p class="controls-label">写真の見せ方</p>
   <div class="controls">
@@ -338,64 +332,59 @@ const OUTPUT = {
   wide:   { w:1920, h:1080, label:'1920×1080' },
 };
 
-// 枚数ごとのレイアウト候補。すべて均等グリッド（セルの大きさが全部同じ）。
-// 大小混在のレイアウトはセル比を写真に合わせる仕組みと噛み合わないので採用していない。
-const LAYOUTS = {
-  1: [{id:'single', label:'1枚',       cols:1, rows:1}],
-  2: [{id:'row2',   label:'横に並べる', cols:2, rows:1},
-      {id:'col2',   label:'縦に並べる', cols:1, rows:2}],
-  3: [{id:'row3',   label:'横に並べる', cols:3, rows:1},
-      {id:'col3',   label:'縦に並べる', cols:1, rows:3}],
-  4: [{id:'grid4',  label:'田グリッド', cols:2, rows:2},
-      {id:'row4',   label:'横に並べる', cols:4, rows:1},
-      {id:'col4',   label:'縦に並べる', cols:1, rows:4}],
-};
+// レイアウトのプリセット。枚数と並びをまとめて選ぶ（Xの画像投稿の並びに合わせている）。
+// cells は [列, 行, 列スパン, 行スパン]。cols×rows の等分グリッドの上に置く。
+// スパンを使えば「左に1枚大きく＋右に2枚」のような大小混在も同じ計算で扱える。
+const LAYOUTS = [
+  {id:'p1', count:1, cols:1, rows:1, cells:[[0,0,1,1]]},
+  {id:'p2', count:2, cols:2, rows:1, cells:[[0,0,1,1],[1,0,1,1]]},
+  {id:'p3', count:3, cols:2, rows:2, cells:[[0,0,1,2],[1,0,1,1],[1,1,1,1]]},
+  {id:'p4', count:4, cols:2, rows:2, cells:[[0,0,1,1],[1,0,1,1],[0,1,1,1],[1,1,1,1]]},
+];
 
-// 写真の見せ方。セルの形の決め方と、セルへの入れ方の組み合わせ。
-//   nocrop   … セル比を写真に合わせ、はみ出す分も余白にして全部見せる
-//   balanced … セル比を写真に合わせて切り抜く。写真の向きが揃っていれば切り取りゼロ
-//   full     … 出力を埋めるようにセルを広げて切り抜く。余白は出ないが一番切れる
+// 写真の見せ方。マス目の形の決め方と、写真の入れ方の組み合わせ。
+//   nocrop   … マス目を写真の向きに合わせ、はみ出す分も余白にして全部見せる
+//   balanced … マス目を写真の向きに合わせて切り抜く。向きが揃っていれば切り取りゼロ
+//   full     … 紙を埋めるようにマス目を広げて切り抜く。余白は出ないが一番切れる
 const MODES = {
   nocrop:   { aspect:'auto', fit:'contain' },
   balanced: { aspect:'auto', fit:'cover'   },
   full:     { aspect:'fill', fit:'cover'   },
 };
 
-const MAX_DESC_LINES = 5;
+const MAX_TEXT_LINES = 5;
 
 const state = {
-  count: 4,
+  layout: 'p4',
   images: [null,null,null,null],
   // 切り抜き位置。0.5,0.5 が中央。セルをドラッグすると動く（object-position と同じ意味）
   focal: [{x:0.5,y:0.5},{x:0.5,y:0.5},{x:0.5,y:0.5},{x:0.5,y:0.5}],
   ratio: 'square',
-  layout: 'grid4',
   mode: 'balanced',
 };
 
 const grid = document.getElementById('grid');
 const fileInput = document.getElementById('fileInput');
-const titleInput = document.getElementById('caption');
-const descInput = document.getElementById('desc');
+const captionInput = document.getElementById('caption');
 const downloadBtn = document.getElementById('downloadBtn');
+const layoutRow = document.getElementById('layoutRow');
 const hint = document.querySelector('.hint');
 let activeSlot = null;
 
 // 文字幅を測るためだけの canvas。compose 側は width 代入で状態が飛ぶので分けてある。
 const mctx = document.createElement('canvas').getContext('2d');
 
+const layoutOf = ()=> LAYOUTS.find(l=>l.id === state.layout);
+const countOf = ()=> layoutOf().count;
+
 // -- 寸法計算 --------------------------------------------------------------
 // 出力サイズ・レイアウト・見せ方・文字から、canvas と プレビューの両方が使う寸法を出す。
 // 1か所で計算しているので、プレビューと出力がずれない。
 
-function layoutOf(){
-  return LAYOUTS[state.count].find(l=>l.id===state.layout) || LAYOUTS[state.count][0];
-}
-
-// 入っている写真の向きからセル比を決める。
-// 縦横が混在している場合は単一のセル比では解決しないので、正方形に寄せて左右均等に切る。
+// 入っている写真の向きからマス目の形を決める。
+// 縦横が混在している場合は単一の比では解決しないので、正方形に寄せて均等に切る。
 function autoCellAspect(){
-  const ars = state.images.slice(0, state.count).filter(Boolean).map(i=>i.width/i.height);
+  const ars = state.images.slice(0, countOf()).filter(Boolean).map(i=>i.width/i.height);
   if(!ars.length) return 1;
   if(ars.some(a=>a>1) && ars.some(a=>a<1)) return 1;
   ars.sort((a,b)=>a-b);
@@ -424,7 +413,7 @@ function wrapText(text, font, maxW, maxLines){
 
 function metrics(){
   const {w:W, h:H} = OUTPUT[state.ratio];
-  const {cols, rows} = layoutOf();
+  const L = layoutOf();
   const {aspect, fit} = MODES[state.mode];
 
   // 余白・装飾・文字は出力サイズに比例させる。比率が変わっても見た目の太さが揃う。
@@ -433,51 +422,52 @@ function metrics(){
   const gutter = Math.round(unit*0.012);
   const areaW = W - outer*2;
 
-  // 文字の帯。中身が無ければ高さ0になるので、トグルは要らない。
-  const titleSize = Math.round(unit*0.030);
-  const descSize = Math.round(unit*0.020);
+  // 文字の帯。中身が無ければ高さ0になるので、表示のON/OFFトグルは要らない。
+  const textSize = Math.round(unit*0.024);
   const pad = Math.round(unit*0.018);
-  const title = titleInput.value.trim();
-  const descLines = descInput.value.trim()
-    ? wrapText(descInput.value.trim(), `400 ${descSize}px "Zen Kaku Gothic New", sans-serif`, areaW, MAX_DESC_LINES)
+  const text = captionInput.value.trim();
+  const lines = text
+    ? wrapText(text, `500 ${textSize}px "Zen Kaku Gothic New", sans-serif`, areaW, MAX_TEXT_LINES)
     : [];
-  const capH = (title || descLines.length)
-    ? pad + (title ? Math.round(titleSize*1.4) : 0) + Math.round(descLines.length*descSize*1.6) + pad
-    : 0;
+  const capH = lines.length ? pad*2 + Math.round(lines.length*textSize*1.6) : 0;
 
   const brandSize = Math.round(unit*0.014);
   const brandH = BRAND ? Math.round(brandSize*2.4) : 0;
 
   const areaH = H - outer*2 - capH - brandH;
-  const maxCellW = (areaW - gutter*(cols-1)) / cols;
-  const maxCellH = (areaH - gutter*(rows-1)) / rows;
+  // マス目1つ分（cols×rows の等分トラック）の大きさを出す
+  const maxUnitW = (areaW - gutter*(L.cols-1)) / L.cols;
+  const maxUnitH = (areaH - gutter*(L.rows-1)) / L.rows;
 
-  let cellW, cellH;
+  let unitW, unitH;
   if(aspect === 'fill'){
-    cellW = maxCellW; cellH = maxCellH;
+    unitW = maxUnitW; unitH = maxUnitH;
   } else {
-    // セル比を保ったまま、幅と高さの両方に収まる最大サイズを取る
+    // マス目の形を保ったまま、幅と高さの両方に収まる最大サイズを取る
     const a = autoCellAspect();
-    cellH = Math.min(maxCellH, maxCellW/a);
-    cellW = cellH * a;
+    unitH = Math.min(maxUnitH, maxUnitW/a);
+    unitW = unitH * a;
   }
 
-  // セルの塊を紙の中央に置く。余った紙がそのまま余白になる。
-  const blockW = cellW*cols + gutter*(cols-1);
-  const blockH = cellH*rows + gutter*(rows-1);
+  // マス目の塊を紙の中央に置く。余った紙がそのまま余白になる。
+  const blockW = unitW*L.cols + gutter*(L.cols-1);
+  const blockH = unitH*L.rows + gutter*(L.rows-1);
   const x0 = outer + (areaW - blockW)/2;
   const y0 = outer + (areaH - blockH)/2;
 
-  return {W,H,unit,outer,gutter,cols,rows,areaW,areaH,cellW,cellH,blockW,blockH,x0,y0,fit,
-          title,descLines,titleSize,descSize,pad,capH,brandSize,brandH,
+  return {W,H,unit,outer,gutter,areaW,areaH,unitW,unitH,blockW,blockH,x0,y0,fit,L,
+          count:L.count, lines, textSize, capH, brandSize, brandH,
           capTop: outer + areaH, brandTop: outer + areaH + capH};
 }
 
+// スパンを展開して、そのセルの実寸を出す
 function cellRect(m, i){
+  const [c, r, cs, rs] = m.L.cells[i];
   return {
-    x: m.x0 + (i % m.cols)*(m.cellW + m.gutter),
-    y: m.y0 + Math.floor(i / m.cols)*(m.cellH + m.gutter),
-    w: m.cellW, h: m.cellH,
+    x: m.x0 + c*(m.unitW + m.gutter),
+    y: m.y0 + r*(m.unitH + m.gutter),
+    w: cs*m.unitW + m.gutter*(cs-1),
+    h: rs*m.unitH + m.gutter*(rs-1),
   };
 }
 
@@ -498,7 +488,7 @@ function renderPreview(){
   const ph = v => (v/m.H*100) + '%';
   const cq = v => (v/m.W*100) + 'cqw'; // 文字サイズも出力と同じ比率で
 
-  for(let i=0; i<state.count; i++){
+  for(let i=0; i<m.count; i++){
     const r = cellRect(m, i);
     const img = state.images[i];
     const cell = document.createElement('div');
@@ -541,14 +531,10 @@ function renderPreview(){
     band.className = 'band';
     band.style.top = ph(m.capTop);
     band.style.height = ph(m.capH);
-    if(m.title){
-      const t = document.createElement('div');
-      t.className = 't'; t.textContent = m.title; t.style.fontSize = cq(m.titleSize);
-      band.appendChild(t);
-    }
-    m.descLines.forEach(line=>{
+    m.lines.forEach(line=>{
       const d = document.createElement('div');
-      d.className = 'd'; d.textContent = line; d.style.fontSize = cq(m.descSize);
+      d.textContent = line;
+      d.style.fontSize = cq(m.textSize);
       band.appendChild(d);
     });
     grid.appendChild(band);
@@ -596,7 +582,7 @@ function bindCell(cell, m){
     if(tag) tag.style.objectPosition = `${f.x*100}% ${f.y*100}%`;
   });
 
-  cell.addEventListener('pointerup', e=>{
+  cell.addEventListener('pointerup', ()=>{
     cell.style.cursor = drag && drag.scale ? 'grab' : '';
     // 動かしていなければタップ扱い＝写真の差し替え
     if(drag && !drag.moved){ activeSlot = i; fileInput.click(); }
@@ -617,7 +603,7 @@ function bindCell(cell, m){
 
 function loadFiles(files, startIndex){
   [...files].filter(f=>f.type.startsWith('image/'))
-    .slice(0, state.count - startIndex)
+    .slice(0, countOf() - startIndex)
     .forEach((file, n)=> loadFile(file, startIndex + n));
 }
 
@@ -628,7 +614,7 @@ function loadFile(file, index){
     img.onload = ()=>{
       state.images[index] = img;
       state.focal[index] = {x:0.5, y:0.5};
-      renderPreview(); // セル比が写真の向きで変わるので、毎回引き直す
+      renderPreview(); // マス目の形が写真の向きで変わるので、毎回引き直す
     };
     img.src = ev.target.result;
   };
@@ -642,38 +628,39 @@ fileInput.addEventListener('change', e=>{
 
 // -- コントロール ----------------------------------------------------------
 
-function renderButtons(row, items, key){
-  row.innerHTML = '';
-  items.forEach(it=>{
-    const b = document.createElement('button');
-    b.className = `${key}-btn` + (String(state[key]) === String(it.id) ? ' active' : '');
-    b.textContent = it.label;
-    b.addEventListener('click', ()=> setState(key, it.id));
-    row.appendChild(b);
-  });
+// レイアウトのアイコンは定義から描く。並びを足せばアイコンも勝手に増える。
+function layoutIcon(L){
+  const S = 26, g = 2.5;
+  const uw = (S - g*(L.cols-1))/L.cols, uh = (S - g*(L.rows-1))/L.rows;
+  const rects = L.cells.map(([c,r,cs,rs])=>{
+    const x = c*(uw+g), y = r*(uh+g);
+    const w = cs*uw + g*(cs-1), h = rs*uh + g*(rs-1);
+    return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="2"/>`;
+  }).join('');
+  return `<svg viewBox="0 0 ${S} ${S}" width="26" height="26" aria-hidden="true">${rects}</svg>`;
 }
-
-function setState(key, value){
-  state[key] = value;
-  // 枚数を変えるとレイアウトの選択肢が変わるので、無効なら先頭に戻す
-  if(key === 'count' && !LAYOUTS[state.count].some(l=>l.id === state.layout)){
-    state.layout = LAYOUTS[state.count][0].id;
-  }
-  renderControls();
-  renderPreview();
-}
-
-const countRow = document.getElementById('countRow');
-const layoutRow = document.getElementById('layoutRow');
 
 function renderControls(){
-  renderButtons(countRow, [1,2,3,4].map(n=>({id:n, label:`${n}枚`})), 'count');
-  renderButtons(layoutRow, LAYOUTS[state.count], 'layout');
+  layoutRow.innerHTML = '';
+  LAYOUTS.forEach(L=>{
+    const b = document.createElement('button');
+    b.className = 'layout-btn' + (state.layout === L.id ? ' active' : '');
+    b.innerHTML = layoutIcon(L) + `<small>${L.count}枚</small>`;
+    b.setAttribute('aria-label', `${L.count}枚のレイアウト`);
+    b.addEventListener('click', ()=> setState('layout', L.id));
+    layoutRow.appendChild(b);
+  });
   document.querySelectorAll('.ratio-btn').forEach(b=>
     b.classList.toggle('active', b.dataset.ratio === state.ratio));
   document.querySelectorAll('.mode-btn').forEach(b=>
     b.classList.toggle('active', b.dataset.mode === state.mode));
-  hint.textContent = `${state.count}枚そろうとスタンプが押せます（出力 ${OUTPUT[state.ratio].label} / JPEG）`;
+  hint.textContent = `${countOf()}枚そろうとスタンプが押せます（出力 ${OUTPUT[state.ratio].label} / JPEG）`;
+}
+
+function setState(key, value){
+  state[key] = value;
+  renderControls();
+  renderPreview();
 }
 
 document.querySelectorAll('.ratio-btn').forEach(b=>
@@ -681,11 +668,10 @@ document.querySelectorAll('.ratio-btn').forEach(b=>
 document.querySelectorAll('.mode-btn').forEach(b=>
   b.addEventListener('click', ()=> setState('mode', b.dataset.mode)));
 // 文字を入れると帯の分だけ写真が縮むので、その場で見えるようにする
-titleInput.addEventListener('input', renderPreview);
-descInput.addEventListener('input', renderPreview);
+captionInput.addEventListener('input', renderPreview);
 
 function filled(){
-  return state.images.slice(0, state.count).every(i=>i !== null);
+  return state.images.slice(0, countOf()).every(i=>i !== null);
 }
 function updateStampState(){
   downloadBtn.classList.toggle('ready', filled());
@@ -722,7 +708,7 @@ function compose(){
   ctx.fillRect(0,0,m.W,m.H);
 
   const stampR = Math.round(m.unit*0.011);
-  for(let i=0; i<state.count; i++){
+  for(let i=0; i<m.count; i++){
     const r = cellRect(m, i);
     drawImageIn(ctx, state.images[i], r.x, r.y, r.w, r.h, m.fit, state.focal[i]);
 
@@ -739,23 +725,15 @@ function compose(){
     ctx.fillText(String(i+1).padStart(2,'0'), sx, sy);
   }
 
-  // 文字の帯。プレビューの .band と同じ順・同じ行送りで積む
+  // 文字の帯。プレビューの .band と同じ行送りで積む
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   if(m.capH){
-    const titleH = m.title ? Math.round(m.titleSize*1.4) : 0;
-    const descH = Math.round(m.descLines.length*m.descSize*1.6);
-    let y = m.capTop + (m.capH - titleH - descH)/2;
-    if(m.title){
-      ctx.fillStyle = '#15131c';
-      ctx.font = `500 ${m.titleSize}px "Zen Kaku Gothic New", sans-serif`;
-      ctx.fillText(m.title, m.W/2, y + titleH/2);
-      y += titleH;
-    }
-    ctx.fillStyle = '#3d3a30';
-    ctx.font = `400 ${m.descSize}px "Zen Kaku Gothic New", sans-serif`;
-    const lineH = m.descSize*1.6;
-    m.descLines.forEach((line, n)=> ctx.fillText(line, m.W/2, y + lineH*n + lineH/2));
+    ctx.fillStyle = '#15131c';
+    ctx.font = `500 ${m.textSize}px "Zen Kaku Gothic New", sans-serif`;
+    const lineH = m.textSize*1.6;
+    const top = m.capTop + (m.capH - lineH*m.lines.length)/2;
+    m.lines.forEach((line, n)=> ctx.fillText(line, m.W/2, top + lineH*n + lineH/2));
   }
 
   if(BRAND){
@@ -794,7 +772,7 @@ if(new URLSearchParams(location.search).has('selftest')) selftest();
 
 function selftest(){
   const save = {...state, images:state.images.slice(), focal:state.focal.map(f=>({...f}))};
-  const saveTitle = titleInput.value, saveDesc = descInput.value;
+  const saveText = captionInput.value;
   const eps = 0.01;
   const fake = (w,h)=>({width:w, height:h, src:''});
   const sets = {
@@ -803,34 +781,44 @@ function selftest(){
     '混在':   [fake(3000,2000),fake(2000,3000),fake(2400,1800),fake(2000,3000)],
     '空':     [null,null,null,null],
   };
-  const texts = [
-    ['',''],
-    ['Silver Week LA 2026',''],
-    ['','説明だけ入れた場合'],
-    ['Silver Week LA 2026','ロサンゼルスの街を歩きました。とても楽しかったです。'.repeat(4)], // 折返し上限
-  ];
+  const texts = ['', 'Silver Week LA 2026', 'ロサンゼルスの街を1日かけて歩きました。'.repeat(6), 'a\nb\nc\nd\ne\nf\ng'];
   for(const [name, imgs] of Object.entries(sets))
-  for(const [t, d] of texts)
+  for(const text of texts)
   for(const ratio of Object.keys(OUTPUT))
-  for(const count of [1,2,3,4])
-  for(const layout of LAYOUTS[count])
+  for(const L of LAYOUTS)
   for(const mode of Object.keys(MODES)){
-    Object.assign(state, {images:imgs, ratio, count, layout:layout.id, mode});
-    titleInput.value = t; descInput.value = d;
-    const m = metrics(), id = `${name}/"${t}"/"${d.slice(0,8)}"/${ratio}/${count}枚/${layout.id}/${mode}`;
-    console.assert(m.cellW > 0 && m.cellH > 0, `セルが潰れている ${id}`, m);
-    console.assert(m.descLines.length <= MAX_DESC_LINES, `説明の行数が上限を超えた ${id}`, m.descLines);
-    // 帯まで含めて紙に収まっているか
+    Object.assign(state, {images:imgs, ratio, layout:L.id, mode});
+    captionInput.value = text;
+    const m = metrics(), id = `${name}/"${text.slice(0,6)}"/${ratio}/${L.id}/${mode}`;
+    console.assert(m.L.cells.length === m.count, `セル定義と枚数が合わない ${id}`);
+    console.assert(m.unitW > 0 && m.unitH > 0, `マス目が潰れている ${id}`, m);
+    console.assert(m.lines.length <= MAX_TEXT_LINES, `行数が上限を超えた ${id}`, m.lines);
     console.assert(m.brandTop + m.brandH <= m.H - m.outer + eps, `帯が紙からはみ出す ${id}`, m);
-    const first = cellRect(m, 0), last = cellRect(m, count-1);
-    console.assert(last.x + last.w <= m.W - m.outer + eps, `最後のセルが右にはみ出す ${id}`, last);
-    console.assert(last.y + last.h <= m.capTop + eps, `最後のセルが帯に重なる ${id}`, last);
-    // 実際のセル矩形から余白の左右・上下が均等かを見る（＝塊が紙の中央にある）
-    console.assert(Math.abs((first.x - m.outer) - ((m.W - m.outer) - (last.x + last.w))) < eps, `左右中央に無い ${id}`, m);
-    console.assert(Math.abs((first.y - m.outer) - (m.capTop - (last.y + last.h))) < eps, `上下中央に無い ${id}`, m);
+
+    // 全セルが紙の内側かつ文字帯より上にあるか
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for(let i=0; i<m.count; i++){
+      const r = cellRect(m, i);
+      console.assert(r.w > 0 && r.h > 0, `セル${i}が潰れている ${id}`, r);
+      console.assert(r.x >= m.outer - eps, `セル${i}が左にはみ出す ${id}`, r);
+      console.assert(r.x + r.w <= m.W - m.outer + eps, `セル${i}が右にはみ出す ${id}`, r);
+      console.assert(r.y >= m.outer - eps, `セル${i}が上にはみ出す ${id}`, r);
+      console.assert(r.y + r.h <= m.capTop + eps, `セル${i}が文字帯に重なる ${id}`, r);
+      minX = Math.min(minX, r.x); minY = Math.min(minY, r.y);
+      maxX = Math.max(maxX, r.x + r.w); maxY = Math.max(maxY, r.y + r.h);
+    }
+    // 塊が紙の中央にあるか（余白が左右・上下で均等）
+    console.assert(Math.abs((minX - m.outer) - ((m.W - m.outer) - maxX)) < eps, `左右中央に無い ${id}`, m);
+    console.assert(Math.abs((minY - m.outer) - (m.capTop - maxY)) < eps, `上下中央に無い ${id}`, m);
+    // セル同士が重なっていないか
+    for(let i=0; i<m.count; i++) for(let j=i+1; j<m.count; j++){
+      const a = cellRect(m,i), b = cellRect(m,j);
+      const hit = a.x < b.x+b.w-eps && b.x < a.x+a.w-eps && a.y < b.y+b.h-eps && b.y < a.y+a.h-eps;
+      console.assert(!hit, `セル${i}と${j}が重なっている ${id}`, a, b);
+    }
   }
   Object.assign(state, save);
-  titleInput.value = saveTitle; descInput.value = saveDesc;
+  captionInput.value = saveText;
   renderControls(); renderPreview();
   console.log('selftest done');
 }

@@ -78,7 +78,8 @@
     justify-content:center;
     overflow:hidden;
   }
-  .band div{line-height:1.6;}
+  .band{align-items:flex-start;text-align:left;}
+  .band div{line-height:1.6;width:100%;}
   .brand{color:#8a836e;letter-spacing:0.12em;}
   .grid.ratio-square{aspect-ratio:1/1;}
   .grid.ratio-wide{aspect-ratio:16/9;}
@@ -286,7 +287,7 @@
   <div class="panel-frame">
     <div class="grid ratio-square" id="grid"></div>
     <div class="caption-row">
-      <textarea id="caption" maxlength="120" rows="2" placeholder="メモ（任意・例：Silver Week LA 2026 ダウンタウンを歩きました）"></textarea>
+      <textarea id="caption" maxlength="120" rows="2" placeholder="メモ（任意・全角20文字 × 6行まで）&#10;例：Silver Week LA 2026 ダウンタウンを歩きました"></textarea>
     </div>
   </div>
 
@@ -356,7 +357,9 @@ const LAYOUTS = [
 // 写真の入れ方。マス目の比はレイアウトで決まっているので、切るか余白を出すかの2択。
 const MODES = { cover:'切り抜く', contain:'全体を見せる' };
 
-const MAX_TEXT_LINES = 5;
+// 1行あたり全角20文字（半角40文字）で6行まで。全角を2、半角を1として数える。
+const MAX_TEXT_UNITS = 40;
+const MAX_TEXT_LINES = 6;
 
 const state = {
   layout: 'p4',
@@ -414,18 +417,26 @@ function blockGeometry(L, areaW, areaH, g){
   return {W, H, rects};
 }
 
-// 幅に収まるように折り返す。日本語は単語境界が無いので1文字ずつ積む。
-function wrapText(text, font, maxW, maxLines){
+// 全角判定。全角なら2、半角なら1として数える。
+const WIDE = /[ᄀ-ᅟ⺀-〾ぁ-㏿㐀-䶿一-鿿ꀀ-꓏가-힣豈-﫿︐-︙︰-﹯＀-｠￠-￦]|[\u{1F300}-\u{1FAFF}]/u;
+const charUnits = ch => WIDE.test(ch) ? 2 : 1;
+
+// 文字数で折り返す。日本語は単語境界が無いので1文字ずつ積む。
+// 半角は幅が一定でないので（W と i では倍以上違う）、実測幅でも頭打ちにして
+// 文字数だけ合っていて紙からはみ出す、という事故を防ぐ。
+function wrapText(text, maxUnits, maxLines, font, maxW){
   mctx.font = font;
   const lines = [];
   for(const para of text.split('\n')){
-    let line = '';
+    let line = '', units = 0;
     for(const ch of para){
-      if(line && mctx.measureText(line + ch).width > maxW){
+      const u = charUnits(ch);
+      const over = units + u > maxUnits || mctx.measureText(line + ch).width > maxW;
+      if(line && over){
         lines.push(line);
         if(lines.length >= maxLines) return lines;
-        line = ch;
-      } else line += ch;
+        line = ch; units = u;
+      } else { line += ch; units += u; }
     }
     lines.push(line);
     if(lines.length >= maxLines) return lines;
@@ -445,17 +456,28 @@ function metrics(){
   const gutter = Math.round(unit*0.012);
   const areaW = W - outer*2;
 
-  // 文字の帯。中身が無ければ高さ0になるので、表示のON/OFFトグルは要らない。
-  const textSize = Math.round(unit*0.024);
-  const pad = Math.round(unit*0.018);
-  const text = captionInput.value.trim();
-  const lines = text
-    ? wrapText(text, `500 ${textSize}px "Zen Kaku Gothic New", sans-serif`, areaW, MAX_TEXT_LINES)
-    : [];
-  const capH = lines.length ? pad*2 + Math.round(lines.length*textSize*1.6) : 0;
-
   const brandSize = Math.round(unit*0.014);
   const brandH = BRAND ? Math.round(brandSize*2.4) : 0;
+
+  // 文字の帯。中身が無ければ高さ0になるので、表示のON/OFFトグルは要らない。
+  // 全角20文字がちょうど紙幅いっぱいになる字送りを基準にする。
+  const pad = Math.round(unit*0.018);
+  const idealSize = Math.floor(areaW / (MAX_TEXT_UNITS/2));
+  const text = captionInput.value.trim();
+  const lines = text
+    ? wrapText(text, MAX_TEXT_UNITS, MAX_TEXT_LINES,
+               `500 ${idealSize}px "Zen Kaku Gothic New", sans-serif`, areaW)
+    : [];
+
+  // 6行フルに書かれると 16:9 では帯だけで紙が埋まってしまうので、
+  // 帯の高さに上限を設けて、超える場合は字を縮める（行が短くなる方向なので溢れない）
+  const maxCapH = Math.round((H - outer*2 - brandH) * 0.45);
+  let textSize = idealSize;
+  let capH = lines.length ? pad*2 + Math.round(lines.length*textSize*1.6) : 0;
+  if(capH > maxCapH){
+    textSize = Math.max(1, Math.floor((maxCapH - pad*2) / (lines.length*1.6)));
+    capH = pad*2 + Math.round(lines.length*textSize*1.6);
+  }
 
   const areaH = H - outer*2 - capH - brandH;
   const geo = blockGeometry(L, areaW, areaH, gutter);
@@ -534,6 +556,8 @@ function renderPreview(){
     band.className = 'band';
     band.style.top = ph(m.capTop);
     band.style.height = ph(m.capH);
+    band.style.left = pw(m.outer);
+    band.style.right = pw(m.outer);
     m.lines.forEach(line=>{
       const d = document.createElement('div');
       d.textContent = line;
@@ -733,9 +757,11 @@ function compose(){
   if(m.capH){
     ctx.fillStyle = '#15131c';
     ctx.font = `500 ${m.textSize}px "Zen Kaku Gothic New", sans-serif`;
+    ctx.textAlign = 'left';
     const lineH = m.textSize*1.6;
     const top = m.capTop + (m.capH - lineH*m.lines.length)/2;
-    m.lines.forEach((line, n)=> ctx.fillText(line, m.W/2, top + lineH*n + lineH/2));
+    m.lines.forEach((line, n)=> ctx.fillText(line, m.outer, top + lineH*n + lineH/2, m.areaW));
+    ctx.textAlign = 'center';
   }
 
   if(BRAND){
@@ -783,7 +809,14 @@ function selftest(){
     '混在':   [fake(3000,2000),fake(2000,3000),fake(2400,1800),fake(2000,3000)],
     '空':     [null,null,null,null],
   };
-  const texts = ['', 'Silver Week LA 2026', 'ロサンゼルスの街を1日かけて歩きました。'.repeat(6), 'a\nb\nc\nd\ne\nf\ng'];
+  const texts = [
+    '',
+    'Silver Week LA 2026',
+    'あ'.repeat(120),          // 全角のみ・上限いっぱい
+    'W'.repeat(120),           // 半角の最大幅・文字数だけでは溢れるケース
+    'a\nb\nc\nd\ne\nf\ng\nh',  // 改行だけで行数上限を超えるケース
+    'ロサンゼルスの街をABC123かけて歩きました。'.repeat(4), // 全角半角の混在
+  ];
   for(const [name, imgs] of Object.entries(sets))
   for(const text of texts)
   for(const ratio of Object.keys(OUTPUT))
@@ -802,6 +835,13 @@ function selftest(){
       console.assert(Math.abs(r.w/r.h - a) < 0.001, `マス目${j}の比が指定と違う ${id}`, r.w/r.h, a);
     });
     console.assert(m.lines.length <= MAX_TEXT_LINES, `行数が上限を超えた ${id}`, m.lines);
+    console.assert(m.textSize > 0, `文字が潰れている ${id}`, m.textSize);
+    m.lines.forEach((line, n)=>{
+      const units = [...line].reduce((s,ch)=> s + charUnits(ch), 0);
+      console.assert(units <= MAX_TEXT_UNITS, `${n+1}行目が全角20文字を超えた ${id}`, units, line);
+      mctx.font = `500 ${m.textSize}px "Zen Kaku Gothic New", sans-serif`;
+      console.assert(mctx.measureText(line).width <= m.areaW + eps, `${n+1}行目が紙からはみ出す ${id}`, line);
+    });
     console.assert(m.brandTop + m.brandH <= m.H - m.outer + eps, `帯が紙からはみ出す ${id}`, m);
 
     // 全セルが紙の内側かつ文字帯より上にあるか

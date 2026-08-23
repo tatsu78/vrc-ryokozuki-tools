@@ -47,10 +47,13 @@
   }
   main{width:100%;max-width:560px;}
 
+  /* 紙色は出力画像そのものにだけ使う。台紙まで紙色にすると、
+     どこまでが書き出される範囲なのか分からなくなる */
   .panel-frame{
-    background:var(--paper);
-    border-radius:6px;
-    padding:20px;
+    background:var(--ink-soft);
+    border:1px solid #38354a;
+    border-radius:10px;
+    padding:14px;
     box-shadow:0 20px 40px -12px rgba(0,0,0,0.6);
   }
   /* プレビューは出力比そのままの紙。セルは canvas と同じ数値を % にして置くので、
@@ -58,6 +61,8 @@
   .grid{
     position:relative;
     background:var(--paper);
+    border-radius:3px;
+    box-shadow:0 2px 12px rgba(0,0,0,0.45);
     /* プレビュー内の文字サイズを canvas と同じ比率で出すため、cqw を使えるようにする */
     container-type:inline-size;
   }
@@ -84,6 +89,8 @@
     overflow:hidden;
     cursor:pointer;
   }
+  /* 空き枠は紙とほぼ同色なので、破線で枠を見せる（出力には出ない） */
+  .cell:not(.has-img){outline:1px dashed rgba(21,19,28,0.28);outline-offset:-1px;}
   .cell.has-img.fit-contain{background:var(--paper);}
   .cell.fit-contain img{object-fit:contain;}
   .cell img{
@@ -115,24 +122,28 @@
   .cell.dragover{outline:3px dashed var(--stamp);outline-offset:-3px;}
 
   .caption-row{
-    margin-top:14px;
+    margin-top:12px;
     text-align:center;
   }
   .caption-row textarea{
     width:100%;
-    border:none;
-    border-bottom:2px solid var(--ink);
-    background:transparent;
-    color:var(--ink);
+    border:1px solid #38354a;
+    border-radius:6px;
+    background:var(--ink);
+    color:var(--text-lt);
     font-family:'Zen Kaku Gothic New',sans-serif;
     font-weight:500;
     font-size:14px;
     line-height:1.6;
     text-align:center;
-    padding:6px 4px;
+    padding:8px 6px;
     resize:vertical;
   }
-  .caption-row textarea::placeholder{color:#8a836e;}
+  .caption-row textarea:focus{
+    outline:none;
+    border-color:var(--teal);
+  }
+  .caption-row textarea::placeholder{color:var(--text-mut);}
 
   .controls{
     margin-top:22px;

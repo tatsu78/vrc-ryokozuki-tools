@@ -288,11 +288,10 @@
     <button class="ratio-btn" data-ratio="wide">16:9 ワイド</button>
   </div>
 
-  <p class="controls-label">写真の見せ方</p>
+  <p class="controls-label">写真の入れ方</p>
   <div class="controls">
-    <button class="mode-btn" data-mode="nocrop">全体を見せる</button>
-    <button class="mode-btn active" data-mode="balanced">バランス</button>
-    <button class="mode-btn" data-mode="full">余白なし</button>
+    <button class="mode-btn active" data-mode="cover">切り抜く</button>
+    <button class="mode-btn" data-mode="contain">全体を見せる</button>
   </div>
 
   <button class="stamp-btn" id="downloadBtn">
@@ -333,24 +332,18 @@ const OUTPUT = {
 };
 
 // レイアウトのプリセット。枚数と並びをまとめて選ぶ（Xの画像投稿の並びに合わせている）。
-// cells は [列, 行, 列スパン, 行スパン]。cols×rows の等分グリッドの上に置く。
-// スパンを使えば「左に1枚大きく＋右に2枚」のような大小混在も同じ計算で扱える。
+// cols は「左から順に並ぶ列」で、各列は上から積むマス目の縦横比（幅÷高さ）のリスト。
+// 比はレイアウト側で固定する（写真の向きでは変わらない）。列の高さは全列で揃う。
+// order は写真の番号 → マス目の並び順。省略すると定義順のまま。
 const LAYOUTS = [
-  {id:'p1', count:1, cols:1, rows:1, cells:[[0,0,1,1]]},
-  {id:'p2', count:2, cols:2, rows:1, cells:[[0,0,1,1],[1,0,1,1]]},
-  {id:'p3', count:3, cols:2, rows:2, cells:[[0,0,1,2],[1,0,1,1],[1,1,1,1]]},
-  {id:'p4', count:4, cols:2, rows:2, cells:[[0,0,1,1],[1,0,1,1],[0,1,1,1],[1,1,1,1]]},
+  {id:'p1', count:1, cols:[[3/2]]},
+  {id:'p2', count:2, cols:[[2/3],[2/3]]},
+  {id:'p3', count:3, cols:[[2/3],[3/2, 3/2]]},
+  {id:'p4', count:4, cols:[[3/2, 3/2],[3/2, 3/2]], order:[0,2,1,3]}, // 番号は左上→右上→左下→右下
 ];
 
-// 写真の見せ方。マス目の形の決め方と、写真の入れ方の組み合わせ。
-//   nocrop   … マス目を写真の向きに合わせ、はみ出す分も余白にして全部見せる
-//   balanced … マス目を写真の向きに合わせて切り抜く。向きが揃っていれば切り取りゼロ
-//   full     … 紙を埋めるようにマス目を広げて切り抜く。余白は出ないが一番切れる
-const MODES = {
-  nocrop:   { aspect:'auto', fit:'contain' },
-  balanced: { aspect:'auto', fit:'cover'   },
-  full:     { aspect:'fill', fit:'cover'   },
-};
+// 写真の入れ方。マス目の比はレイアウトで決まっているので、切るか余白を出すかの2択。
+const MODES = { cover:'切り抜く', contain:'全体を見せる' };
 
 const MAX_TEXT_LINES = 5;
 
@@ -360,7 +353,7 @@ const state = {
   // 切り抜き位置。0.5,0.5 が中央。セルをドラッグすると動く（object-position と同じ意味）
   focal: [{x:0.5,y:0.5},{x:0.5,y:0.5},{x:0.5,y:0.5},{x:0.5,y:0.5}],
   ratio: 'square',
-  mode: 'balanced',
+  mode: 'cover',
 };
 
 const grid = document.getElementById('grid');
@@ -381,14 +374,33 @@ const countOf = ()=> layoutOf().count;
 // 出力サイズ・レイアウト・見せ方・文字から、canvas と プレビューの両方が使う寸法を出す。
 // 1か所で計算しているので、プレビューと出力がずれない。
 
-// 入っている写真の向きからマス目の形を決める。
-// 縦横が混在している場合は単一の比では解決しないので、正方形に寄せて均等に切る。
-function autoCellAspect(){
-  const ars = state.images.slice(0, countOf()).filter(Boolean).map(i=>i.width/i.height);
-  if(!ars.length) return 1;
-  if(ars.some(a=>a>1) && ars.some(a=>a<1)) return 1;
-  ars.sort((a,b)=>a-b);
-  return ars[Math.floor(ars.length/2)]; // 中央値。3:2と4:3が混ざっても極端に寄らない
+// レイアウトのマス目を、与えられた枠に収まる最大サイズで組む。
+//
+// 1つの列は同じ幅 Wc で、比 a のマス目の高さは Wc/a。列の高さ H が決まれば
+//   Wc * Σ(1/a) + 溝 = H  →  Wc = (H - 溝) / Σ(1/a)
+// なので列幅は H の一次式になり、塊の幅も H の一次式 W = A*H + B になる。
+// あとは幅と高さのどちらが先に頭打ちになるかを見て H を決めるだけ。
+// プレビュー・出力・選択アイコンの3つが、すべてこの関数を通る。
+function blockGeometry(L, areaW, areaH, g){
+  const ks = L.cols.map(col => 1 / col.reduce((s,a)=> s + 1/a, 0));
+  const A = ks.reduce((s,k)=> s + k, 0);
+  const B = g*(L.cols.length-1) - g*L.cols.reduce((s,col,i)=> s + ks[i]*(col.length-1), 0);
+  const H = Math.min(areaH, (areaW - B)/A);
+  const W = A*H + B;
+
+  let rects = [], x = 0;
+  L.cols.forEach((col, ci)=>{
+    const Wc = (H - g*(col.length-1)) * ks[ci];
+    let y = 0;
+    col.forEach(a=>{
+      const h = Wc/a;
+      rects.push({x, y, w:Wc, h});
+      y += h + g;
+    });
+    x += Wc + g;
+  });
+  if(L.order) rects = L.order.map(j => rects[j]);
+  return {W, H, rects};
 }
 
 // 幅に収まるように折り返す。日本語は単語境界が無いので1文字ずつ積む。
@@ -414,7 +426,7 @@ function wrapText(text, font, maxW, maxLines){
 function metrics(){
   const {w:W, h:H} = OUTPUT[state.ratio];
   const L = layoutOf();
-  const {aspect, fit} = MODES[state.mode];
+  const fit = state.mode;
 
   // 余白・装飾・文字は出力サイズに比例させる。比率が変わっても見た目の太さが揃う。
   const unit = (W + H) / 2;
@@ -435,40 +447,20 @@ function metrics(){
   const brandH = BRAND ? Math.round(brandSize*2.4) : 0;
 
   const areaH = H - outer*2 - capH - brandH;
-  // マス目1つ分（cols×rows の等分トラック）の大きさを出す
-  const maxUnitW = (areaW - gutter*(L.cols-1)) / L.cols;
-  const maxUnitH = (areaH - gutter*(L.rows-1)) / L.rows;
-
-  let unitW, unitH;
-  if(aspect === 'fill'){
-    unitW = maxUnitW; unitH = maxUnitH;
-  } else {
-    // マス目の形を保ったまま、幅と高さの両方に収まる最大サイズを取る
-    const a = autoCellAspect();
-    unitH = Math.min(maxUnitH, maxUnitW/a);
-    unitW = unitH * a;
-  }
+  const geo = blockGeometry(L, areaW, areaH, gutter);
 
   // マス目の塊を紙の中央に置く。余った紙がそのまま余白になる。
-  const blockW = unitW*L.cols + gutter*(L.cols-1);
-  const blockH = unitH*L.rows + gutter*(L.rows-1);
-  const x0 = outer + (areaW - blockW)/2;
-  const y0 = outer + (areaH - blockH)/2;
+  const x0 = outer + (areaW - geo.W)/2;
+  const y0 = outer + (areaH - geo.H)/2;
 
-  return {W,H,unit,outer,gutter,areaW,areaH,unitW,unitH,blockW,blockH,x0,y0,fit,L,
+  return {W,H,unit,outer,gutter,areaW,areaH,geo,blockW:geo.W,blockH:geo.H,x0,y0,fit,L,
           count:L.count, lines, textSize, capH, brandSize, brandH,
           capTop: outer + areaH, brandTop: outer + areaH + capH};
 }
 
-// スパンを展開して、そのセルの実寸を出す
 function cellRect(m, i){
-  const [c, r, cs, rs] = m.L.cells[i];
-  return {
-    x: m.x0 + c*(m.unitW + m.gutter),
-    y: m.y0 + r*(m.unitH + m.gutter),
-    w: cs*m.unitW + m.gutter*(cs-1),
-    h: rs*m.unitH + m.gutter*(rs-1),
-  };
+  const r = m.geo.rects[i];
+  return {x: m.x0 + r.x, y: m.y0 + r.y, w: r.w, h: r.h};
 }
 
 // cover で描いたとき、セルからはみ出す量（px）。0 ならその軸は動かせない。
@@ -628,16 +620,15 @@ fileInput.addEventListener('change', e=>{
 
 // -- コントロール ----------------------------------------------------------
 
-// レイアウトのアイコンは定義から描く。並びを足せばアイコンも勝手に増える。
+// レイアウトのアイコンは出力と同じ blockGeometry で描くので、実際の形と必ず一致する。
 function layoutIcon(L){
-  const S = 26, g = 2.5;
-  const uw = (S - g*(L.cols-1))/L.cols, uh = (S - g*(L.rows-1))/L.rows;
-  const rects = L.cells.map(([c,r,cs,rs])=>{
-    const x = c*(uw+g), y = r*(uh+g);
-    const w = cs*uw + g*(cs-1), h = rs*uh + g*(rs-1);
-    return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="2"/>`;
-  }).join('');
-  return `<svg viewBox="0 0 ${S} ${S}" width="26" height="26" aria-hidden="true">${rects}</svg>`;
+  const S = 28, g = 2;
+  const geo = blockGeometry(L, S, S, g);
+  const ox = (S - geo.W)/2, oy = (S - geo.H)/2;
+  const rects = geo.rects.map(r=>
+    `<rect x="${(ox+r.x).toFixed(1)}" y="${(oy+r.y).toFixed(1)}" width="${r.w.toFixed(1)}" height="${r.h.toFixed(1)}" rx="1.5"/>`
+  ).join('');
+  return `<svg viewBox="0 0 ${S} ${S}" width="28" height="28" aria-hidden="true">${rects}</svg>`;
 }
 
 function renderControls(){
@@ -790,8 +781,15 @@ function selftest(){
     Object.assign(state, {images:imgs, ratio, layout:L.id, mode});
     captionInput.value = text;
     const m = metrics(), id = `${name}/"${text.slice(0,6)}"/${ratio}/${L.id}/${mode}`;
-    console.assert(m.L.cells.length === m.count, `セル定義と枚数が合わない ${id}`);
-    console.assert(m.unitW > 0 && m.unitH > 0, `マス目が潰れている ${id}`, m);
+    console.assert(m.geo.rects.length === m.count, `マス目の数と枚数が合わない ${id}`);
+    console.assert(m.blockW > 0 && m.blockH > 0, `塊が潰れている ${id}`, m);
+    console.assert(m.blockW <= m.areaW + eps && m.blockH <= m.areaH + eps, `塊が枠に収まらない ${id}`, m);
+    // マス目の比がレイアウトの指定通りか（写真の向きに影響されないこと）
+    m.L.cols.flat().forEach((a, k)=>{
+      const j = m.L.order ? m.L.order.indexOf(k) : k;
+      const r = cellRect(m, j);
+      console.assert(Math.abs(r.w/r.h - a) < 0.001, `マス目${j}の比が指定と違う ${id}`, r.w/r.h, a);
+    });
     console.assert(m.lines.length <= MAX_TEXT_LINES, `行数が上限を超えた ${id}`, m.lines);
     console.assert(m.brandTop + m.brandH <= m.H - m.outer + eps, `帯が紙からはみ出す ${id}`, m);
 

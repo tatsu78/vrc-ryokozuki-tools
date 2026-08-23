@@ -460,9 +460,10 @@ function metrics(){
   const brandH = BRAND ? Math.round(brandSize*2.4) : 0;
 
   // 文字の帯。中身が無ければ高さ0になるので、表示のON/OFFトグルは要らない。
-  // 全角20文字がちょうど紙幅いっぱいになる字送りを基準にする。
+  // 折り返しは全角20文字だが、字送りは全角40文字ぶんで紙幅を割って決める。
+  // つまり1行いっぱい書いても紙幅の半分程度に収まり、写真が主役のままになる。
   const pad = Math.round(unit*0.018);
-  const idealSize = Math.floor(areaW / (MAX_TEXT_UNITS/2));
+  const idealSize = Math.floor(areaW / MAX_TEXT_UNITS);
   const text = captionInput.value.trim();
   const lines = text
     ? wrapText(text, MAX_TEXT_UNITS, MAX_TEXT_LINES,

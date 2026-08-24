@@ -43,6 +43,29 @@
   header p{color:var(--ui-mut);font-size:14px;line-height:1.7;margin:0;}
   main{width:100%;max-width:560px;}
 
+  /* 使い方。常に開いていると邪魔なので折りたたみ（details なので JS は不要） */
+  .howto{
+    background:var(--ui-card);
+    border:1px solid var(--ui-line);
+    border-radius:10px;
+    margin-bottom:14px;
+    font-size:13px;
+  }
+  .howto summary{
+    padding:11px 14px;
+    cursor:pointer;
+    color:var(--ui-text);
+    font-weight:700;
+    list-style:none;
+  }
+  .howto summary::-webkit-details-marker{display:none;}
+  .howto summary::before{content:'▸ ';color:var(--teal);}
+  .howto[open] summary::before{content:'▾ ';}
+  .howto ol{margin:0;padding:0 16px 4px 34px;color:var(--ui-mut);line-height:1.9;}
+  .howto p{margin:8px 14px 0;padding-bottom:2px;color:var(--ui-mut);line-height:1.7;font-size:12px;}
+  .howto p:last-child{padding-bottom:12px;}
+  .howto b{color:var(--ui-text);}
+
   /* 紙色は出力画像そのものにだけ使う。台紙まで紙色にすると書き出し範囲が分からなくなる */
   .panel-frame{
     background:var(--ui-card);
@@ -147,7 +170,7 @@
   /* 本文（左詰め・確保した矩形ちょうど） */
   .band{position:absolute;color:var(--ink);text-align:left;overflow:hidden;}
   .band div{white-space:pre;}
-  .stamp-mark{position:absolute;transform:rotate(-12deg);}
+  .stamp-mark{position:absolute;transform:rotate(-12deg);-webkit-user-drag:none;}
 
   .inputs{margin-top:14px;display:flex;flex-direction:column;gap:8px;}
   .who-row{display:flex;align-items:center;gap:8px;}
@@ -164,13 +187,38 @@
   .inputs textarea{resize:vertical;}
   .inputs input:focus,.inputs textarea:focus{outline:none;border-color:var(--teal);}
   .inputs ::placeholder{color:var(--ui-mut);}
+  /* アイコン選択。人型と＋の記号で「顔写真を入れる場所」だと分かるようにする */
   .avatar-btn{
-    flex:none;width:38px;height:38px;border-radius:50%;
+    position:relative;flex:none;
+    width:40px;height:40px;border-radius:50%;
     border:1px dashed #4a4660;
     background:var(--ui-bg) center/cover no-repeat;
-    color:var(--ui-mut);font-size:16px;cursor:pointer;
+    color:var(--ui-mut);cursor:pointer;padding:0;
   }
-  .avatar-btn.has-img{border-style:solid;border-color:var(--teal);color:transparent;}
+  .avatar-btn svg{width:22px;height:22px;fill:currentColor;display:block;margin:auto;}
+  .avatar-btn::after{
+    content:'＋';
+    position:absolute;right:-3px;bottom:-3px;
+    width:17px;height:17px;border-radius:50%;
+    background:var(--teal);color:#f1ede1;
+    font-size:11px;line-height:17px;text-align:center;
+  }
+  .avatar-btn.has-img{border-style:solid;border-color:var(--teal);}
+  .avatar-btn.has-img svg{display:none;}
+
+  /* ＠は入力欄の外に出して、打たなくてよいことを見せる */
+  .id-field{
+    flex:1;min-width:0;display:flex;align-items:center;
+    border:1px solid var(--ui-line);border-radius:6px;background:var(--ui-bg);
+  }
+  .id-field span{color:var(--ui-mut);font-size:13px;padding:0 2px 0 9px;}
+  .id-field input{border:none !important;background:transparent;padding-left:2px;}
+  .id-field:focus-within{border-color:var(--teal);}
+  .id-field.bad{border-color:var(--stamp);}
+  .field-error{
+    margin:-2px 0 0;text-align:right;
+    color:#f0a08c;font-size:12px;line-height:1.6;
+  }
   .counter{text-align:right;font-size:11px;color:var(--ui-mut);margin-top:-4px;}
   .counter.over{color:var(--stamp);}
 
@@ -246,16 +294,35 @@
 </header>
 
 <main>
+  <details class="howto">
+    <summary>使い方</summary>
+    <ol>
+      <li>レイアウトを選びます（枚数と並びが決まります）</li>
+      <li>枠をタップして写真を選びます。まとめて選べます</li>
+      <li>写真の右下のボタンでトリミング、右上の <b>✕</b> で削除できます</li>
+      <li>名前を入れます（必須）。アイコンと X の ID は任意です</li>
+      <li>メモは全角28文字 × 5行まで。空のままでも構いません</li>
+      <li><b>保存</b>を押すと画像ができます</li>
+    </ol>
+    <p>iPhone の方は、表示された画像を長押しして「写真に追加」で保存できます。</p>
+    <p>メモの欄は文字を入れなくても場所を空けています。参加者どうしで写真の位置が揃うようにするためです。</p>
+  </details>
+
   <div class="panel-frame">
     <div class="grid" id="grid"></div>
   </div>
 
   <div class="inputs">
     <div class="who-row">
-      <button type="button" id="avatarBtn" class="avatar-btn" title="アイコンを選ぶ（任意）">＋</button>
+      <button type="button" id="avatarBtn" class="avatar-btn" title="アイコンを選ぶ（任意）" aria-label="アイコンを選ぶ（任意）"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.2" r="4.2"/><path d="M3.6 22a8.4 8.4 0 0 1 16.8 0z"/></svg></button>
       <input id="nameInput" type="text" maxlength="20" placeholder="名前（必須）">
-      <input id="xidInput" type="text" maxlength="20" placeholder="＠ X の ID（任意）">
+      <div class="id-field">
+        <span aria-hidden="true">@</span>
+        <input id="xidInput" type="text" maxlength="15" placeholder="X の ID（任意）"
+               autocapitalize="off" autocorrect="off" spellcheck="false">
+      </div>
     </div>
+    <p class="field-error" id="xidError" role="alert"></p>
     <!-- maxlength は「文字数」で数えるので、半角だけの場合に備えて上限は半角ぶん（全角28文字×5行＝半角280文字）で取る。
          全角で書いた場合の上限は文字数カウンタと折り返しで示す -->
     <textarea id="caption" maxlength="280" rows="3" placeholder="メモ（任意・全角28文字 × 5行まで）"></textarea>
@@ -369,6 +436,9 @@ const captionInput = document.getElementById('caption');
 const nameInput = document.getElementById('nameInput');
 const xidInput = document.getElementById('xidInput');
 const saveError = document.getElementById('saveError');
+const xidError = document.getElementById('xidError');
+// 押印に入れる集会名
+const STAMP_TEXT = 'VRC旅行好き集会';
 // 日付は作った日を自動で入れる。sv-SE は YYYY-MM-DD 形式
 const TODAY = new Date().toLocaleDateString('sv-SE').replace(/-/g, '.');
 // アイコン未選択のときにバーへ置く人型。枠の大きさは選択済みのときと同じ
@@ -479,7 +549,6 @@ function metrics(){
   const barH = Math.round(textSize*3.2);
   const avatarD = Math.round(barH*0.58);
   const perfGap = Math.round(textSize*0.9);
-  const stampR = Math.round(textSize*1.8);
   const textH = lineH*TEXT_LINES;
   const textW = textSize*TEXT_COLS;
 
@@ -498,6 +567,9 @@ function metrics(){
 
   const text = captionInput.value.trim();
   const lines = text ? wrapText(text, TEXT_COLS*2, TEXT_LINES, FONT(500, textSize), textW) : [];
+
+  // 押印は本文の右、ミシン目の下に残る空きいっぱいまで大きくする
+  const stampR = Math.floor(Math.min((W - outer) - (textX + textW), (H - outer) - perfY) / 2 * 0.94);
 
   return {W,H,unit,outer,gutter,areaW,geo,blockW:geo.W,blockH:geo.H,x0,y0,fit,L,count:L.count,
           barH,avatarD,textSize,lineH,textW,textH,textX,textY,lines,photoH,perfY,perfGap,
@@ -627,11 +699,13 @@ function renderPreview(){
   grid.appendChild(band);
 
   // 押印
-  const st = document.createElement('div');
+  const st = document.createElement('img');
   st.className = 'stamp-mark';
+  st.src = stampUrl();
+  st.alt = '';
+  st.draggable = false;
   st.style.left = pw(m.stampX - m.stampR); st.style.top = ph(m.stampY - m.stampR);
   st.style.width = pw(m.stampR*2); st.style.height = ph(m.stampR*2);
-  st.innerHTML = stampSvg(m.date);
   grid.appendChild(st);
 
   updateStampState();
@@ -749,19 +823,101 @@ const endCropDrag = ()=>{ cropDrag = null; };
 cropFrame.addEventListener('pointerup', endCropDrag);
 cropFrame.addEventListener('pointercancel', endCropDrag);
 
-// プレビュー用の押印。canvas 側の drawStamp と同じ比率で描いている。
-function stampSvg(date){
-  return `<svg viewBox="0 0 100 100" width="100%" height="100%" aria-hidden="true">
-    <g fill="none" stroke="${C.blue}">
-      <circle cx="50" cy="50" r="47" stroke-width="4.5"/>
-      <circle cx="50" cy="50" r="40" stroke-width="1.6"/>
-      <circle cx="50" cy="40" r="18.5" stroke-width="4"/>
-      <ellipse cx="50" cy="40" rx="8.5" ry="18.5" stroke-width="2.5"/>
-      <path d="M31.5 34.5h37M31.5 45.5h37" stroke-width="2.5"/>
-    </g>
-    <text x="50" y="76" text-anchor="middle" font-family="Space Grotesk, sans-serif"
-          font-size="13" font-weight="700" fill="${C.blue}" letter-spacing="0.5">${date}</text>
-  </svg>`;
+// -- 押印 ------------------------------------------------------------------
+// パスポートの入国スタンプ風。1枚の絵として描いておき、プレビューと出力の両方が
+// 同じ絵を使う。かすれの入り方まで一致させたいので、SVGで描き直すのはやめた。
+
+const STAMP_PX = 560;          // 絵の内部解像度。出力の押印は最大でも400px程度
+let stampCache = null;
+
+function stampImage(){
+  const key = TODAY + '|' + STAMP_TEXT;
+  if(stampCache && stampCache.key === key) return stampCache.canvas;
+  const c = document.createElement('canvas');
+  c.width = c.height = STAMP_PX;
+  drawStampArt(c.getContext('2d'), STAMP_PX);
+  stampCache = {key, canvas:c, url:c.toDataURL('image/png')};
+  return c;
+}
+const stampUrl = ()=>{ stampImage(); return stampCache.url; };
+
+// 円弧に沿って1文字ずつ置く。canvas には字を曲げる機能が無いので自前で回す。
+function arcText(ctx, text, radius, centerAngle, spread, size){
+  const chars = [...text];
+  ctx.font = FONT(900, size);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const step = chars.length > 1 ? spread/(chars.length-1) : 0;
+  chars.forEach((ch, i)=>{
+    ctx.save();
+    ctx.rotate(centerAngle - spread/2 + step*i);
+    ctx.translate(0, -radius);
+    ctx.fillText(ch, 0, 0);
+    ctx.restore();
+  });
+}
+
+function drawStampArt(ctx, size){
+  const r = size/2;
+  ctx.save();
+  ctx.translate(r, r);
+  ctx.strokeStyle = C.blue;
+  ctx.fillStyle = C.blue;
+
+  ctx.lineWidth = r*0.055;
+  ctx.beginPath(); ctx.arc(0, 0, r*0.955, 0, Math.PI*2); ctx.stroke();
+  ctx.lineWidth = r*0.018;
+  ctx.beginPath(); ctx.arc(0, 0, r*0.865, 0, Math.PI*2); ctx.stroke();
+
+  // 上の弧に集会名
+  arcText(ctx, STAMP_TEXT, r*0.735, 0, Math.PI*0.86, r*0.135);
+
+  // 中央に地球
+  const gy = r*0.05, gr = r*0.27;
+  ctx.lineWidth = r*0.045;
+  ctx.beginPath(); ctx.arc(0, gy, gr, 0, Math.PI*2); ctx.stroke();
+  ctx.lineWidth = r*0.028;
+  ctx.beginPath(); ctx.ellipse(0, gy, gr*0.46, gr, 0, 0, Math.PI*2); ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(-gr, gy - gr*0.34); ctx.lineTo(gr, gy - gr*0.34);
+  ctx.moveTo(-gr, gy + gr*0.34); ctx.lineTo(gr, gy + gr*0.34);
+  ctx.stroke();
+
+  // 下に日付
+  ctx.font = MONO(Math.round(r*0.135));
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(TODAY, 0, r*0.62);
+
+  ctx.restore();
+  distress(ctx, size);
+}
+
+// インクの乗り残しを作る。実際の押印はムラが出るので、点を抜いて掠れさせる。
+// 乱数は種を固定した簡易なものにして、同じ日なら同じ絵になるようにしている。
+function distress(ctx, size){
+  let seed = 20260824;
+  const rnd = ()=> (seed = (seed*1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+  const r = size/2;
+  ctx.save();
+  ctx.globalCompositeOperation = 'destination-out';
+  for(let i=0; i<1400; i++){
+    const a = rnd()*Math.PI*2, d = Math.sqrt(rnd())*r;
+    const x = r + Math.cos(a)*d, y = r + Math.sin(a)*d;
+    ctx.beginPath();
+    ctx.arc(x, y, rnd()*rnd()*size*0.012, 0, Math.PI*2);
+    ctx.fill();
+  }
+  // 数本の擦れ筋
+  for(let i=0; i<7; i++){
+    const y = rnd()*size;
+    ctx.lineWidth = 1 + rnd()*size*0.006;
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(size, y + (rnd()-0.5)*size*0.09);
+    ctx.stroke();
+  }
+  ctx.restore();
 }
 
 // -- セルの操作（タップで追加 / ドラッグで切り抜き位置） --------------------
@@ -901,12 +1057,24 @@ function updateCounter(){
 [captionInput, nameInput, xidInput].forEach(el=>
   el.addEventListener('input', ()=>{ renderPreview(); updateCounter(); }));
 
+// XのIDに使えるのは英数字とアンダースコアだけ（X公式のユーザー名規則）。
+// ＠は欄の外に出してあるので、打たれていたら余分。
+function xidProblem(){
+  const v = xidInput.value.trim();
+  if(!v) return '';
+  if(/[@＠]/.test(v)) return '＠は入力欄の外にあるので不要です';
+  if(!/^[A-Za-z0-9_]+$/.test(v)) return 'XのIDに使えるのは英数字とアンダースコア（_）だけです';
+  return '';
+}
+
 // 保存できない理由を並べる。空なら保存できる。
 function saveProblems(){
   const p = [];
   const missing = state.images.slice(0, countOf()).filter(i=>!i).length;
   if(missing) p.push(`写真があと${missing}枚必要です（${countOf()}枚のレイアウトを選んでいます）`);
   if(!nameInput.value.trim()) p.push('名前を入力してください');
+  const x = xidProblem();
+  if(x) p.push('XのIDを直してください：' + x);
   return p;
 }
 
@@ -919,6 +1087,10 @@ function updateStampState(){
   saveError.innerHTML = showErrors ? p.map(t=>`<span>${t}</span>`).join('') : '';
   nameInput.classList.toggle('bad', showErrors && !nameInput.value.trim());
   grid.classList.toggle('show-missing', showErrors);
+  // IDの誤りは「打った内容が間違っている」話なので、保存を押す前でもその場で出す
+  const x = xidProblem();
+  xidError.textContent = x;
+  xidInput.parentElement.classList.toggle('bad', !!x);
 }
 
 // -- 合成と保存 ------------------------------------------------------------
@@ -975,7 +1147,12 @@ function compose(){
   ctx.textBaseline = 'middle';
   m.lines.forEach((line, n)=> ctx.fillText(line, m.textX, m.textY + m.lineH*n + m.lineH/2, m.textW));
 
-  drawStamp(ctx, m);
+  // 押印。プレビューと同じ絵を、同じ角度で置く
+  ctx.save();
+  ctx.translate(m.stampX, m.stampY);
+  ctx.rotate(-12*Math.PI/180);
+  ctx.drawImage(stampImage(), -m.stampR, -m.stampR, m.stampR*2, m.stampR*2);
+  ctx.restore();
 
   // Xは5MB超を受け付けず、2048²の写真をPNGで出すと簡単に超える。
   // そのうえX側でどのみちJPEG(q85)に再変換されるので、PNGで出す意味がない。
@@ -1048,39 +1225,6 @@ function drawTracked(ctx, text, x, y, tracking, align){
   }
 }
 
-// パスポートの入国スタンプ風。二重リングの中に地球と日付。
-// 実物のロゴ画像が用意できたら、地球の部分を差し替える。
-function drawStamp(ctx, m){
-  const r = m.stampR;
-  ctx.save();
-  ctx.translate(m.stampX, m.stampY);
-  ctx.rotate(-12*Math.PI/180);
-  ctx.strokeStyle = C.blue;
-  ctx.fillStyle = C.blue;
-
-  ctx.lineWidth = r*0.09;
-  ctx.beginPath(); ctx.arc(0, 0, r*0.94, 0, Math.PI*2); ctx.stroke();
-  ctx.lineWidth = r*0.032;
-  ctx.beginPath(); ctx.arc(0, 0, r*0.80, 0, Math.PI*2); ctx.stroke();
-
-  const gy = -r*0.20, gr = r*0.37;
-  ctx.lineWidth = r*0.08;
-  ctx.beginPath(); ctx.arc(0, gy, gr, 0, Math.PI*2); ctx.stroke();
-  ctx.lineWidth = r*0.05;
-  ctx.beginPath(); ctx.ellipse(0, gy, gr*0.46, gr, 0, 0, Math.PI*2); ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(-gr, gy - gr*0.30); ctx.lineTo(gr, gy - gr*0.30);
-  ctx.moveTo(-gr, gy + gr*0.30); ctx.lineTo(gr, gy + gr*0.30);
-  ctx.stroke();
-
-  if(m.date){
-    ctx.font = MONO(Math.round(r*0.26));
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(m.date, 0, r*0.52);
-  }
-  ctx.restore();
-}
 
 // cover = セルを埋めて溢れた分を切る / contain = 全体が入るまで縮めて余白を残す
 // プレビューは background-size / background-position で同じことをしているので見た目が一致する
@@ -1104,6 +1248,12 @@ function drawImageIn(ctx, img, x, y, w, h, fit, focal, zoom = 1){
 renderControls();
 renderPreview();
 updateCounter();
+
+// 押印は一度描いた絵を使い回すので、Webフォントが届く前に焼くと
+// 代替フォントのまま固定されてしまう。届いたら捨てて描き直す。
+if(document.fonts && document.fonts.ready){
+  document.fonts.ready.then(()=>{ stampCache = null; renderPreview(); });
+}
 
 // -- self check: ?selftest=1 を付けて開くと寸法の整合をコンソールで検証する --
 if(new URLSearchParams(location.search).has('selftest')) selftest();
@@ -1180,6 +1330,29 @@ function selftest(){
     '不足枚数が文言に出ていない', problems([four[0],four[1],four[2],null], 'x')[0]);
   state.layout = 'p2';
   console.assert(problems([four[0],four[1],null,null], 'x').length === 0, '2枚レイアウトで後ろの空きが不足扱いになっている');
+
+  // XのIDの判定
+  const xid = v =>{ xidInput.value = v; return xidProblem(); };
+  console.assert(xid('') === '', '空のIDが弾かれている');
+  console.assert(xid('tabipro') === '', '正しいIDが弾かれている');
+  console.assert(xid('a_B9') === '', 'アンダースコアと数字が弾かれている');
+  console.assert(xid('@tabipro') !== '', '＠付きが通ってしまう');
+  console.assert(xid('＠tabipro') !== '', '全角＠が通ってしまう');
+  console.assert(xid('たびっち') !== '', '日本語のIDが通ってしまう');
+  console.assert(xid('tabi-pro') !== '', 'ハイフンが通ってしまう');
+  console.assert(xid('tabi pro') !== '', '空白が通ってしまう');
+  xidInput.value = '';
+
+  // 押印が本文にもミシン目にも掛からず、紙に収まっているか
+  for(const L of LAYOUTS){
+    state.layout = L.id;
+    const mm2 = metrics();
+    console.assert(mm2.stampR > 0, `押印が潰れている (${L.id})`, mm2.stampR);
+    console.assert(mm2.stampX - mm2.stampR >= mm2.textX + mm2.textW - eps, `押印が本文に掛かる (${L.id})`);
+    console.assert(mm2.stampY - mm2.stampR >= mm2.perfY - eps, `押印がミシン目より上にある (${L.id})`);
+    console.assert(mm2.stampX + mm2.stampR <= mm2.W - mm2.outer + eps
+                && mm2.stampY + mm2.stampR <= mm2.H - mm2.outer + eps, `押印が紙からはみ出す (${L.id})`);
+  }
 
   // 位置を揃えても写真は最大か（＝一番背の高いレイアウトが余りなく収まっている）
   console.assert(anchors.some(a=> Math.abs(a.blockH - a.photoH) < 1),

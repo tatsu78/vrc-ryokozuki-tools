@@ -202,7 +202,9 @@
       <input id="xidInput" type="text" maxlength="20" placeholder="＠ X の ID（任意）">
     </div>
     <input id="dateInput" type="date">
-    <textarea id="caption" maxlength="140" rows="3" placeholder="メモ（任意・全角28文字 × 5行まで）"></textarea>
+    <!-- maxlength は「文字数」で数えるので、半角だけの場合に備えて上限は半角ぶん（全角28文字×5行＝半角280文字）で取る。
+         全角で書いた場合の上限は文字数カウンタと折り返しで示す -->
+    <textarea id="caption" maxlength="280" rows="3" placeholder="メモ（任意・全角28文字 × 5行まで）"></textarea>
     <div class="counter" id="counter"></div>
   </div>
 
@@ -714,10 +716,17 @@ document.querySelectorAll('.mode-btn').forEach(b=>
   b.addEventListener('click', ()=> setState('mode', b.dataset.mode)));
 
 function updateCounter(){
-  const used = textUnits(captionInput.value.trim())/2;
-  const over = metrics().lines.length >= metrics().maxLines && used > 0;
-  counter.textContent = `${Math.ceil(used)} / ${TEXT_CAPACITY} 文字（全角換算）`;
-  counter.classList.toggle('over', used > TEXT_CAPACITY);
+  const text = captionInput.value.trim();
+  const used = Math.ceil(textUnits(text)/2);
+  const m = metrics();
+  // 上限より1行多く折り返してみて、はみ出したかどうかを見る。
+  // 改行を多く含む場合は文字数に余裕があっても行数で溢れるので、文字数だけでは判定できない。
+  const truncated = text
+    ? wrapText(text, m.cols*2, m.maxLines + 1, FONT(500, m.textSize), m.textW).length > m.maxLines
+    : false;
+  counter.textContent = `${used} / ${TEXT_CAPACITY} 文字（全角換算）`
+    + (truncated ? '　※ 入りきらない分は画像に出ません' : '');
+  counter.classList.toggle('over', truncated);
 }
 [captionInput, nameInput, xidInput, dateInput].forEach(el=>
   el.addEventListener('input', ()=>{ renderPreview(); updateCounter(); }));
@@ -915,8 +924,24 @@ function selftest(){
     '混在':   [fake(3000,2000),fake(2000,3000),fake(2400,1800),fake(2000,3000)],
     '空':     [null,null,null,null],
   };
-  const texts = ['', 'あ'.repeat(140), 'W'.repeat(140), 'a\nb\nc\nd\ne\nf\ng\nh',
+  const texts = ['', 'あ'.repeat(140), 'a'.repeat(280), 'W'.repeat(140), 'a\nb\nc\nd\ne\nf\ng\nh',
                  'ロサンゼルスの街をABC123かけて歩きました。'.repeat(4)];
+
+  // 入力欄の上限が、確保した領域の容量と釣り合っているか。
+  // maxlength は「文字数」で数えるので、半角だけで書いたときに容量を使い切れる値が要る。
+  console.assert(captionInput.maxLength >= TEXT_CAPACITY*2,
+    '入力欄の maxlength が半角ぶんの容量に足りない', captionInput.maxLength, TEXT_CAPACITY*2);
+  for(const ratio of Object.keys(OUTPUT)){
+    state.ratio = ratio;
+    captionInput.value = 'a'.repeat(TEXT_CAPACITY*2);
+    const mm = metrics();
+    console.assert(mm.lines.length === mm.maxLines,
+      `半角で上限まで書いても${mm.maxLines}行に届かない (${ratio})`, mm.lines.length, mm.maxLines);
+    captionInput.value = 'あ'.repeat(TEXT_CAPACITY);
+    const mz = metrics();
+    console.assert(mz.lines.length === mz.maxLines,
+      `全角で上限まで書いても${mz.maxLines}行に届かない (${ratio})`, mz.lines.length, mz.maxLines);
+  }
   const whos = [['',''], ['たびっち',''], ['Hanako Tabi たびっち','tabipro'],
                 ['とてもとても長い名前の参加者さんです','verylongidhere']];
 

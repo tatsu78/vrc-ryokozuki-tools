@@ -306,7 +306,6 @@
       <li><b>保存</b>を押すと画像ができます</li>
     </ol>
     <p>iPhone の方は、表示された画像を長押しして「写真に追加」で保存できます。</p>
-    <p>メモの欄は文字を入れなくても場所を空けています。参加者どうしで写真の位置が揃うようにするためです。</p>
   </details>
 
   <div class="panel-frame">
@@ -391,7 +390,9 @@
 const BRAND = '#VRC旅行好き写真';
 
 // 出力の色（プレビューのCSS変数と同じ値にしてある）
-const C = { paper:'#f2ece1', paperDim:'#e2dac9', ink:'#15131c', blue:'#1a7ff0', onBlue:'#ffffff' };
+const C = { paper:'#f2ece1', paperDim:'#e2dac9', ink:'#15131c', blue:'#1a7ff0', onBlue:'#ffffff',
+            // 「全体を見せる」で写真がマス目を埋めきらないときに、余った部分を塗る色
+            matte:'#000000' };
 
 // 出力サイズ。2の累乗なのでVRChatのテクスチャ圧縮に素直に乗り、
 // Xの上限4096px以内なので原寸が保持される。
@@ -662,7 +663,7 @@ function renderPreview(){
       if(m.fit === 'contain'){
         cell.style.backgroundSize = 'contain';
         cell.style.backgroundPosition = 'center';
-        cell.style.backgroundColor = C.paper;
+        cell.style.backgroundColor = C.matte;
       } else {
         const b = cropFrameRatio(img, r.w/r.h), z = state.zoom[i], f = state.focal[i];
         cell.style.backgroundSize = `${100*z/b.w}% ${100*z/b.h}%`;
@@ -1132,6 +1133,11 @@ function compose(){
 
   for(let i=0; i<m.count; i++){
     const r = cellRect(m, i);
+    // 全体を見せる場合はマス目を埋めきらないので、余りを先に塗っておく
+    if(m.fit === 'contain'){
+      ctx.fillStyle = C.matte;
+      ctx.fillRect(r.x, r.y, r.w, r.h);
+    }
     drawImageIn(ctx, state.images[i], r.x, r.y, r.w, r.h, m.fit, state.focal[i], state.zoom[i]);
   }
 

@@ -97,6 +97,24 @@
   .cell .plus b{font-size:24px;font-weight:400;line-height:1;}
   .cell.has-img .plus{display:none;}
   .cell.dragover{outline:3px dashed var(--blue);outline-offset:-3px;}
+  .cell.cropping{outline:2px solid var(--teal);outline-offset:-2px;}
+
+  /* セルの操作ボタン。プレビューだけのもので、出力画像には出ない */
+  .cell-btn{
+    position:absolute;z-index:3;
+    width:26px;height:26px;padding:0;
+    display:flex;align-items:center;justify-content:center;
+    border:none;border-radius:50%;
+    background:rgba(21,19,28,0.62);
+    color:#f1ede1;
+    font-size:13px;line-height:1;
+    cursor:pointer;
+  }
+  .cell-btn:hover{background:rgba(21,19,28,0.85);}
+  .cell-btn.del{top:5px;right:5px;}
+  .cell-btn.crop{bottom:5px;right:5px;}
+  .cell-btn.crop svg{width:15px;height:15px;fill:currentColor;display:block;}
+  .cell-btn.crop.on{background:var(--teal);}
 
   /* ミシン目 */
   .perf{position:absolute;border:0 dashed rgba(21,19,28,0.24);}
@@ -283,7 +301,11 @@ const state = {
   focal: [{x:0.5,y:0.5},{x:0.5,y:0.5},{x:0.5,y:0.5},{x:0.5,y:0.5}],
   mode: 'cover',
   avatar: null,
+  cropping: null,  // 切り抜き位置を調整中のセル番号。null なら調整していない
 };
+
+// 位置調整ボタンのアイコン（十字の矢印）
+const MOVE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1l4.2 5H13.5v4.5H18V7.8L23 12l-5 4.2V13.5h-4.5V18h2.7L12 23l-4.2-5h2.7v-4.5H6v2.7L1 12l5-4.2v2.7h4.5V6H7.8z"/></svg>';
 
 const grid = document.getElementById('grid');
 const fileInput = document.getElementById('fileInput');
@@ -491,10 +513,22 @@ function renderPreview(){
       tag.draggable = false;
       tag.style.objectPosition = `${state.focal[i].x*100}% ${state.focal[i].y*100}%`;
       cell.appendChild(tag);
-      // はみ出している軸だけドラッグを受け、残りの軸はページのスクロールに残す
+      cell.appendChild(cellButton('del', '✕', `${i+1}枚目を削除`, ()=> removeImage(i)));
+
+      // 位置調整は専用ボタンを押している間だけ。切り取りが無いセルにはボタンを出さない
       const ov = overflowOf(img, r.w, r.h, m.fit);
-      cell.style.touchAction = ov.x && ov.y ? 'none' : ov.x ? 'pan-y' : ov.y ? 'pan-x' : 'auto';
-      if(ov.x || ov.y) cell.style.cursor = 'grab';
+      if(ov.x || ov.y){
+        const on = state.cropping === i;
+        cell.appendChild(cellButton('crop' + (on ? ' on' : ''), MOVE_ICON,
+          `${i+1}枚目の位置を調整`, ()=>{ state.cropping = on ? null : i; renderPreview(); }));
+      }
+      if(state.cropping === i){
+        cell.classList.add('cropping');
+        cell.style.cursor = 'grab';
+        // 調整中だけ、はみ出している軸のスクロールを止める。
+        // 普段は auto なのでページのスクロールが妨げられない
+        cell.style.touchAction = ov.x && ov.y ? 'none' : ov.x ? 'pan-y' : 'pan-x';
+      }
     } else {
       const plus = document.createElement('div');
       plus.className = 'plus';
@@ -536,6 +570,28 @@ function renderPreview(){
   grid.appendChild(st);
 
   updateStampState();
+  updateHint();
+}
+
+function cellButton(cls, html, label, onClick){
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'cell-btn ' + cls;
+  b.innerHTML = html;
+  b.setAttribute('aria-label', label);
+  b.title = label;
+  // セル側の「タップで差し替え」に伝わらないよう、ここで止める
+  b.addEventListener('pointerdown', e=> e.stopPropagation());
+  b.addEventListener('click', e=>{ e.stopPropagation(); onClick(); });
+  return b;
+}
+
+// Xなどと同じく、消したぶんは後ろの写真が繰り上がる
+function removeImage(i){
+  state.images.splice(i, 1); state.images.push(null);
+  state.focal.splice(i, 1); state.focal.push({x:0.5, y:0.5});
+  state.cropping = null;
+  renderPreview();
 }
 
 // プレビュー用の押印。canvas 側の drawStamp と同じ比率で描いている。
@@ -561,8 +617,10 @@ function bindCell(cell, m){
   let drag = null;
 
   cell.addEventListener('pointerdown', e=>{
+    // 位置調整ボタンを押していないセルは、タップ＝写真の差し替えだけ
+    if(state.cropping !== i){ drag = {tap:true, x:e.clientX, y:e.clientY}; return; }
     const ov = overflowOf(state.images[i], r.w, r.h, m.fit);
-    if(!ov.x && !ov.y){ drag = {moved:false, ov}; return; }
+    if(!ov.x && !ov.y){ drag = null; return; }
     // プレビューは出力の縮小版なので、掴んだ量を同じ比率に直して focal に効かせる
     const scale = cell.getBoundingClientRect().width / r.w;
     drag = {moved:false, ov, scale, x:e.clientX, y:e.clientY, f:{...state.focal[i]}};
@@ -582,9 +640,11 @@ function bindCell(cell, m){
     if(tag) tag.style.objectPosition = `${f.x*100}% ${f.y*100}%`;
   });
 
-  cell.addEventListener('pointerup', ()=>{
-    cell.style.cursor = drag && drag.scale ? 'grab' : '';
-    if(drag && !drag.moved){ activeSlot = i; fileInput.click(); }  // 動かしていなければタップ扱い
+  cell.addEventListener('pointerup', e=>{
+    // なぞっただけの操作でファイル選択が開かないよう、動いていない場合だけタップ扱いにする
+    if(drag && drag.tap && Math.abs(e.clientX-drag.x) <= 4 && Math.abs(e.clientY-drag.y) <= 4){
+      activeSlot = i; fileInput.click();
+    } else if(drag && !drag.tap) cell.style.cursor = 'grab';
     drag = null;
   });
   cell.addEventListener('pointercancel', ()=>{ drag = null; });
@@ -621,6 +681,7 @@ function loadFile(file, index){
     img.onload = ()=>{
       state.images[index] = img;
       state.focal[index] = {x:0.5, y:0.5};
+      state.cropping = null;
       renderPreview();
     };
     img.src = ev.target.result;
@@ -677,11 +738,18 @@ function renderControls(){
   });
   document.querySelectorAll('.mode-btn').forEach(b=>
     b.classList.toggle('active', b.dataset.mode === state.mode));
-  hint.textContent = `${countOf()}枚そろうとスタンプが押せます（出力 ${OUTPUT.label} / JPEG）`;
+  updateHint();
+}
+
+function updateHint(){
+  hint.textContent = state.cropping !== null
+    ? `${state.cropping+1}枚目を調整中：写真をドラッグして位置を決め、もう一度ボタンを押すと終わります`
+    : `${countOf()}枚そろうとスタンプが押せます（出力 ${OUTPUT.label} / JPEG）`;
 }
 
 function setState(key, value){
   state[key] = value;
+  if(key === 'layout' || key === 'mode') state.cropping = null; // セルの形が変わるので解除
   renderControls();
   renderPreview();
 }

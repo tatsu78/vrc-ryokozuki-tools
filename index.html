@@ -74,6 +74,8 @@
   .topbar .id{opacity:0.8;}
   .topbar .hash{font-weight:900;margin-left:auto;letter-spacing:0.12em;}
   .topbar img{border-radius:50%;object-fit:cover;flex:none;}
+  .topbar .blank-av{flex:none;line-height:0;}
+  .topbar .blank-av svg{width:100%;height:100%;display:block;}
 
   .cell{
     position:absolute;
@@ -206,6 +208,15 @@
   .stamp-btn:active{transform:rotate(-8deg) scale(0.94);}
   .stamp-btn.ready{background:var(--stamp);color:var(--paper);}
   .hint{text-align:center;color:var(--ui-mut);font-size:12px;margin-top:10px;}
+  /* 保存できない理由。押されるまでは出さない */
+  .save-error{margin:14px 0 0;text-align:center;}
+  .save-error span{
+    display:block;color:#f0a08c;font-size:13px;line-height:1.7;
+  }
+  .save-error span::before{content:'⚠ ';}
+  .inputs input.bad{border-color:var(--stamp);}
+  /* 足りていない枠を赤い破線で示す */
+  .grid.show-missing .cell:not(.has-img){outline-color:var(--stamp);outline-width:2px;}
   footer{margin-top:40px;color:#5c5848;font-size:11px;text-align:center;max-width:480px;line-height:1.6;}
   input[type=file]{display:none;}
 
@@ -242,10 +253,9 @@
   <div class="inputs">
     <div class="who-row">
       <button type="button" id="avatarBtn" class="avatar-btn" title="アイコンを選ぶ（任意）">＋</button>
-      <input id="nameInput" type="text" maxlength="20" placeholder="名前">
+      <input id="nameInput" type="text" maxlength="20" placeholder="名前（必須）">
       <input id="xidInput" type="text" maxlength="20" placeholder="＠ X の ID（任意）">
     </div>
-    <input id="dateInput" type="date">
     <!-- maxlength は「文字数」で数えるので、半角だけの場合に備えて上限は半角ぶん（全角28文字×5行＝半角280文字）で取る。
          全角で書いた場合の上限は文字数カウンタと折り返しで示す -->
     <textarea id="caption" maxlength="280" rows="3" placeholder="メモ（任意・全角28文字 × 5行まで）"></textarea>
@@ -265,6 +275,7 @@
     保存
     <small>DOWNLOAD</small>
   </button>
+  <p class="save-error" id="saveError" role="alert"></p>
   <p class="hint"></p>
 </main>
 
@@ -357,7 +368,14 @@ const fileInput = document.getElementById('fileInput');
 const captionInput = document.getElementById('caption');
 const nameInput = document.getElementById('nameInput');
 const xidInput = document.getElementById('xidInput');
-const dateInput = document.getElementById('dateInput');
+const saveError = document.getElementById('saveError');
+// 日付は作った日を自動で入れる。sv-SE は YYYY-MM-DD 形式
+const TODAY = new Date().toLocaleDateString('sv-SE').replace(/-/g, '.');
+// アイコン未選択のときにバーへ置く人型。枠の大きさは選択済みのときと同じ
+const AVATAR_BLANK = '<svg viewBox="0 0 24 24" aria-hidden="true">'
+  + '<circle cx="12" cy="12" r="12" fill="rgba(255,255,255,0.22)"/>'
+  + '<g fill="rgba(255,255,255,0.6)"><circle cx="12" cy="9.8" r="3.6"/>'
+  + '<path d="M6.48 19.44a5.52 5.52 0 0 1 11.04 0z"/></g></svg>';
 const avatarInput = document.getElementById('avatarInput');
 const avatarBtn = document.getElementById('avatarBtn');
 const downloadBtn = document.getElementById('downloadBtn');
@@ -414,7 +432,6 @@ function fitName(name, font, maxW){
   return s + '…';
 }
 
-const dateText = ()=> (dateInput.value || '').replace(/-/g, '.');
 
 // -- 寸法計算 --------------------------------------------------------------
 // プレビュー・出力・レイアウト選択アイコンが、すべてこの計算を通る。
@@ -487,7 +504,7 @@ function metrics(){
           maxLines:TEXT_LINES, cols:TEXT_COLS,
           stampR, stampX: W - outer - stampR, stampY: H - outer - stampR,
           who:{ name:nameInput.value.trim(), xid:xidInput.value.trim().replace(/^[@＠]/,''), avatar:state.avatar },
-          date: dateText()};
+          date: TODAY};
 }
 
 function cellRect(m, i){
@@ -523,6 +540,12 @@ function renderPreview(){
     const a = document.createElement('img');
     a.src = m.who.avatar.src;
     a.draggable = false;
+    a.style.width = cq(m.avatarD); a.style.height = cq(m.avatarD);
+    bar.appendChild(a);
+  } else {
+    const a = document.createElement('span');
+    a.className = 'blank-av';
+    a.innerHTML = AVATAR_BLANK;
     a.style.width = cq(m.avatarD); a.style.height = cq(m.avatarD);
     bar.appendChild(a);
   }
@@ -850,7 +873,7 @@ function renderControls(){
 }
 
 function updateHint(){
-  hint.textContent = `${countOf()}枚そろうとスタンプが押せます（出力 ${OUTPUT.label} / JPEG）`;
+  hint.textContent = `写真${countOf()}枚と名前がそろうと押せます（出力 ${OUTPUT.label} / JPEG）`;
 }
 
 function setState(key, value){
@@ -875,11 +898,28 @@ function updateCounter(){
     + (truncated ? '　※ 入りきらない分は画像に出ません' : '');
   counter.classList.toggle('over', truncated);
 }
-[captionInput, nameInput, xidInput, dateInput].forEach(el=>
+[captionInput, nameInput, xidInput].forEach(el=>
   el.addEventListener('input', ()=>{ renderPreview(); updateCounter(); }));
 
-function filled(){ return state.images.slice(0, countOf()).every(i=>i !== null); }
-function updateStampState(){ downloadBtn.classList.toggle('ready', filled()); }
+// 保存できない理由を並べる。空なら保存できる。
+function saveProblems(){
+  const p = [];
+  const missing = state.images.slice(0, countOf()).filter(i=>!i).length;
+  if(missing) p.push(`写真があと${missing}枚必要です（${countOf()}枚のレイアウトを選んでいます）`);
+  if(!nameInput.value.trim()) p.push('名前を入力してください');
+  return p;
+}
+
+// 押される前からエラーを出すと急かしているように見えるので、一度押されてから出す
+let showErrors = false;
+function updateStampState(){
+  const p = saveProblems();
+  downloadBtn.classList.toggle('ready', p.length === 0);
+  if(showErrors && !p.length) showErrors = false;
+  saveError.innerHTML = showErrors ? p.map(t=>`<span>${t}</span>`).join('') : '';
+  nameInput.classList.toggle('bad', showErrors && !nameInput.value.trim());
+  grid.classList.toggle('show-missing', showErrors);
+}
 
 // -- 合成と保存 ------------------------------------------------------------
 
@@ -889,8 +929,11 @@ const resultDownload = document.getElementById('resultDownload');
 document.getElementById('resultClose').addEventListener('click', ()=> resultOverlay.classList.remove('open'));
 
 downloadBtn.addEventListener('click', ()=>{
-  if(!filled()){
+  if(saveProblems().length){
+    showErrors = true;
+    updateStampState();
     downloadBtn.animate([{transform:'rotate(-8deg) translateX(0)'},{transform:'rotate(-8deg) translateX(-4px)'},{transform:'rotate(-8deg) translateX(4px)'},{transform:'rotate(-8deg) translateX(0)'}],{duration:220});
+    saveError.scrollIntoView({block:'nearest', behavior:'smooth'});
     return;
   }
   const dataUrl = compose();
@@ -957,17 +1000,23 @@ function drawTopBar(ctx, m){
     drawTracked(ctx, BRAND, m.W - m.outer, cy, m.textSize*0.12, 'right');
   }
 
-  let x = m.outer;
+  // アイコンは未選択でも枠を確保する（人型を薄く置く）
+  const ar = m.avatarD/2, acx = m.outer + ar;
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(acx, cy, ar, 0, Math.PI*2);
+  ctx.clip();
   if(m.who.avatar){
-    const r = m.avatarD/2;
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(x + r, cy, r, 0, Math.PI*2);
-    ctx.clip();
-    drawImageIn(ctx, m.who.avatar, x, cy - r, m.avatarD, m.avatarD, 'cover', {x:0.5, y:0.5});
-    ctx.restore();
-    x += m.avatarD + gap;
+    drawImageIn(ctx, m.who.avatar, m.outer, cy - ar, m.avatarD, m.avatarD, 'cover', {x:0.5, y:0.5});
+  } else {
+    ctx.fillStyle = 'rgba(255,255,255,0.22)';
+    ctx.fillRect(m.outer, cy - ar, m.avatarD, m.avatarD);
+    ctx.fillStyle = 'rgba(255,255,255,0.6)';
+    ctx.beginPath(); ctx.arc(acx, cy - ar*0.18, ar*0.30, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(acx, cy + ar*0.62, ar*0.46, Math.PI, 0); ctx.fill();
   }
+  ctx.restore();
+  let x = m.outer + m.avatarD + gap;
   ctx.textAlign = 'left';
   const idText = m.who.xid ? '@' + m.who.xid : '';
   ctx.font = FONT(400, m.textSize);
@@ -1052,7 +1101,6 @@ function drawImageIn(ctx, img, x, y, w, h, fit, focal, zoom = 1){
 }
 
 // 日付は今日を初期値に（旅行の日付に変えられるよう入力欄にしてある）
-dateInput.value = new Date().toLocaleDateString('sv-SE'); // sv-SE は YYYY-MM-DD 形式
 renderControls();
 renderPreview();
 updateCounter();
@@ -1062,7 +1110,7 @@ if(new URLSearchParams(location.search).has('selftest')) selftest();
 
 function selftest(){
   const save = {...state, images:state.images.slice(), focal:state.focal.map(f=>({...f})), zoom:state.zoom.slice()};
-  const keep = [captionInput.value, nameInput.value, xidInput.value, dateInput.value];
+  const keep = [captionInput.value, nameInput.value, xidInput.value];
   const eps = 0.01;
   const fake = (w,h)=>({width:w, height:h, src:''});
   const sets = {
@@ -1119,6 +1167,19 @@ function selftest(){
       }
     }
   }
+
+  // 保存できない条件をひと通り
+  state.layout = 'p4';
+  const four = [fake(3000,2000),fake(3000,2000),fake(3000,2000),fake(3000,2000)];
+  const problems = (imgs, nm)=>{ state.images = imgs; nameInput.value = nm; return saveProblems(); };
+  console.assert(problems(four, 'たびっち').length === 0, '揃っているのに保存できない');
+  console.assert(problems(four, '   ').length === 1, '空白だけの名前が通ってしまう');
+  console.assert(problems([four[0],four[1],four[2],null], 'たびっち').length === 1, '写真不足が検出されない');
+  console.assert(problems([four[0],four[1],four[2],null], '').length === 2, '不足が2件そろわない');
+  console.assert(/あと1枚/.test(problems([four[0],four[1],four[2],null], 'x')[0]),
+    '不足枚数が文言に出ていない', problems([four[0],four[1],four[2],null], 'x')[0]);
+  state.layout = 'p2';
+  console.assert(problems([four[0],four[1],null,null], 'x').length === 0, '2枚レイアウトで後ろの空きが不足扱いになっている');
 
   // 位置を揃えても写真は最大か（＝一番背の高いレイアウトが余りなく収まっている）
   console.assert(anchors.some(a=> Math.abs(a.blockH - a.photoH) < 1),
@@ -1182,7 +1243,7 @@ function selftest(){
     console.assert(!hitStamp, `押印が本文に重なる ${id}`, m);
   }
   Object.assign(state, save);
-  [captionInput.value, nameInput.value, xidInput.value, dateInput.value] = keep;
+  [captionInput.value, nameInput.value, xidInput.value] = keep;
   renderControls(); renderPreview(); updateCounter();
   console.log('selftest done');
 }

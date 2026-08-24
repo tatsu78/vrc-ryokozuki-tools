@@ -547,8 +547,10 @@ function metrics(){
   // 全角28文字で紙幅の3分の2になる字送り（参考にしたX投稿と同じ比率）
   const textSize = Math.floor(areaW/42);
   const lineH = Math.round(textSize*1.6);
-  const barH = Math.round(textSize*3.2);
-  const avatarD = Math.round(barH*0.58);
+  // 上のバーはメモより大きく見せる。高さはアイコンが収まる大きさで決める
+  const barFont = Math.round(textSize*1.5);
+  const avatarD = Math.round(textSize*2.3);
+  const barH = Math.round(avatarD*1.4);
   const perfGap = Math.round(textSize*0.9);
   const textH = lineH*TEXT_LINES;
   const textW = textSize*TEXT_COLS;
@@ -573,7 +575,7 @@ function metrics(){
   const stampR = Math.floor(Math.min((W - outer) - (textX + textW), (H - outer) - perfY) / 2 * 0.94);
 
   return {W,H,unit,outer,gutter,areaW,geo,blockW:geo.W,blockH:geo.H,x0,y0,fit,L,count:L.count,
-          barH,avatarD,textSize,lineH,textW,textH,textX,textY,lines,photoH,perfY,perfGap,
+          barH,avatarD,barFont,textSize,lineH,textW,textH,textX,textY,lines,photoH,perfY,perfGap,
           maxLines:TEXT_LINES, cols:TEXT_COLS,
           stampR, stampX: W - outer - stampR, stampY: H - outer - stampR,
           who:{ name:nameInput.value.trim(), xid:xidInput.value.trim().replace(/^[@＠]/,''), avatar:state.avatar },
@@ -607,8 +609,8 @@ function renderPreview(){
   bar.style.height = ph(m.barH);
   bar.style.paddingLeft = cq(m.outer);
   bar.style.paddingRight = cq(m.outer);
-  bar.style.gap = cq(m.textSize*0.45);
-  bar.style.fontSize = cq(m.textSize);
+  bar.style.gap = cq(m.barFont*0.4);
+  bar.style.fontSize = cq(m.barFont);
   if(m.who.avatar){
     const a = document.createElement('img');
     a.src = m.who.avatar.src;
@@ -632,7 +634,7 @@ function renderPreview(){
   }
   if(BRAND){
     const b = document.createElement('span'); b.className = 'hash'; b.textContent = BRAND;
-    b.style.fontSize = cq(m.textSize*0.94);
+    b.style.fontSize = cq(m.barFont*0.94);
     bar.appendChild(b);
   }
   grid.appendChild(bar);
@@ -1162,18 +1164,18 @@ function drawTopBar(ctx, m){
   ctx.fillStyle = C.blue;
   ctx.fillRect(0, 0, m.W, m.barH);
 
-  const cy = m.barH/2, gap = Math.round(m.textSize*0.45);
+  const cy = m.barH/2, gap = Math.round(m.barFont*0.45);
   ctx.textBaseline = 'middle';
 
   // 右端のハッシュタグを先に置き、残りを名前に割り当てる
   let hashW = 0;
   if(BRAND){
-    const hs = Math.round(m.textSize*0.94);
+    const hs = Math.round(m.barFont*0.94);
     ctx.font = FONT(900, hs);
-    hashW = ctx.measureText(BRAND).width + m.textSize*0.12*BRAND.length;
+    hashW = ctx.measureText(BRAND).width + m.barFont*0.12*BRAND.length;
     ctx.fillStyle = C.onBlue;
     ctx.textAlign = 'right';
-    drawTracked(ctx, BRAND, m.W - m.outer, cy, m.textSize*0.12, 'right');
+    drawTracked(ctx, BRAND, m.W - m.outer, cy, m.barFont*0.12, 'right');
   }
 
   // アイコンは未選択でも枠を確保する（人型を薄く置く）
@@ -1195,18 +1197,18 @@ function drawTopBar(ctx, m){
   let x = m.outer + m.avatarD + gap;
   ctx.textAlign = 'left';
   const idText = m.who.xid ? '@' + m.who.xid : '';
-  ctx.font = FONT(400, m.textSize);
+  ctx.font = FONT(400, m.barFont);
   const idW = idText ? ctx.measureText(idText).width + gap : 0;
-  const room = (m.W - m.outer - hashW - m.textSize) - x - idW;
-  const name = fitName(m.who.name, FONT(700, m.textSize), room);
+  const room = (m.W - m.outer - hashW - m.barFont) - x - idW;
+  const name = fitName(m.who.name, FONT(700, m.barFont), room);
   if(name){
-    ctx.font = FONT(700, m.textSize);
+    ctx.font = FONT(700, m.barFont);
     ctx.fillStyle = C.onBlue;
     ctx.fillText(name, x, cy);
     x += ctx.measureText(name).width + gap;
   }
   if(idText){
-    ctx.font = FONT(400, m.textSize);
+    ctx.font = FONT(400, m.barFont);
     ctx.fillStyle = 'rgba(255,255,255,0.8)';
     ctx.fillText(idText, x, cy);
   }

@@ -84,7 +84,10 @@
   .cell:not(.has-img){outline:1px dashed rgba(21,19,28,0.28);outline-offset:-1px;}
   .cell.has-img.fit-contain{background:var(--paper);}
   .cell.fit-contain img{object-fit:contain;}
-  .cell img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;}
+  /* 画像自体はブラウザ標準のドラッグ対象にしない。
+     セルのドラッグは切り抜き位置の調整だけに使い、画像の移動と衝突させない */
+  .cell img,.topbar img{-webkit-user-drag:none;user-select:none;}
+  .cell img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;pointer-events:none;}
   .cell .plus{
     position:absolute;inset:0;
     display:flex;align-items:center;justify-content:center;
@@ -452,6 +455,7 @@ function renderPreview(){
   if(m.who.avatar){
     const a = document.createElement('img');
     a.src = m.who.avatar.src;
+    a.draggable = false;
     a.style.width = cq(m.avatarD); a.style.height = cq(m.avatarD);
     bar.appendChild(a);
   }
@@ -484,6 +488,7 @@ function renderPreview(){
       cell.classList.add('has-img');
       const tag = document.createElement('img');
       tag.src = img.src;
+      tag.draggable = false;
       tag.style.objectPosition = `${state.focal[i].x*100}% ${state.focal[i].y*100}%`;
       cell.appendChild(tag);
       // はみ出している軸だけドラッグを受け、残りの軸はページのスクロールに残す
@@ -584,9 +589,17 @@ function bindCell(cell, m){
   });
   cell.addEventListener('pointercancel', ()=>{ drag = null; });
 
-  cell.addEventListener('dragover', e=>{ e.preventDefault(); cell.classList.add('dragover'); });
+  // 受け付けるのは外部から持ってきたファイルだけ。ページ内の画像を引きずってきた場合は
+  // 反応しない（切り抜き位置の調整と操作が被るため）
+  const hasFiles = e => [...(e.dataTransfer?.types || [])].includes('Files');
+  cell.addEventListener('dragover', e=>{
+    if(!hasFiles(e)) return;
+    e.preventDefault();
+    cell.classList.add('dragover');
+  });
   cell.addEventListener('dragleave', ()=> cell.classList.remove('dragover'));
   cell.addEventListener('drop', e=>{
+    if(!hasFiles(e)) return;
     e.preventDefault();
     cell.classList.remove('dragover');
     loadFiles(e.dataTransfer.files, i);

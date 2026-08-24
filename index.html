@@ -301,7 +301,8 @@
       <li>枠をタップして写真を選びます。まとめて選べます</li>
       <li>写真の右下のボタンでトリミング、右上の <b>✕</b> で削除できます</li>
       <li>名前を入れます（必須）。アイコンと X の ID は任意です</li>
-      <li>メモは全角28文字 × 5行まで。空のままでも構いません</li>
+      <li>メモは全角28文字 × 5行まで。空のままでも構いません<br>
+        1行が28文字を超えると自動で折り返され、その分だけ行を使います（入力欄の下に残りの行数が出ます）</li>
       <li><b>保存</b>を押すと画像ができます</li>
     </ol>
     <p>iPhone の方は、表示された画像を長押しして「写真に追加」で保存できます。</p>
@@ -325,7 +326,7 @@
     <p class="field-error" id="xidError" role="alert"></p>
     <!-- maxlength は「文字数」で数えるので、半角だけの場合に備えて上限は半角ぶん（全角28文字×5行＝半角280文字）で取る。
          全角で書いた場合の上限は文字数カウンタと折り返しで示す -->
-    <textarea id="caption" maxlength="280" rows="3" placeholder="メモ（任意・全角28文字 × 5行まで）"></textarea>
+    <textarea id="caption" maxlength="280" rows="3" placeholder="メモ（任意・1行 全角28文字 × 5行まで）"></textarea>
     <div class="counter" id="counter"></div>
   </div>
 
@@ -1043,16 +1044,14 @@ document.querySelectorAll('.mode-btn').forEach(b=>
 
 function updateCounter(){
   const text = captionInput.value.trim();
-  const used = Math.ceil(textUnits(text)/2);
   const m = metrics();
-  // 上限より1行多く折り返してみて、はみ出したかどうかを見る。
-  // 改行を多く含む場合は文字数に余裕があっても行数で溢れるので、文字数だけでは判定できない。
-  const truncated = text
-    ? wrapText(text, m.cols*2, m.maxLines + 1, FONT(500, m.textSize), m.textW).length > m.maxLines
-    : false;
-  counter.textContent = `${used} / ${TEXT_CAPACITY} 文字（全角換算）`
-    + (truncated ? '　※ 入りきらない分は画像に出ません' : '');
-  counter.classList.toggle('over', truncated);
+  // 実際の制約は文字数ではなく行数。1行が全角28文字を超えると自動で折り返されるので、
+  // 文字数に余裕があっても行数で溢れる。上限より多めに折り返して本当の行数を出す。
+  const all = text ? wrapText(text, m.cols*2, m.maxLines*4, FONT(500, m.textSize), m.textW) : [];
+  const over = all.length > m.maxLines;
+  counter.textContent = `${all.length} / ${m.maxLines} 行（全角換算 ${Math.ceil(textUnits(text)/2)} 文字）`
+    + (over ? `　※ ${m.maxLines}行に収まらない分は画像に出ません` : '');
+  counter.classList.toggle('over', over);
 }
 [captionInput, nameInput, xidInput].forEach(el=>
   el.addEventListener('input', ()=>{ renderPreview(); updateCounter(); }));

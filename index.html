@@ -1062,7 +1062,7 @@ function updateCounter(){
 function xidProblem(){
   const v = xidInput.value.trim();
   if(!v) return '';
-  if(/[@＠]/.test(v)) return '＠は入力欄の外にあるので不要です';
+  if(/[@＠]/.test(v)) return '@は不要です';
   if(!/^[A-Za-z0-9_]+$/.test(v)) return 'XのIDに使えるのは英数字とアンダースコア（_）だけです';
   return '';
 }

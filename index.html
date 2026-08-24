@@ -1056,7 +1056,8 @@ function updateCounter(){
   // 文字数に余裕があっても行数で溢れる。上限より多めに折り返して本当の行数を出す。
   const all = text ? wrapText(text, m.cols*2, m.maxLines*4, FONT(500, m.textSize), m.textW) : [];
   const over = all.length > m.maxLines;
-  counter.textContent = `${all.length} / ${m.maxLines} 行（全角換算 ${Math.ceil(textUnits(text)/2)} 文字）`
+  // 文字数は全角を2・半角を1として数えた値なので、単位を付けると誤解を招く。数字だけ出す。
+  counter.textContent = `${all.length} / ${m.maxLines} 行（${Math.ceil(textUnits(text)/2)} / ${TEXT_CAPACITY}）`
     + (over ? `　※ ${m.maxLines}行に収まらない分は画像に出ません` : '');
   counter.classList.toggle('over', over);
 }

@@ -55,14 +55,13 @@
      見たままが出力される（余白の出方も含めて一致する） */
   .grid{
     position:relative;
+    aspect-ratio:1/1;
     background:var(--paper);
     overflow:hidden;
     border-radius:2px;
     box-shadow:0 2px 12px rgba(0,0,0,0.45);
     container-type:inline-size; /* 文字サイズを cqw で出力と同じ比率にする */
   }
-  .grid.ratio-square{aspect-ratio:1/1;}
-  .grid.ratio-wide{aspect-ratio:16/9;}
 
   /* 上のバー: 左＝投稿者 / 右＝ハッシュタグ */
   .topbar{
@@ -135,13 +134,13 @@
   }
   .layout-btn svg{fill:currentColor;display:block;}
   .layout-btn small{font-size:11px;opacity:0.8;}
-  .layout-btn,.ratio-btn,.mode-btn{
+  .layout-btn,.mode-btn{
     background:var(--ui-card);color:var(--ui-text);
     border:1px solid var(--ui-line);border-radius:20px;
     padding:8px 16px;
     font-family:'Zen Kaku Gothic New',sans-serif;font-size:13px;cursor:pointer;
   }
-  .layout-btn.active,.ratio-btn.active,.mode-btn.active{
+  .layout-btn.active,.mode-btn.active{
     background:var(--teal);border-color:var(--teal);color:#f1ede1;
   }
   .controls-label{
@@ -192,7 +191,7 @@
 
 <main>
   <div class="panel-frame">
-    <div class="grid ratio-square" id="grid"></div>
+    <div class="grid" id="grid"></div>
   </div>
 
   <div class="inputs">
@@ -211,12 +210,6 @@
   <p class="controls-label">レイアウト</p>
   <div class="controls" id="layoutRow"></div>
 
-  <p class="controls-label">出力サイズ</p>
-  <div class="controls">
-    <button class="ratio-btn active" data-ratio="square">1:1 正方形</button>
-    <button class="ratio-btn" data-ratio="wide">16:9 ワイド</button>
-  </div>
-
   <p class="controls-label">写真の入れ方</p>
   <div class="controls">
     <button class="mode-btn active" data-mode="cover">切り抜く</button>
@@ -231,7 +224,7 @@
 </main>
 
 <footer>
-  画像はブラウザ内(canvas)で合成され、サーバーには送信されません。出力はJPEG形式（1:1は2048×2048、16:9は1920×1080）です。
+  画像はブラウザ内(canvas)で合成され、サーバーには送信されません。出力は2048×2048のJPEG形式です。
 </footer>
 
 <input type="file" id="fileInput" accept="image/*" multiple>
@@ -256,20 +249,15 @@ const BRAND = '#VRC旅行好き写真';
 // 出力の色（プレビューのCSS変数と同じ値にしてある）
 const C = { paper:'#f2ece1', paperDim:'#e2dac9', ink:'#15131c', blue:'#1a7ff0', onBlue:'#ffffff' };
 
-// 出力サイズ。1:1は2の累乗でVRChatのテクスチャ圧縮に、16:9は動画プレイヤーの実解像度に合わせている。
-// どちらもXの上限4096px以内なので原寸が保持される。
-const OUTPUT = {
-  square: { w:2048, h:2048, label:'2048×2048' },
-  wide:   { w:1920, h:1080, label:'1920×1080' },
-};
+// 出力サイズ。2の累乗なのでVRChatのテクスチャ圧縮に素直に乗り、
+// Xの上限4096px以内なので原寸が保持される。
+const OUTPUT = { w:2048, h:2048, label:'2048×2048' };
 
 // 本文の確保量。全角28文字×5行ぶんを常に空けておく。
 // 文字が短くても空けたままにするので、参加者ごとに写真の大きさが変わらず、
 // ワールドに並べて展示したときに位置が揃う。
 const TEXT_COLS = 28, TEXT_LINES = 5;
 const TEXT_CAPACITY = TEXT_COLS * TEXT_LINES;   // 全角換算の総量
-// 16:9 のように横長で下に置けない場合は、写真の右に細く流す
-const SIDE_COLS = 20, SIDE_LINES = Math.ceil(TEXT_CAPACITY / SIDE_COLS);
 
 // レイアウトのプリセット。枚数と並びをまとめて選ぶ（Xの画像投稿の並びに合わせている）。
 // cols は「左から順に並ぶ列」で、各列は上から積むマス目の縦横比（幅÷高さ）のリスト。
@@ -290,7 +278,6 @@ const state = {
   images: [null,null,null,null],
   // 切り抜き位置。0.5,0.5 が中央。セルをドラッグすると動く（object-position と同じ意味）
   focal: [{x:0.5,y:0.5},{x:0.5,y:0.5},{x:0.5,y:0.5},{x:0.5,y:0.5}],
-  ratio: 'square',
   mode: 'cover',
   avatar: null,
 };
@@ -390,7 +377,7 @@ function blockGeometry(L, areaW, areaH, g){
 }
 
 function metrics(){
-  const {w:W, h:H} = OUTPUT[state.ratio];
+  const {w:W, h:H} = OUTPUT;
   const L = layoutOf();
   const fit = state.mode;
 
@@ -406,45 +393,28 @@ function metrics(){
   const avatarD = Math.round(barH*0.58);
   const perfGap = Math.round(textSize*0.9);
   const stampR = Math.round(textSize*1.8);
+  const textH = lineH*TEXT_LINES;
+  const textW = textSize*TEXT_COLS;
 
+  // 写真に使える高さはレイアウトによらず固定にする。こうするとミシン目と本文の位置が
+  // どのレイアウトでも同じ高さに来るので、ワールドに並べたときに横一線に揃う。
+  // 値は「一番背の高いレイアウトが収まる高さ」＝紙から他の要素を引いた残り全部なので、
+  // 位置を揃えても写真は最大のままになる。
   const contentTop = barH + outer;
-  const contentH = H - contentTop - outer;
+  const photoH = H - contentTop - outer - perfGap*2 - textH;
+  const geo = blockGeometry(L, areaW, photoH, gutter);
 
-  // 本文を下に置く場合と右に置く場合を両方組んで、写真が大きくなる方を採る。
-  // 1:1 は下、16:9 のような横長は右が選ばれる。
-  const belowH = lineH*TEXT_LINES, belowW = textSize*TEXT_COLS;
-  const sideH  = lineH*SIDE_LINES, sideW  = textSize*SIDE_COLS;
-  const below = blockGeometry(L, areaW, contentH - perfGap*2 - belowH, gutter);
-  const side  = blockGeometry(L, areaW - sideW - gutter*3, contentH, gutter);
-  const useSide = side.W*side.H > below.W*below.H;
-
-  const geo = useSide ? side : below;
-  const cols = useSide ? SIDE_COLS : TEXT_COLS;
-  const maxLines = useSide ? SIDE_LINES : TEXT_LINES;
-  const textW = useSide ? sideW : belowW;
-  const textH = useSide ? sideH : belowH;
-
-  let x0, y0, textX, textY, perf;
-  if(useSide){
-    x0 = outer;
-    y0 = contentTop + (contentH - geo.H)/2;
-    textX = outer + geo.W + gutter*3;
-    textY = contentTop;
-    perf = {vertical:true, at: outer + geo.W + gutter*1.5, a: contentTop, b: contentTop + contentH};
-  } else {
-    const groupH = geo.H + perfGap*2 + textH;
-    x0 = outer + (areaW - geo.W)/2;
-    y0 = contentTop + (contentH - groupH)/2;
-    textX = outer;
-    textY = y0 + geo.H + perfGap*2;
-    perf = {vertical:false, at: y0 + geo.H + perfGap, a: 0, b: W};
-  }
+  const x0 = outer + (areaW - geo.W)/2;
+  const y0 = contentTop + (photoH - geo.H)/2;
+  const perfY = contentTop + photoH + perfGap;
+  const textX = outer, textY = perfY + perfGap;
 
   const text = captionInput.value.trim();
-  const lines = text ? wrapText(text, cols*2, maxLines, FONT(500, textSize), textW) : [];
+  const lines = text ? wrapText(text, TEXT_COLS*2, TEXT_LINES, FONT(500, textSize), textW) : [];
 
   return {W,H,unit,outer,gutter,areaW,geo,blockW:geo.W,blockH:geo.H,x0,y0,fit,L,count:L.count,
-          barH,avatarD,textSize,lineH,textW,textH,textX,textY,lines,maxLines,cols,perf,perfGap,
+          barH,avatarD,textSize,lineH,textW,textH,textX,textY,lines,photoH,perfY,perfGap,
+          maxLines:TEXT_LINES, cols:TEXT_COLS,
           stampR, stampX: W - outer - stampR, stampY: H - outer - stampR,
           who:{ name:nameInput.value.trim(), xid:xidInput.value.trim().replace(/^[@＠]/,''), avatar:state.avatar },
           date: dateText()};
@@ -466,7 +436,6 @@ function overflowOf(img, w, h, fit){
 
 function renderPreview(){
   const m = metrics();
-  grid.className = `grid ratio-${state.ratio}`;
   grid.innerHTML = '';
   const pw = v => (v/m.W*100) + '%';
   const ph = v => (v/m.H*100) + '%';
@@ -534,13 +503,9 @@ function renderPreview(){
   // ミシン目
   const perf = document.createElement('div');
   perf.className = 'perf';
-  if(m.perf.vertical){
-    perf.style.left = pw(m.perf.at); perf.style.top = ph(m.perf.a);
-    perf.style.height = ph(m.perf.b - m.perf.a); perf.style.borderLeftWidth = '2px';
-  } else {
-    perf.style.top = ph(m.perf.at); perf.style.left = '0'; perf.style.right = '0';
-    perf.style.borderTopWidth = '2px';
-  }
+  perf.style.top = ph(m.perfY);
+  perf.style.left = '0'; perf.style.right = '0';
+  perf.style.borderTopWidth = '2px';
   grid.appendChild(perf);
 
   // 本文
@@ -697,11 +662,9 @@ function renderControls(){
     b.addEventListener('click', ()=> setState('layout', L.id));
     layoutRow.appendChild(b);
   });
-  document.querySelectorAll('.ratio-btn').forEach(b=>
-    b.classList.toggle('active', b.dataset.ratio === state.ratio));
   document.querySelectorAll('.mode-btn').forEach(b=>
     b.classList.toggle('active', b.dataset.mode === state.mode));
-  hint.textContent = `${countOf()}枚そろうとスタンプが押せます（出力 ${OUTPUT[state.ratio].label} / JPEG）`;
+  hint.textContent = `${countOf()}枚そろうとスタンプが押せます（出力 ${OUTPUT.label} / JPEG）`;
 }
 
 function setState(key, value){
@@ -710,8 +673,6 @@ function setState(key, value){
   renderPreview();
 }
 
-document.querySelectorAll('.ratio-btn').forEach(b=>
-  b.addEventListener('click', ()=> setState('ratio', b.dataset.ratio)));
 document.querySelectorAll('.mode-btn').forEach(b=>
   b.addEventListener('click', ()=> setState('mode', b.dataset.mode)));
 
@@ -774,8 +735,7 @@ function compose(){
   ctx.lineWidth = Math.max(2, Math.round(m.unit*0.0012));
   ctx.setLineDash([m.textSize*0.5, m.textSize*0.4]);
   ctx.beginPath();
-  if(m.perf.vertical){ ctx.moveTo(m.perf.at, m.perf.a); ctx.lineTo(m.perf.at, m.perf.b); }
-  else { ctx.moveTo(m.perf.a, m.perf.at); ctx.lineTo(m.perf.b, m.perf.at); }
+  ctx.moveTo(0, m.perfY); ctx.lineTo(m.W, m.perfY);
   ctx.stroke();
   ctx.restore();
 
@@ -931,29 +891,38 @@ function selftest(){
   // maxlength は「文字数」で数えるので、半角だけで書いたときに容量を使い切れる値が要る。
   console.assert(captionInput.maxLength >= TEXT_CAPACITY*2,
     '入力欄の maxlength が半角ぶんの容量に足りない', captionInput.maxLength, TEXT_CAPACITY*2);
-  for(const ratio of Object.keys(OUTPUT)){
-    state.ratio = ratio;
-    captionInput.value = 'a'.repeat(TEXT_CAPACITY*2);
-    const mm = metrics();
-    console.assert(mm.lines.length === mm.maxLines,
-      `半角で上限まで書いても${mm.maxLines}行に届かない (${ratio})`, mm.lines.length, mm.maxLines);
-    captionInput.value = 'あ'.repeat(TEXT_CAPACITY);
-    const mz = metrics();
-    console.assert(mz.lines.length === mz.maxLines,
-      `全角で上限まで書いても${mz.maxLines}行に届かない (${ratio})`, mz.lines.length, mz.maxLines);
-  }
+  captionInput.value = 'a'.repeat(TEXT_CAPACITY*2);
+  const mm = metrics();
+  console.assert(mm.lines.length === mm.maxLines,
+    `半角で上限まで書いても${mm.maxLines}行に届かない`, mm.lines.length, mm.maxLines);
+  captionInput.value = 'あ'.repeat(TEXT_CAPACITY);
+  const mz = metrics();
+  console.assert(mz.lines.length === mz.maxLines,
+    `全角で上限まで書いても${mz.maxLines}行に届かない`, mz.lines.length, mz.maxLines);
+
+  // ミシン目と本文の位置がレイアウトによらず同じか（並べたときに横一線に揃うこと）
+  captionInput.value = '';
+  const anchors = LAYOUTS.map(L=>{ state.layout = L.id; const m = metrics(); return {id:L.id, ...m}; });
+  anchors.forEach(a=>{
+    console.assert(a.perfY === anchors[0].perfY, `ミシン目の位置がレイアウトで動く (${a.id})`, a.perfY, anchors[0].perfY);
+    console.assert(a.textY === anchors[0].textY, `本文の位置がレイアウトで動く (${a.id})`, a.textY, anchors[0].textY);
+    console.assert(a.barH === anchors[0].barH, `バーの高さがレイアウトで動く (${a.id})`, a.barH);
+  });
+  // 位置を揃えても写真は最大か（＝一番背の高いレイアウトが余りなく収まっている）
+  console.assert(anchors.some(a=> Math.abs(a.blockH - a.photoH) < 1),
+    '写真の領域に余りが出ている（一番背の高いレイアウトが使い切れていない）',
+    anchors.map(a=>`${a.id}:${Math.round(a.photoH - a.blockH)}`));
   const whos = [['',''], ['たびっち',''], ['Hanako Tabi たびっち','tabipro'],
                 ['とてもとても長い名前の参加者さんです','verylongidhere']];
 
   for(const [name, imgs] of Object.entries(sets))
   for(const text of texts)
   for(const [wn, wx] of whos)
-  for(const ratio of Object.keys(OUTPUT))
   for(const L of LAYOUTS)
   for(const mode of Object.keys(MODES)){
-    Object.assign(state, {images:imgs, ratio, layout:L.id, mode, avatar:null});
+    Object.assign(state, {images:imgs, layout:L.id, mode, avatar:null});
     captionInput.value = text; nameInput.value = wn; xidInput.value = wx;
-    const m = metrics(), id = `${name}/"${text.slice(0,5)}"/"${wn.slice(0,4)}"/${ratio}/${L.id}/${mode}`;
+    const m = metrics(), id = `${name}/"${text.slice(0,5)}"/"${wn.slice(0,4)}"/${L.id}/${mode}`;
 
     console.assert(m.geo.rects.length === m.count, `マス目の数と枚数が合わない ${id}`);
     console.assert(m.blockW > 0 && m.blockH > 0, `塊が潰れている ${id}`, m);

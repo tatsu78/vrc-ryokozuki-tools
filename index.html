@@ -301,8 +301,8 @@
       <li>枠をタップして写真を選びます。まとめて選べます</li>
       <li>写真の右下のボタンでトリミング、右上の <b>✕</b> で削除できます</li>
       <li>名前を入れます（必須）。アイコンと X の ID は任意です</li>
-      <li>メモは全角28文字 × 5行まで。空のままでも構いません<br>
-        1行が28文字を超えると自動で折り返され、その分だけ行を使います（入力欄の下に残りの行数が出ます）</li>
+      <li>メモは全角30文字 × 5行まで。空のままでも構いません<br>
+        1行が30文字を超えると自動で折り返され、その分だけ行を使います（入力欄の下に残りの行数が出ます）</li>
       <li><b>保存</b>を押すと画像ができます</li>
     </ol>
     <p>iPhone の方は、表示された画像を長押しして「写真に追加」で保存できます。</p>
@@ -324,9 +324,9 @@
       </div>
     </div>
     <p class="field-error" id="xidError" role="alert"></p>
-    <!-- maxlength は「文字数」で数えるので、半角だけの場合に備えて上限は半角ぶん（全角28文字×5行＝半角280文字）で取る。
+    <!-- maxlength は「文字数」で数えるので、半角だけの場合に備えて上限は半角ぶん（全角30文字×5行＝半角300文字）で取る。
          全角で書いた場合の上限は文字数カウンタと折り返しで示す -->
-    <textarea id="caption" maxlength="280" rows="3" placeholder="メモ（任意・1行 全角28文字 × 5行まで）"></textarea>
+    <textarea id="caption" maxlength="300" rows="3" placeholder="メモ（任意・1行 全角30文字 × 5行まで）"></textarea>
     <div class="counter" id="counter"></div>
   </div>
 
@@ -397,10 +397,10 @@ const C = { paper:'#f2ece1', paperDim:'#e2dac9', ink:'#15131c', blue:'#1a7ff0', 
 // Xの上限4096px以内なので原寸が保持される。
 const OUTPUT = { w:2048, h:2048, label:'2048×2048' };
 
-// 本文の確保量。全角28文字×5行ぶんを常に空けておく。
+// 本文の確保量。全角30文字×5行ぶんを常に空けておく。
 // 文字が短くても空けたままにするので、参加者ごとに写真の大きさが変わらず、
 // ワールドに並べて展示したときに位置が揃う。
-const TEXT_COLS = 28, TEXT_LINES = 5;
+const TEXT_COLS = 30, TEXT_LINES = 5;
 const TEXT_CAPACITY = TEXT_COLS * TEXT_LINES;   // 全角換算の総量
 
 // レイアウトのプリセット。枚数と並びをまとめて選ぶ（Xの画像投稿の並びに合わせている）。
@@ -547,13 +547,14 @@ function metrics(){
   const gutter = Math.round(5*k);
   const areaW = W - outer*2;
 
-  // 全角28文字で紙幅の3分の2になる字送り（参考にしたX投稿と同じ比率）
+  // 字送りは全角28文字で紙幅の3分の2になる大きさのまま。折り返しは30文字なので、
+  // 1行いっぱいだと紙幅の約7割まで伸びる
   const textSize = Math.floor(areaW/42);
   const lineH = Math.round(textSize*1.6);
   // 上のバーはメモより大きく見せる。高さはアイコンが収まる大きさで決める
-  const barFont = Math.round(50*k);
+  const barFont = Math.round(52*k);
   const avatarD = Math.round(108*k);
-  const barH = Math.round(avatarD*1.4);
+  const barH = Math.round(avatarD*1.55);   // アイコンの上下に余白が残る高さ
   const perfGap = Math.round(textSize*0.9);
   const textH = lineH*TEXT_LINES;
   const textW = textSize*TEXT_COLS;
@@ -1050,7 +1051,7 @@ document.querySelectorAll('.mode-btn').forEach(b=>
 function updateCounter(){
   const text = captionInput.value.trim();
   const m = metrics();
-  // 実際の制約は文字数ではなく行数。1行が全角28文字を超えると自動で折り返されるので、
+  // 実際の制約は文字数ではなく行数。1行が全角30文字を超えると自動で折り返されるので、
   // 文字数に余裕があっても行数で溢れる。上限より多めに折り返して本当の行数を出す。
   const all = text ? wrapText(text, m.cols*2, m.maxLines*4, FONT(500, m.textSize), m.textW) : [];
   const over = all.length > m.maxLines;
@@ -1272,7 +1273,7 @@ function selftest(){
     '混在':   [fake(3000,2000),fake(2000,3000),fake(2400,1800),fake(2000,3000)],
     '空':     [null,null,null,null],
   };
-  const texts = ['', 'あ'.repeat(140), 'a'.repeat(280), 'W'.repeat(140), 'a\nb\nc\nd\ne\nf\ng\nh',
+  const texts = ['', 'あ'.repeat(150), 'a'.repeat(300), 'W'.repeat(140), 'a\nb\nc\nd\ne\nf\ng\nh',
                  'ロサンゼルスの街をABC123かけて歩きました。'.repeat(4)];
 
   // 入力欄の上限が、確保した領域の容量と釣り合っているか。

@@ -97,7 +97,6 @@
   .cell .plus b{font-size:24px;font-weight:400;line-height:1;}
   .cell.has-img .plus{display:none;}
   .cell.dragover{outline:3px dashed var(--blue);outline-offset:-3px;}
-  .cell.cropping{outline:2px solid var(--teal);outline-offset:-2px;}
 
   /* セルの操作ボタン。プレビューだけのもので、出力画像には出ない */
   .cell-btn{
@@ -114,7 +113,32 @@
   .cell-btn.del{top:5px;right:5px;}
   .cell-btn.crop{bottom:5px;right:5px;}
   .cell-btn.crop svg{width:15px;height:15px;fill:currentColor;display:block;}
-  .cell-btn.crop.on{background:var(--teal);}
+
+  /* トリミング用のオーバーレイ。写真の全体を見せ、切り取る枠を動かして決める */
+  .crop-stage{position:relative;display:inline-block;line-height:0;max-width:100%;}
+  .crop-stage img{
+    display:block;max-width:min(92vw,540px);max-height:62vh;width:auto;height:auto;
+    -webkit-user-drag:none;user-select:none;
+  }
+  .crop-frame{
+    position:absolute;
+    box-shadow:0 0 0 9999px rgba(10,9,14,0.72);
+    cursor:grab;touch-action:none;
+  }
+  .crop-frame:active{cursor:grabbing;}
+  .crop-frame i{position:absolute;width:20px;height:20px;border:3px solid #fff;}
+  .crop-frame i.tl{left:-2px;top:-2px;border-right:0;border-bottom:0;}
+  .crop-frame i.tr{right:-2px;top:-2px;border-left:0;border-bottom:0;}
+  .crop-frame i.bl{left:-2px;bottom:-2px;border-right:0;border-top:0;}
+  .crop-frame i.br{right:-2px;bottom:-2px;border-left:0;border-top:0;}
+  .crop-frame u{position:absolute;background:rgba(255,255,255,0.32);}
+  .crop-frame u.v{top:0;bottom:0;width:1px;}
+  .crop-frame u.h{left:0;right:0;height:1px;}
+  .crop-hint{color:var(--ui-text);font-size:12px;margin:16px 0 0;text-align:center;}
+  .overlay-actions button.primary{background:var(--teal);color:#f1ede1;border:none;}
+  /* こちらのオーバーレイは紙のカードが無いので、ボタンの文字色を明るい側に合わせる */
+  #cropOverlay .overlay-actions button{color:var(--ui-text);border-color:#4a4660;}
+  #cropOverlay .overlay-actions button.primary{border-color:var(--teal);}
 
   /* ミシン目 */
   .perf{position:absolute;border:0 dashed rgba(21,19,28,0.24);}
@@ -252,6 +276,22 @@
 <input type="file" id="avatarInput" accept="image/*">
 <canvas id="workCanvas" style="display:none"></canvas>
 
+<div class="overlay" id="cropOverlay">
+  <div class="crop-stage" id="cropStage">
+    <img id="cropImg" alt="トリミング中の写真" draggable="false">
+    <div class="crop-frame" id="cropFrame">
+      <i class="tl"></i><i class="tr"></i><i class="bl"></i><i class="br"></i>
+      <u class="v" style="left:33.333%"></u><u class="v" style="left:66.666%"></u>
+      <u class="h" style="top:33.333%"></u><u class="h" style="top:66.666%"></u>
+    </div>
+  </div>
+  <p class="crop-hint">明るい枠をドラッグして、切り取る位置を決めます</p>
+  <div class="overlay-actions">
+    <button id="cropDone" class="primary">完了</button>
+    <button id="cropCancel">キャンセル</button>
+  </div>
+</div>
+
 <div class="overlay" id="resultOverlay">
   <div class="overlay-card">
     <img id="resultImg" alt="合成した画像">
@@ -301,11 +341,10 @@ const state = {
   focal: [{x:0.5,y:0.5},{x:0.5,y:0.5},{x:0.5,y:0.5},{x:0.5,y:0.5}],
   mode: 'cover',
   avatar: null,
-  cropping: null,  // 切り抜き位置を調整中のセル番号。null なら調整していない
 };
 
-// 位置調整ボタンのアイコン（十字の矢印）
-const MOVE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1l4.2 5H13.5v4.5H18V7.8L23 12l-5 4.2V13.5h-4.5V18h2.7L12 23l-4.2-5h2.7v-4.5H6v2.7L1 12l5-4.2v2.7h4.5V6H7.8z"/></svg>';
+// トリミングボタンのアイコン（トンボ状の切り取り記号）
+const CROP_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 15h2V7c0-1.1-.9-2-2-2H9v2h8v8zM7 17V1H5v4H1v2h4v10c0 1.1.9 2 2 2h10v4h2v-4h4v-2H7z"/></svg>';
 
 const grid = document.getElementById('grid');
 const fileInput = document.getElementById('fileInput');
@@ -514,20 +553,10 @@ function renderPreview(){
       tag.style.objectPosition = `${state.focal[i].x*100}% ${state.focal[i].y*100}%`;
       cell.appendChild(tag);
       cell.appendChild(cellButton('del', '✕', `${i+1}枚目を削除`, ()=> removeImage(i)));
-
-      // 位置調整は専用ボタンを押している間だけ。切り取りが無いセルにはボタンを出さない
+      // 切り取りが起きているセルだけトリミングできる。全体が入っている写真には出さない
       const ov = overflowOf(img, r.w, r.h, m.fit);
       if(ov.x || ov.y){
-        const on = state.cropping === i;
-        cell.appendChild(cellButton('crop' + (on ? ' on' : ''), MOVE_ICON,
-          `${i+1}枚目の位置を調整`, ()=>{ state.cropping = on ? null : i; renderPreview(); }));
-      }
-      if(state.cropping === i){
-        cell.classList.add('cropping');
-        cell.style.cursor = 'grab';
-        // 調整中だけ、はみ出している軸のスクロールを止める。
-        // 普段は auto なのでページのスクロールが妨げられない
-        cell.style.touchAction = ov.x && ov.y ? 'none' : ov.x ? 'pan-y' : 'pan-x';
+        cell.appendChild(cellButton('crop', CROP_ICON, `${i+1}枚目をトリミング`, ()=> openCrop(i)));
       }
     } else {
       const plus = document.createElement('div');
@@ -590,9 +619,76 @@ function cellButton(cls, html, label, onClick){
 function removeImage(i){
   state.images.splice(i, 1); state.images.push(null);
   state.focal.splice(i, 1); state.focal.push({x:0.5, y:0.5});
-  state.cropping = null;
   renderPreview();
 }
+
+// -- トリミング（オーバーレイ） --------------------------------------------
+// 写真の全体を見せたうえで、切り取られる範囲を明るい枠で示す。
+// 枠の大きさはマス目の比で決まり、動かせるのは位置だけ。
+
+const cropOverlay = document.getElementById('cropOverlay');
+const cropImg = document.getElementById('cropImg');
+const cropFrame = document.getElementById('cropFrame');
+let cropIndex = null, cropBackup = null;
+
+// 枠の大きさを写真に対する割合で返す。cover で実際に切り出される範囲と一致する。
+function cropFrameRatio(img, cellAspect){
+  const ir = img.width / img.height;
+  return ir > cellAspect ? {w: cellAspect/ir, h: 1} : {w: 1, h: ir/cellAspect};
+}
+
+function layoutCropFrame(){
+  if(cropIndex === null) return;
+  const m = metrics(), r = cellRect(m, cropIndex);
+  const {w, h} = cropFrameRatio(state.images[cropIndex], r.w/r.h);
+  const f = state.focal[cropIndex];
+  cropFrame.style.width  = w*100 + '%';
+  cropFrame.style.height = h*100 + '%';
+  cropFrame.style.left = (1-w)*100*f.x + '%';
+  cropFrame.style.top  = (1-h)*100*f.y + '%';
+}
+
+function openCrop(i){
+  cropIndex = i;
+  cropBackup = {...state.focal[i]};
+  cropImg.src = state.images[i].src;
+  layoutCropFrame();
+  cropOverlay.classList.add('open');
+}
+
+function closeCrop(keep){
+  if(!keep && cropIndex !== null) state.focal[cropIndex] = cropBackup;
+  cropIndex = null;
+  cropOverlay.classList.remove('open');
+  renderPreview();
+}
+
+cropImg.addEventListener('load', layoutCropFrame);
+document.getElementById('cropDone').addEventListener('click', ()=> closeCrop(true));
+document.getElementById('cropCancel').addEventListener('click', ()=> closeCrop(false));
+
+let cropDrag = null;
+cropFrame.addEventListener('pointerdown', e=>{
+  if(cropIndex === null) return;
+  const box = cropImg.getBoundingClientRect();
+  const m = metrics(), r = cellRect(m, cropIndex);
+  const {w, h} = cropFrameRatio(state.images[cropIndex], r.w/r.h);
+  // 枠が動ける余地（px）。0 の軸は動かさない
+  cropDrag = {x:e.clientX, y:e.clientY, f:{...state.focal[cropIndex]},
+              tx: box.width*(1-w), ty: box.height*(1-h)};
+  cropFrame.setPointerCapture(e.pointerId);
+});
+cropFrame.addEventListener('pointermove', e=>{
+  if(!cropDrag) return;
+  const clamp = v => Math.min(1, Math.max(0, v));
+  const f = state.focal[cropIndex];
+  if(cropDrag.tx > 0.5) f.x = clamp(cropDrag.f.x + (e.clientX - cropDrag.x)/cropDrag.tx);
+  if(cropDrag.ty > 0.5) f.y = clamp(cropDrag.f.y + (e.clientY - cropDrag.y)/cropDrag.ty);
+  layoutCropFrame();
+});
+const endCropDrag = ()=>{ cropDrag = null; };
+cropFrame.addEventListener('pointerup', endCropDrag);
+cropFrame.addEventListener('pointercancel', endCropDrag);
 
 // プレビュー用の押印。canvas 側の drawStamp と同じ比率で描いている。
 function stampSvg(date){
@@ -613,41 +709,17 @@ function stampSvg(date){
 
 function bindCell(cell, m){
   const i = parseInt(cell.dataset.i, 10);
-  const r = cellRect(m, i);
-  let drag = null;
+  let down = null;
 
-  cell.addEventListener('pointerdown', e=>{
-    // 位置調整ボタンを押していないセルは、タップ＝写真の差し替えだけ
-    if(state.cropping !== i){ drag = {tap:true, x:e.clientX, y:e.clientY}; return; }
-    const ov = overflowOf(state.images[i], r.w, r.h, m.fit);
-    if(!ov.x && !ov.y){ drag = null; return; }
-    // プレビューは出力の縮小版なので、掴んだ量を同じ比率に直して focal に効かせる
-    const scale = cell.getBoundingClientRect().width / r.w;
-    drag = {moved:false, ov, scale, x:e.clientX, y:e.clientY, f:{...state.focal[i]}};
-    cell.setPointerCapture(e.pointerId);
-    cell.style.cursor = 'grabbing';
-  });
-
-  cell.addEventListener('pointermove', e=>{
-    if(!drag || !drag.scale) return;
-    const dx = (e.clientX - drag.x)/drag.scale, dy = (e.clientY - drag.y)/drag.scale;
-    if(Math.abs(e.clientX-drag.x) > 4 || Math.abs(e.clientY-drag.y) > 4) drag.moved = true;
-    const f = state.focal[i];
-    // 写真を右へ引っ張る＝左側が見えてくるので focal は減る
-    if(drag.ov.x) f.x = Math.min(1, Math.max(0, drag.f.x - dx/drag.ov.x));
-    if(drag.ov.y) f.y = Math.min(1, Math.max(0, drag.f.y - dy/drag.ov.y));
-    const tag = cell.querySelector('img');
-    if(tag) tag.style.objectPosition = `${f.x*100}% ${f.y*100}%`;
-  });
-
+  cell.addEventListener('pointerdown', e=>{ down = {x:e.clientX, y:e.clientY}; });
   cell.addEventListener('pointerup', e=>{
     // なぞっただけの操作でファイル選択が開かないよう、動いていない場合だけタップ扱いにする
-    if(drag && drag.tap && Math.abs(e.clientX-drag.x) <= 4 && Math.abs(e.clientY-drag.y) <= 4){
+    if(down && Math.abs(e.clientX-down.x) <= 4 && Math.abs(e.clientY-down.y) <= 4){
       activeSlot = i; fileInput.click();
-    } else if(drag && !drag.tap) cell.style.cursor = 'grab';
-    drag = null;
+    }
+    down = null;
   });
-  cell.addEventListener('pointercancel', ()=>{ drag = null; });
+  cell.addEventListener('pointercancel', ()=>{ down = null; });
 
   // 受け付けるのは外部から持ってきたファイルだけ。ページ内の画像を引きずってきた場合は
   // 反応しない（切り抜き位置の調整と操作が被るため）
@@ -681,7 +753,6 @@ function loadFile(file, index){
     img.onload = ()=>{
       state.images[index] = img;
       state.focal[index] = {x:0.5, y:0.5};
-      state.cropping = null;
       renderPreview();
     };
     img.src = ev.target.result;
@@ -742,14 +813,11 @@ function renderControls(){
 }
 
 function updateHint(){
-  hint.textContent = state.cropping !== null
-    ? `${state.cropping+1}枚目を調整中：写真をドラッグして位置を決め、もう一度ボタンを押すと終わります`
-    : `${countOf()}枚そろうとスタンプが押せます（出力 ${OUTPUT.label} / JPEG）`;
+  hint.textContent = `${countOf()}枚そろうとスタンプが押せます（出力 ${OUTPUT.label} / JPEG）`;
 }
 
 function setState(key, value){
   state[key] = value;
-  if(key === 'layout' || key === 'mode') state.cropping = null; // セルの形が変わるので解除
   renderControls();
   renderPreview();
 }
@@ -989,6 +1057,25 @@ function selftest(){
     console.assert(a.textY === anchors[0].textY, `本文の位置がレイアウトで動く (${a.id})`, a.textY, anchors[0].textY);
     console.assert(a.barH === anchors[0].barH, `バーの高さがレイアウトで動く (${a.id})`, a.barH);
   });
+  // トリミング枠の大きさが、実際に切り出される範囲と一致しているか
+  for(const L of LAYOUTS){
+    state.layout = L.id;
+    const m = metrics();
+    for(const img of [fake(3000,2000), fake(2000,3000), fake(2400,1800), fake(2000,2000)])
+    for(let i=0; i<m.count; i++){
+      const r = cellRect(m, i), tr = r.w/r.h, ir = img.width/img.height;
+      const fr = cropFrameRatio(img, tr);
+      const id = `${L.id}/セル${i}/写真${img.width}x${img.height}`;
+      // 枠の縦横比はマス目の比と一致するはず（枠は写真に対する割合なので ir を掛けて戻す）
+      console.assert(Math.abs((ir*fr.w)/fr.h - tr) < 0.001, `トリミング枠の比がマス目と違う ${id}`, (ir*fr.w)/fr.h, tr);
+      console.assert(fr.w <= 1 + eps && fr.h <= 1 + eps, `トリミング枠が写真より大きい ${id}`, fr);
+      // 切り取りが起きていない軸は写真いっぱいのはず
+      const ov = overflowOf(img, r.w, r.h, 'cover');
+      console.assert(ov.x > 0.5 ? fr.w < 1 : Math.abs(fr.w - 1) < 1e-9, `横の枠がはみ出し量と合わない ${id}`, ov.x, fr.w);
+      console.assert(ov.y > 0.5 ? fr.h < 1 : Math.abs(fr.h - 1) < 1e-9, `縦の枠がはみ出し量と合わない ${id}`, ov.y, fr.h);
+    }
+  }
+
   // 位置を揃えても写真は最大か（＝一番背の高いレイアウトが余りなく収まっている）
   console.assert(anchors.some(a=> Math.abs(a.blockH - a.photoH) < 1),
     '写真の領域に余りが出ている（一番背の高いレイアウトが使い切れていない）',

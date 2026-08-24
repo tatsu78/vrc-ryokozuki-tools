@@ -8,22 +8,28 @@
 <link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700;900&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
 <style>
   :root{
+    /* 出力画像の色 */
+    --paper:#f2ece1;
+    --paper-dim:#e2dac9;
     --ink:#15131c;
-    --ink-soft:#211f2c;
-    --paper:#e7e0cf;
-    --paper-dim:#d8d0ba;
-    --text-lt:#f1ede1;
-    --text-mut:#a29c8c;
-    --stamp:#c1442d;
+    --blue:#1a7ff0;
+    --muted:#8a836e;
+    /* 操作画面の色 */
+    --ui-bg:#15131c;
+    --ui-card:#211f2c;
+    --ui-line:#38354a;
+    --ui-text:#f1ede1;
+    --ui-mut:#a29c8c;
     --teal:#3e7c74;
+    --stamp:#c1442d;
   }
   *{box-sizing:border-box;}
   html,body{margin:0;padding:0;}
   body{
     background:
       radial-gradient(circle, rgba(241,237,225,0.05) 1px, transparent 1px) 0 0/16px 16px,
-      var(--ink);
-    color:var(--text-lt);
+      var(--ui-bg);
+    color:var(--ui-text);
     font-family:'Zen Kaku Gothic New', sans-serif;
     min-height:100vh;
     display:flex;
@@ -31,67 +37,44 @@
     align-items:center;
     padding:32px 16px 64px;
   }
-  header{max-width:640px;text-align:center;margin-bottom:28px;}
-  h1{
-    font-weight:900;
-    font-size:clamp(28px,6vw,40px);
-    letter-spacing:0.02em;
-    margin:0 0 8px;
-  }
+  header{max-width:640px;text-align:center;margin-bottom:24px;}
+  h1{font-weight:900;font-size:clamp(28px,6vw,40px);letter-spacing:0.02em;margin:0 0 8px;}
   h1 span{color:var(--stamp);}
-  header p{
-    color:var(--text-mut);
-    font-size:14px;
-    line-height:1.7;
-    margin:0;
-  }
+  header p{color:var(--ui-mut);font-size:14px;line-height:1.7;margin:0;}
   main{width:100%;max-width:560px;}
 
-  /* 紙色は出力画像そのものにだけ使う。台紙まで紙色にすると、
-     どこまでが書き出される範囲なのか分からなくなる */
+  /* 紙色は出力画像そのものにだけ使う。台紙まで紙色にすると書き出し範囲が分からなくなる */
   .panel-frame{
-    background:var(--ink-soft);
-    border:1px solid #38354a;
+    background:var(--ui-card);
+    border:1px solid var(--ui-line);
     border-radius:10px;
-    padding:14px;
+    padding:12px;
     box-shadow:0 20px 40px -12px rgba(0,0,0,0.6);
   }
-  /* プレビューは出力比そのままの紙。セルは canvas と同じ数値を % にして置くので、
+  /* プレビューは出力比そのままの紙。中身は canvas と同じ数値を % にして置くので、
      見たままが出力される（余白の出方も含めて一致する） */
   .grid{
     position:relative;
     background:var(--paper);
-    border-radius:3px;
-    box-shadow:0 2px 12px rgba(0,0,0,0.45);
-    /* プレビュー内の文字サイズを canvas と同じ比率で出すため、cqw を使えるようにする */
-    container-type:inline-size;
-  }
-  /* キャプション帯と集会名。canvas と同じ位置・同じ相対サイズで描く */
-  .band,.brand{
-    position:absolute;
-    left:0;right:0;
-    text-align:center;
-    color:var(--ink);
-    display:flex;
-    flex-direction:column;
-    align-items:center;
-    justify-content:center;
     overflow:hidden;
+    border-radius:2px;
+    box-shadow:0 2px 12px rgba(0,0,0,0.45);
+    container-type:inline-size; /* 文字サイズを cqw で出力と同じ比率にする */
   }
-  .band{align-items:flex-start;text-align:left;}
-  .band div{line-height:1.6;width:100%;}
-  /* 投稿者の行。canvas 側と同じ並び（アイコン → 名前 → ＠ID）で組む */
-  .who{
-    position:absolute;
+  .grid.ratio-square{aspect-ratio:1/1;}
+  .grid.ratio-wide{aspect-ratio:16/9;}
+
+  /* 上のバー: 左＝投稿者 / 右＝ハッシュタグ */
+  .topbar{
+    position:absolute;left:0;right:0;top:0;
+    background:var(--blue);color:#fff;
     display:flex;align-items:center;
     overflow:hidden;white-space:nowrap;
   }
-  .who img{border-radius:50%;object-fit:cover;flex:none;}
-  .who .nm{font-weight:700;color:var(--ink);}
-  .who .id{color:#8a836e;}
-  .brand{color:#8a836e;letter-spacing:0.12em;}
-  .grid.ratio-square{aspect-ratio:1/1;}
-  .grid.ratio-wide{aspect-ratio:16/9;}
+  .topbar .nm{font-weight:700;}
+  .topbar .id{opacity:0.8;}
+  .topbar .hash{font-weight:900;margin-left:auto;letter-spacing:0.12em;}
+  .topbar img{border-radius:50%;object-fit:cover;flex:none;}
 
   .cell{
     position:absolute;
@@ -99,217 +82,102 @@
     overflow:hidden;
     cursor:pointer;
   }
-  /* 空き枠は紙とほぼ同色なので、破線で枠を見せる（出力には出ない） */
   .cell:not(.has-img){outline:1px dashed rgba(21,19,28,0.28);outline-offset:-1px;}
   .cell.has-img.fit-contain{background:var(--paper);}
   .cell.fit-contain img{object-fit:contain;}
-  .cell img{
-    position:absolute;inset:0;
-    width:100%;height:100%;
-    object-fit:cover;
-    display:block;
-  }
+  .cell img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;}
   .cell .plus{
     position:absolute;inset:0;
     display:flex;align-items:center;justify-content:center;
     flex-direction:column;gap:4px;
-    color:var(--ink);
-    opacity:0.55;
-    font-size:12px;
+    color:var(--ink);opacity:0.5;font-size:12px;
   }
-  .cell .plus b{font-size:26px;font-weight:400;line-height:1;}
+  .cell .plus b{font-size:24px;font-weight:400;line-height:1;}
   .cell.has-img .plus{display:none;}
-  .cell .num{
-    position:absolute;top:6px;left:6px;
-    width:24px;height:24px;border-radius:50%;
-    background:var(--stamp);color:var(--paper);
-    font-family:'Space Grotesk',sans-serif;
-    font-weight:700;font-size:12px;
-    display:flex;align-items:center;justify-content:center;
-    box-shadow:0 2px 5px rgba(0,0,0,0.35);
-    z-index:2;
-  }
-  .cell.dragover{outline:3px dashed var(--stamp);outline-offset:-3px;}
+  .cell.dragover{outline:3px dashed var(--blue);outline-offset:-3px;}
 
-  .caption-row{
-    margin-top:12px;
-    text-align:center;
-  }
-  .caption-row textarea{
-    width:100%;
-    border:1px solid #38354a;
+  /* ミシン目 */
+  .perf{position:absolute;border:0 dashed rgba(21,19,28,0.24);}
+  /* 本文（左詰め・確保した矩形ちょうど） */
+  .band{position:absolute;color:var(--ink);text-align:left;overflow:hidden;}
+  .band div{white-space:pre;}
+  .stamp-mark{position:absolute;transform:rotate(-12deg);}
+
+  .inputs{margin-top:14px;display:flex;flex-direction:column;gap:8px;}
+  .who-row{display:flex;align-items:center;gap:8px;}
+  .inputs input[type=text],.inputs input[type=date],.inputs textarea{
+    flex:1;min-width:0;width:100%;
+    border:1px solid var(--ui-line);
     border-radius:6px;
-    background:var(--ink);
-    color:var(--text-lt);
+    background:var(--ui-bg);
+    color:var(--ui-text);
     font-family:'Zen Kaku Gothic New',sans-serif;
-    font-weight:500;
-    font-size:14px;
-    line-height:1.6;
-    text-align:center;
-    padding:8px 6px;
-    resize:vertical;
-  }
-  .caption-row textarea:focus{
-    outline:none;
-    border-color:var(--teal);
-  }
-  .caption-row textarea::placeholder{color:var(--text-mut);}
-  .who-row{
-    display:flex;
-    align-items:center;
-    gap:8px;
-    margin-bottom:8px;
-  }
-  .who-row input{
-    flex:1;
-    min-width:0;
-    border:1px solid #38354a;
-    border-radius:6px;
-    background:var(--ink);
-    color:var(--text-lt);
-    font-family:'Zen Kaku Gothic New',sans-serif;
-    font-size:13px;
+    font-size:13px;line-height:1.6;
     padding:8px;
   }
-  .who-row input:focus{outline:none;border-color:var(--teal);}
-  .who-row input::placeholder{color:var(--text-mut);}
+  .inputs textarea{resize:vertical;}
+  .inputs input:focus,.inputs textarea:focus{outline:none;border-color:var(--teal);}
+  .inputs ::placeholder{color:var(--ui-mut);}
   .avatar-btn{
-    flex:none;
-    width:38px;height:38px;
-    border-radius:50%;
+    flex:none;width:38px;height:38px;border-radius:50%;
     border:1px dashed #4a4660;
-    background:var(--ink) center/cover no-repeat;
-    color:var(--text-mut);
-    font-size:16px;
-    cursor:pointer;
+    background:var(--ui-bg) center/cover no-repeat;
+    color:var(--ui-mut);font-size:16px;cursor:pointer;
   }
   .avatar-btn.has-img{border-style:solid;border-color:var(--teal);color:transparent;}
+  .counter{text-align:right;font-size:11px;color:var(--ui-mut);margin-top:-4px;}
+  .counter.over{color:var(--stamp);}
 
-  .controls{
-    margin-top:22px;
-    display:flex;
-    flex-wrap:wrap;
-    gap:10px;
-    justify-content:center;
-  }
-  /* レイアウトは形が分かるようにアイコンで選ぶ。アイコンは定義から生成している */
+  .controls{margin-top:18px;display:flex;flex-wrap:wrap;gap:10px;justify-content:center;}
   .layout-btn{
-    display:flex;
-    flex-direction:column;
-    align-items:center;
-    gap:5px;
-    padding:10px 12px !important;
-    line-height:1;
+    display:flex;flex-direction:column;align-items:center;gap:5px;
+    padding:10px 12px !important;line-height:1;
   }
   .layout-btn svg{fill:currentColor;display:block;}
   .layout-btn small{font-size:11px;opacity:0.8;}
   .layout-btn,.ratio-btn,.mode-btn{
-    background:var(--ink-soft);
-    color:var(--text-lt);
-    border:1px solid #38354a;
-    border-radius:20px;
+    background:var(--ui-card);color:var(--ui-text);
+    border:1px solid var(--ui-line);border-radius:20px;
     padding:8px 16px;
-    font-family:'Zen Kaku Gothic New',sans-serif;
-    font-size:13px;
-    cursor:pointer;
+    font-family:'Zen Kaku Gothic New',sans-serif;font-size:13px;cursor:pointer;
   }
   .layout-btn.active,.ratio-btn.active,.mode-btn.active{
-    background:var(--teal);
-    border-color:var(--teal);
-    color:#f1ede1;
+    background:var(--teal);border-color:var(--teal);color:#f1ede1;
   }
   .controls-label{
-    text-align:center;
-    color:var(--text-mut);
-    font-size:11px;
-    letter-spacing:0.08em;
-    margin:18px 0 -4px;
+    text-align:center;color:var(--ui-mut);
+    font-size:11px;letter-spacing:0.08em;margin:18px 0 -4px;
   }
 
   .stamp-btn{
-    margin:30px auto 0;
+    margin:28px auto 0;
     display:flex;flex-direction:column;align-items:center;justify-content:center;
-    width:112px;height:112px;
-    border-radius:50%;
-    border:3px solid var(--stamp);
-    color:var(--stamp);
-    background:transparent;
-    font-family:'Zen Kaku Gothic New',sans-serif;
-    font-weight:900;
-    font-size:15px;
-    letter-spacing:0.1em;
-    transform:rotate(-8deg);
-    cursor:pointer;
+    width:112px;height:112px;border-radius:50%;
+    border:3px solid var(--stamp);color:var(--stamp);background:transparent;
+    font-family:'Zen Kaku Gothic New',sans-serif;font-weight:900;font-size:15px;
+    letter-spacing:0.1em;transform:rotate(-8deg);cursor:pointer;
     transition:transform 0.12s ease, background 0.12s ease, color 0.12s ease;
   }
-  .stamp-btn small{
-    font-weight:500;
-    font-size:10px;
-    letter-spacing:0.05em;
-    margin-top:2px;
-  }
+  .stamp-btn small{font-weight:500;font-size:10px;letter-spacing:0.05em;margin-top:2px;}
   .stamp-btn:active{transform:rotate(-8deg) scale(0.94);}
-  .stamp-btn.ready{
-    background:var(--stamp);
-    color:var(--paper);
-  }
-  .hint{
-    text-align:center;
-    color:var(--text-mut);
-    font-size:12px;
-    margin-top:10px;
-  }
-  footer{
-    margin-top:40px;
-    color:#5c5848;
-    font-size:11px;
-    text-align:center;
-    max-width:480px;
-    line-height:1.6;
-  }
+  .stamp-btn.ready{background:var(--stamp);color:var(--paper);}
+  .hint{text-align:center;color:var(--ui-mut);font-size:12px;margin-top:10px;}
+  footer{margin-top:40px;color:#5c5848;font-size:11px;text-align:center;max-width:480px;line-height:1.6;}
   input[type=file]{display:none;}
 
   .overlay{
-    position:fixed;inset:0;
-    background:rgba(21,19,28,0.92);
-    display:none;
-    align-items:center;justify-content:center;
-    flex-direction:column;
-    padding:24px;
-    z-index:50;
+    position:fixed;inset:0;background:rgba(21,19,28,0.92);
+    display:none;align-items:center;justify-content:center;flex-direction:column;
+    padding:24px;z-index:50;
   }
   .overlay.open{display:flex;}
-  .overlay-card{
-    background:var(--paper);
-    border-radius:8px;
-    padding:16px;
-    max-width:420px;
-    width:100%;
-    text-align:center;
-  }
-  .overlay-card img{
-    width:100%;
-    border-radius:4px;
-    display:block;
-    -webkit-touch-callout:default;
-  }
-  .overlay-card p{
-    color:var(--ink);
-    font-size:13px;
-    line-height:1.6;
-    margin:14px 0 4px;
-  }
-  .overlay-actions{
-    display:flex;gap:10px;justify-content:center;margin-top:14px;
-  }
-  .overlay-actions a, .overlay-actions button{
-    font-family:'Zen Kaku Gothic New',sans-serif;
-    font-size:13px;
-    border-radius:20px;
-    padding:9px 18px;
-    text-decoration:none;
-    border:none;
-    cursor:pointer;
+  .overlay-card{background:var(--paper);border-radius:8px;padding:16px;max-width:420px;width:100%;text-align:center;}
+  .overlay-card img{width:100%;border-radius:4px;display:block;-webkit-touch-callout:default;}
+  .overlay-card p{color:var(--ink);font-size:13px;line-height:1.6;margin:14px 0 4px;}
+  .overlay-actions{display:flex;gap:10px;justify-content:center;margin-top:14px;}
+  .overlay-actions a,.overlay-actions button{
+    font-family:'Zen Kaku Gothic New',sans-serif;font-size:13px;
+    border-radius:20px;padding:9px 18px;text-decoration:none;border:none;cursor:pointer;
   }
   .overlay-actions a{background:var(--teal);color:#f1ede1;}
   .overlay-actions button{background:transparent;color:var(--ink);border:1px solid #b8af95;}
@@ -325,14 +193,17 @@
 <main>
   <div class="panel-frame">
     <div class="grid ratio-square" id="grid"></div>
-    <div class="caption-row">
-      <div class="who-row">
-        <button type="button" id="avatarBtn" class="avatar-btn" title="アイコンを選ぶ（任意）">＋</button>
-        <input id="nameInput" type="text" maxlength="20" placeholder="名前">
-        <input id="xidInput" type="text" maxlength="20" placeholder="＠ X の ID（任意）">
-      </div>
-      <textarea id="caption" maxlength="120" rows="2" placeholder="メモ（任意・全角20文字 × 6行まで）&#10;例：Silver Week LA 2026 ダウンタウンを歩きました"></textarea>
+  </div>
+
+  <div class="inputs">
+    <div class="who-row">
+      <button type="button" id="avatarBtn" class="avatar-btn" title="アイコンを選ぶ（任意）">＋</button>
+      <input id="nameInput" type="text" maxlength="20" placeholder="名前">
+      <input id="xidInput" type="text" maxlength="20" placeholder="＠ X の ID（任意）">
     </div>
+    <input id="dateInput" type="date">
+    <textarea id="caption" maxlength="140" rows="3" placeholder="メモ（任意・全角28文字 × 5行まで）"></textarea>
+    <div class="counter" id="counter"></div>
   </div>
 
   <p class="controls-label">レイアウト</p>
@@ -354,7 +225,7 @@
     保存
     <small>DOWNLOAD</small>
   </button>
-  <p class="hint">4枚そろうとスタンプが押せるようになります</p>
+  <p class="hint"></p>
 </main>
 
 <footer>
@@ -377,9 +248,11 @@
 </div>
 
 <script>
-// 集会の名前。出力の下端に小さく入る。空文字にすると出ない。
-// ロゴ画像やQRを入れる場合もここに足す（画像は data URI で埋め込めば単体HTMLのまま運用できる）。
-const BRAND = '旅行好き集会';
+// 集会のハッシュタグ。上のバーの右端に入る。空文字にすると出ない。
+const BRAND = '#VRC旅行好き写真';
+
+// 出力の色（プレビューのCSS変数と同じ値にしてある）
+const C = { paper:'#f2ece1', paperDim:'#e2dac9', ink:'#15131c', blue:'#1a7ff0', onBlue:'#ffffff' };
 
 // 出力サイズ。1:1は2の累乗でVRChatのテクスチャ圧縮に、16:9は動画プレイヤーの実解像度に合わせている。
 // どちらもXの上限4096px以内なので原寸が保持される。
@@ -387,6 +260,14 @@ const OUTPUT = {
   square: { w:2048, h:2048, label:'2048×2048' },
   wide:   { w:1920, h:1080, label:'1920×1080' },
 };
+
+// 本文の確保量。全角28文字×5行ぶんを常に空けておく。
+// 文字が短くても空けたままにするので、参加者ごとに写真の大きさが変わらず、
+// ワールドに並べて展示したときに位置が揃う。
+const TEXT_COLS = 28, TEXT_LINES = 5;
+const TEXT_CAPACITY = TEXT_COLS * TEXT_LINES;   // 全角換算の総量
+// 16:9 のように横長で下に置けない場合は、写真の右に細く流す
+const SIDE_COLS = 20, SIDE_LINES = Math.ceil(TEXT_CAPACITY / SIDE_COLS);
 
 // レイアウトのプリセット。枚数と並びをまとめて選ぶ（Xの画像投稿の並びに合わせている）。
 // cols は「左から順に並ぶ列」で、各列は上から積むマス目の縦横比（幅÷高さ）のリスト。
@@ -402,10 +283,6 @@ const LAYOUTS = [
 // 写真の入れ方。マス目の比はレイアウトで決まっているので、切るか余白を出すかの2択。
 const MODES = { cover:'切り抜く', contain:'全体を見せる' };
 
-// 1行あたり全角20文字（半角40文字）で6行まで。全角を2、半角を1として数える。
-const MAX_TEXT_UNITS = 40;
-const MAX_TEXT_LINES = 6;
-
 const state = {
   layout: 'p4',
   images: [null,null,null,null],
@@ -413,7 +290,7 @@ const state = {
   focal: [{x:0.5,y:0.5},{x:0.5,y:0.5},{x:0.5,y:0.5},{x:0.5,y:0.5}],
   ratio: 'square',
   mode: 'cover',
-  avatar: null, // 投稿者アイコン（任意）
+  avatar: null,
 };
 
 const grid = document.getElementById('grid');
@@ -421,35 +298,78 @@ const fileInput = document.getElementById('fileInput');
 const captionInput = document.getElementById('caption');
 const nameInput = document.getElementById('nameInput');
 const xidInput = document.getElementById('xidInput');
+const dateInput = document.getElementById('dateInput');
 const avatarInput = document.getElementById('avatarInput');
 const avatarBtn = document.getElementById('avatarBtn');
 const downloadBtn = document.getElementById('downloadBtn');
 const layoutRow = document.getElementById('layoutRow');
+const counter = document.getElementById('counter');
 const hint = document.querySelector('.hint');
 let activeSlot = null;
 
 // 文字幅を測るためだけの canvas。compose 側は width 代入で状態が飛ぶので分けてある。
 const mctx = document.createElement('canvas').getContext('2d');
+const FONT = (weight, size)=> `${weight} ${size}px "Zen Kaku Gothic New", sans-serif`;
+const MONO = (size)=> `700 ${size}px "Space Grotesk", sans-serif`;
 
 const layoutOf = ()=> LAYOUTS.find(l=>l.id === state.layout);
 const countOf = ()=> layoutOf().count;
 
+// -- 文字 ------------------------------------------------------------------
+
+// 全角判定。全角なら2、半角なら1として数える。
+const WIDE = /[ᄀ-ᅟ⺀-〾ぁ-㏿㐀-䶿一-鿿ꀀ-꓏가-힣豈-﫿︐-︙︰-﹯＀-｠￠-￦]|[\u{1F300}-\u{1FAFF}]/u;
+const charUnits = ch => WIDE.test(ch) ? 2 : 1;
+const textUnits = s => [...s].reduce((n,ch)=> n + charUnits(ch), 0);
+
+// 文字数で折り返す。日本語は単語境界が無いので1文字ずつ積む。
+// 半角は幅が一定でないので（W と i では倍以上違う）実測幅でも頭打ちにして、
+// 文字数だけ合っていて紙からはみ出す、という事故を防ぐ。
+function wrapText(text, maxUnits, maxLines, font, maxW){
+  mctx.font = font;
+  const lines = [];
+  for(const para of text.split('\n')){
+    let line = '', units = 0;
+    for(const ch of para){
+      const u = charUnits(ch);
+      if(line && (units + u > maxUnits || mctx.measureText(line + ch).width > maxW)){
+        lines.push(line);
+        if(lines.length >= maxLines) return lines;
+        line = ch; units = u;
+      } else { line += ch; units += u; }
+    }
+    lines.push(line);
+    if(lines.length >= maxLines) return lines;
+  }
+  while(lines.length && !lines[lines.length-1]) lines.pop();
+  return lines;
+}
+
+// バーに収まらない名前は末尾を省略する（IDとハッシュタグは削らない）
+function fitName(name, font, maxW){
+  if(!name) return '';
+  mctx.font = font;
+  if(mctx.measureText(name).width <= maxW) return name;
+  let s = name;
+  while(s.length > 1 && mctx.measureText(s + '…').width > maxW) s = s.slice(0, -1);
+  return s + '…';
+}
+
+const dateText = ()=> (dateInput.value || '').replace(/-/g, '.');
+
 // -- 寸法計算 --------------------------------------------------------------
-// 出力サイズ・レイアウト・見せ方・文字から、canvas と プレビューの両方が使う寸法を出す。
-// 1か所で計算しているので、プレビューと出力がずれない。
+// プレビュー・出力・レイアウト選択アイコンが、すべてこの計算を通る。
 
 // レイアウトのマス目を、与えられた枠に収まる最大サイズで組む。
-//
 // 1つの列は同じ幅 Wc で、比 a のマス目の高さは Wc/a。列の高さ H が決まれば
 //   Wc * Σ(1/a) + 溝 = H  →  Wc = (H - 溝) / Σ(1/a)
 // なので列幅は H の一次式になり、塊の幅も H の一次式 W = A*H + B になる。
 // あとは幅と高さのどちらが先に頭打ちになるかを見て H を決めるだけ。
-// プレビュー・出力・選択アイコンの3つが、すべてこの関数を通る。
 function blockGeometry(L, areaW, areaH, g){
   const ks = L.cols.map(col => 1 / col.reduce((s,a)=> s + 1/a, 0));
   const A = ks.reduce((s,k)=> s + k, 0);
   const B = g*(L.cols.length-1) - g*L.cols.reduce((s,col,i)=> s + ks[i]*(col.length-1), 0);
-  const H = Math.min(areaH, (areaW - B)/A);
+  const H = Math.max(0, Math.min(areaH, (areaW - B)/A));
   const W = A*H + B;
 
   let rects = [], x = 0;
@@ -467,90 +387,65 @@ function blockGeometry(L, areaW, areaH, g){
   return {W, H, rects};
 }
 
-// 全角判定。全角なら2、半角なら1として数える。
-const WIDE = /[ᄀ-ᅟ⺀-〾ぁ-㏿㐀-䶿一-鿿ꀀ-꓏가-힣豈-﫿︐-︙︰-﹯＀-｠￠-￦]|[\u{1F300}-\u{1FAFF}]/u;
-const charUnits = ch => WIDE.test(ch) ? 2 : 1;
-
-// 文字数で折り返す。日本語は単語境界が無いので1文字ずつ積む。
-// 半角は幅が一定でないので（W と i では倍以上違う）、実測幅でも頭打ちにして
-// 文字数だけ合っていて紙からはみ出す、という事故を防ぐ。
-function wrapText(text, maxUnits, maxLines, font, maxW){
-  mctx.font = font;
-  const lines = [];
-  for(const para of text.split('\n')){
-    let line = '', units = 0;
-    for(const ch of para){
-      const u = charUnits(ch);
-      const over = units + u > maxUnits || mctx.measureText(line + ch).width > maxW;
-      if(line && over){
-        lines.push(line);
-        if(lines.length >= maxLines) return lines;
-        line = ch; units = u;
-      } else { line += ch; units += u; }
-    }
-    lines.push(line);
-    if(lines.length >= maxLines) return lines;
-  }
-  while(lines.length && !lines[lines.length-1]) lines.pop();
-  return lines;
-}
-
 function metrics(){
   const {w:W, h:H} = OUTPUT[state.ratio];
   const L = layoutOf();
   const fit = state.mode;
 
-  // 余白・装飾・文字は出力サイズに比例させる。比率が変わっても見た目の太さが揃う。
   const unit = (W + H) / 2;
-  const outer = Math.round(unit*0.023);
-  const gutter = Math.round(unit*0.012);
+  const outer = Math.round(unit*0.022);
+  const gutter = Math.round(unit*0.010);
   const areaW = W - outer*2;
 
-  const brandSize = Math.round(unit*0.014);
-  const brandH = BRAND ? Math.round(brandSize*2.4) : 0;
+  // 全角28文字で紙幅の3分の2になる字送り（参考にしたX投稿と同じ比率）
+  const textSize = Math.floor(areaW/42);
+  const lineH = Math.round(textSize*1.6);
+  const barH = Math.round(textSize*3.2);
+  const avatarD = Math.round(barH*0.58);
+  const perfGap = Math.round(textSize*0.9);
+  const stampR = Math.round(textSize*1.8);
 
-  // 文字の帯。中身が無ければ高さ0になるので、表示のON/OFFトグルは要らない。
-  // 折り返しは全角20文字だが、字送りは全角40文字ぶんで紙幅を割って決める。
-  // つまり1行いっぱい書いても紙幅の半分程度に収まり、写真が主役のままになる。
-  const pad = Math.round(unit*0.018);
-  const idealSize = Math.floor(areaW / MAX_TEXT_UNITS);
-  const text = captionInput.value.trim();
-  const lines = text
-    ? wrapText(text, MAX_TEXT_UNITS, MAX_TEXT_LINES,
-               `500 ${idealSize}px "Zen Kaku Gothic New", sans-serif`, areaW)
-    : [];
+  const contentTop = barH + outer;
+  const contentH = H - contentTop - outer;
 
-  // 6行フルに書かれると 16:9 では帯だけで紙が埋まってしまうので、
-  // 帯の高さに上限を設けて、超える場合は字を縮める（行が短くなる方向なので溢れない）
-  const maxCapH = Math.round((H - outer*2 - brandH) * 0.45);
-  let textSize = idealSize;
-  let capH = lines.length ? pad*2 + Math.round(lines.length*textSize*1.6) : 0;
-  if(capH > maxCapH){
-    textSize = Math.max(1, Math.floor((maxCapH - pad*2) / (lines.length*1.6)));
-    capH = pad*2 + Math.round(lines.length*textSize*1.6);
+  // 本文を下に置く場合と右に置く場合を両方組んで、写真が大きくなる方を採る。
+  // 1:1 は下、16:9 のような横長は右が選ばれる。
+  const belowH = lineH*TEXT_LINES, belowW = textSize*TEXT_COLS;
+  const sideH  = lineH*SIDE_LINES, sideW  = textSize*SIDE_COLS;
+  const below = blockGeometry(L, areaW, contentH - perfGap*2 - belowH, gutter);
+  const side  = blockGeometry(L, areaW - sideW - gutter*3, contentH, gutter);
+  const useSide = side.W*side.H > below.W*below.H;
+
+  const geo = useSide ? side : below;
+  const cols = useSide ? SIDE_COLS : TEXT_COLS;
+  const maxLines = useSide ? SIDE_LINES : TEXT_LINES;
+  const textW = useSide ? sideW : belowW;
+  const textH = useSide ? sideH : belowH;
+
+  let x0, y0, textX, textY, perf;
+  if(useSide){
+    x0 = outer;
+    y0 = contentTop + (contentH - geo.H)/2;
+    textX = outer + geo.W + gutter*3;
+    textY = contentTop;
+    perf = {vertical:true, at: outer + geo.W + gutter*1.5, a: contentTop, b: contentTop + contentH};
+  } else {
+    const groupH = geo.H + perfGap*2 + textH;
+    x0 = outer + (areaW - geo.W)/2;
+    y0 = contentTop + (contentH - groupH)/2;
+    textX = outer;
+    textY = y0 + geo.H + perfGap*2;
+    perf = {vertical:false, at: y0 + geo.H + perfGap, a: 0, b: W};
   }
 
-  // 投稿者の行。名前・ID・アイコンのどれも無ければ高さ0。
-  const who = {
-    name: nameInput.value.trim(),
-    xid: xidInput.value.trim().replace(/^[@＠]/, ''),
-    avatar: state.avatar,
-  };
-  const avatarD = Math.round(idealSize*2);
-  const whoH = (who.name || who.xid || who.avatar) ? Math.round(avatarD*1.5) : 0;
+  const text = captionInput.value.trim();
+  const lines = text ? wrapText(text, cols*2, maxLines, FONT(500, textSize), textW) : [];
 
-  const top = outer + whoH;
-  const areaH = H - outer*2 - whoH - capH - brandH;
-  const geo = blockGeometry(L, areaW, areaH, gutter);
-
-  // マス目の塊を紙の中央に置く。余った紙がそのまま余白になる。
-  const x0 = outer + (areaW - geo.W)/2;
-  const y0 = top + (areaH - geo.H)/2;
-
-  return {W,H,unit,outer,gutter,areaW,areaH,geo,blockW:geo.W,blockH:geo.H,x0,y0,fit,L,
-          count:L.count, lines, textSize, capH, brandSize, brandH,
-          who, whoH, avatarD, whoSize: idealSize, whoGap: Math.round(idealSize*0.5),
-          capTop: top + areaH, brandTop: top + areaH + capH};
+  return {W,H,unit,outer,gutter,areaW,geo,blockW:geo.W,blockH:geo.H,x0,y0,fit,L,count:L.count,
+          barH,avatarD,textSize,lineH,textW,textH,textX,textY,lines,maxLines,cols,perf,perfGap,
+          stampR, stampX: W - outer - stampR, stampY: H - outer - stampR,
+          who:{ name:nameInput.value.trim(), xid:xidInput.value.trim().replace(/^[@＠]/,''), avatar:state.avatar },
+          date: dateText()};
 }
 
 function cellRect(m, i){
@@ -573,23 +468,46 @@ function renderPreview(){
   grid.innerHTML = '';
   const pw = v => (v/m.W*100) + '%';
   const ph = v => (v/m.H*100) + '%';
-  const cq = v => (v/m.W*100) + 'cqw'; // 文字サイズも出力と同じ比率で
+  const cq = v => (v/m.W*100) + 'cqw';
 
+  // 上のバー
+  const bar = document.createElement('div');
+  bar.className = 'topbar';
+  bar.style.height = ph(m.barH);
+  bar.style.paddingLeft = cq(m.outer);
+  bar.style.paddingRight = cq(m.outer);
+  bar.style.gap = cq(m.textSize*0.45);
+  bar.style.fontSize = cq(m.textSize);
+  if(m.who.avatar){
+    const a = document.createElement('img');
+    a.src = m.who.avatar.src;
+    a.style.width = cq(m.avatarD); a.style.height = cq(m.avatarD);
+    bar.appendChild(a);
+  }
+  if(m.who.name){
+    const n = document.createElement('span'); n.className = 'nm'; n.textContent = m.who.name;
+    bar.appendChild(n);
+  }
+  if(m.who.xid){
+    const d = document.createElement('span'); d.className = 'id'; d.textContent = '@' + m.who.xid;
+    bar.appendChild(d);
+  }
+  if(BRAND){
+    const b = document.createElement('span'); b.className = 'hash'; b.textContent = BRAND;
+    b.style.fontSize = cq(m.textSize*0.94);
+    bar.appendChild(b);
+  }
+  grid.appendChild(bar);
+
+  // 写真
   for(let i=0; i<m.count; i++){
     const r = cellRect(m, i);
     const img = state.images[i];
     const cell = document.createElement('div');
     cell.className = 'cell fit-' + m.fit;
     cell.dataset.i = i;
-    cell.style.left = pw(r.x);
-    cell.style.top = ph(r.y);
-    cell.style.width = pw(r.w);
-    cell.style.height = ph(r.h);
-
-    const num = document.createElement('div');
-    num.className = 'num';
-    num.textContent = String(i+1).padStart(2,'0');
-    cell.appendChild(num);
+    cell.style.left = pw(r.x); cell.style.top = ph(r.y);
+    cell.style.width = pw(r.w); cell.style.height = ph(r.h);
 
     if(img){
       cell.classList.add('has-img');
@@ -597,7 +515,6 @@ function renderPreview(){
       tag.src = img.src;
       tag.style.objectPosition = `${state.focal[i].x*100}% ${state.focal[i].y*100}%`;
       cell.appendChild(tag);
-
       // はみ出している軸だけドラッグを受け、残りの軸はページのスクロールに残す
       const ov = overflowOf(img, r.w, r.h, m.fit);
       cell.style.touchAction = ov.x && ov.y ? 'none' : ov.x ? 'pan-y' : ov.y ? 'pan-x' : 'auto';
@@ -608,68 +525,60 @@ function renderPreview(){
       plus.innerHTML = '<b>＋</b>タップして追加';
       cell.appendChild(plus);
     }
-
     bindCell(cell, m);
     grid.appendChild(cell);
   }
 
-  if(m.whoH){
-    const w = document.createElement('div');
-    w.className = 'who';
-    w.style.left = pw(m.outer);
-    w.style.right = pw(m.outer);
-    w.style.top = ph(m.outer);
-    w.style.height = ph(m.whoH);
-    w.style.gap = cq(m.whoGap);
-    if(m.who.avatar){
-      const a = document.createElement('img');
-      a.src = m.who.avatar.src;
-      a.style.width = cq(m.avatarD);
-      a.style.height = cq(m.avatarD);
-      w.appendChild(a);
-    }
-    if(m.who.name){
-      const n = document.createElement('span');
-      n.className = 'nm'; n.textContent = m.who.name;
-      n.style.fontSize = cq(m.whoSize);
-      w.appendChild(n);
-    }
-    if(m.who.xid){
-      const d = document.createElement('span');
-      d.className = 'id'; d.textContent = '@' + m.who.xid;
-      d.style.fontSize = cq(m.whoSize);
-      w.appendChild(d);
-    }
-    grid.appendChild(w);
+  // ミシン目
+  const perf = document.createElement('div');
+  perf.className = 'perf';
+  if(m.perf.vertical){
+    perf.style.left = pw(m.perf.at); perf.style.top = ph(m.perf.a);
+    perf.style.height = ph(m.perf.b - m.perf.a); perf.style.borderLeftWidth = '2px';
+  } else {
+    perf.style.top = ph(m.perf.at); perf.style.left = '0'; perf.style.right = '0';
+    perf.style.borderTopWidth = '2px';
   }
+  grid.appendChild(perf);
 
-  if(m.capH){
-    const band = document.createElement('div');
-    band.className = 'band';
-    band.style.top = ph(m.capTop);
-    band.style.height = ph(m.capH);
-    band.style.left = pw(m.outer);
-    band.style.right = pw(m.outer);
-    m.lines.forEach(line=>{
-      const d = document.createElement('div');
-      d.textContent = line;
-      d.style.fontSize = cq(m.textSize);
-      band.appendChild(d);
-    });
-    grid.appendChild(band);
-  }
+  // 本文
+  const band = document.createElement('div');
+  band.className = 'band';
+  band.style.left = pw(m.textX); band.style.top = ph(m.textY);
+  band.style.width = pw(m.textW); band.style.height = ph(m.textH);
+  band.style.fontSize = cq(m.textSize);
+  band.style.lineHeight = (m.lineH/m.textSize).toFixed(3);
+  m.lines.forEach(line=>{
+    const d = document.createElement('div');
+    d.textContent = line;
+    band.appendChild(d);
+  });
+  grid.appendChild(band);
 
-  if(BRAND){
-    const b = document.createElement('div');
-    b.className = 'brand';
-    b.textContent = BRAND;
-    b.style.top = ph(m.brandTop);
-    b.style.height = ph(m.brandH);
-    b.style.fontSize = cq(m.brandSize);
-    grid.appendChild(b);
-  }
+  // 押印
+  const st = document.createElement('div');
+  st.className = 'stamp-mark';
+  st.style.left = pw(m.stampX - m.stampR); st.style.top = ph(m.stampY - m.stampR);
+  st.style.width = pw(m.stampR*2); st.style.height = ph(m.stampR*2);
+  st.innerHTML = stampSvg(m.date);
+  grid.appendChild(st);
 
   updateStampState();
+}
+
+// プレビュー用の押印。canvas 側の drawStamp と同じ比率で描いている。
+function stampSvg(date){
+  return `<svg viewBox="0 0 100 100" width="100%" height="100%" aria-hidden="true">
+    <g fill="none" stroke="${C.blue}">
+      <circle cx="50" cy="50" r="47" stroke-width="4.5"/>
+      <circle cx="50" cy="50" r="40" stroke-width="1.6"/>
+      <circle cx="50" cy="40" r="18.5" stroke-width="4"/>
+      <ellipse cx="50" cy="40" rx="8.5" ry="18.5" stroke-width="2.5"/>
+      <path d="M31.5 34.5h37M31.5 45.5h37" stroke-width="2.5"/>
+    </g>
+    <text x="50" y="76" text-anchor="middle" font-family="Space Grotesk, sans-serif"
+          font-size="13" font-weight="700" fill="${C.blue}" letter-spacing="0.5">${date}</text>
+  </svg>`;
 }
 
 // -- セルの操作（タップで追加 / ドラッグで切り抜き位置） --------------------
@@ -703,8 +612,7 @@ function bindCell(cell, m){
 
   cell.addEventListener('pointerup', ()=>{
     cell.style.cursor = drag && drag.scale ? 'grab' : '';
-    // 動かしていなければタップ扱い＝写真の差し替え
-    if(drag && !drag.moved){ activeSlot = i; fileInput.click(); }
+    if(drag && !drag.moved){ activeSlot = i; fileInput.click(); }  // 動かしていなければタップ扱い
     drag = null;
   });
   cell.addEventListener('pointercancel', ()=>{ drag = null; });
@@ -733,7 +641,7 @@ function loadFile(file, index){
     img.onload = ()=>{
       state.images[index] = img;
       state.focal[index] = {x:0.5, y:0.5};
-      renderPreview(); // マス目の形が写真の向きで変わるので、毎回引き直す
+      renderPreview();
     };
     img.src = ev.target.result;
   };
@@ -743,6 +651,25 @@ function loadFile(file, index){
 fileInput.addEventListener('change', e=>{
   if(activeSlot !== null) loadFiles(e.target.files, activeSlot);
   fileInput.value = '';
+});
+
+avatarBtn.addEventListener('click', ()=> avatarInput.click());
+avatarInput.addEventListener('change', e=>{
+  const file = e.target.files[0];
+  avatarInput.value = '';
+  if(!file || !file.type.startsWith('image/')) return;
+  const reader = new FileReader();
+  reader.onload = ev=>{
+    const img = new Image();
+    img.onload = ()=>{
+      state.avatar = img;
+      avatarBtn.classList.add('has-img');
+      avatarBtn.style.backgroundImage = `url(${ev.target.result})`;
+      renderPreview();
+    };
+    img.src = ev.target.result;
+  };
+  reader.readAsDataURL(file);
 });
 
 // -- コントロール ----------------------------------------------------------
@@ -785,46 +712,25 @@ document.querySelectorAll('.ratio-btn').forEach(b=>
   b.addEventListener('click', ()=> setState('ratio', b.dataset.ratio)));
 document.querySelectorAll('.mode-btn').forEach(b=>
   b.addEventListener('click', ()=> setState('mode', b.dataset.mode)));
-// 文字を入れると帯の分だけ写真が縮むので、その場で見えるようにする
-captionInput.addEventListener('input', renderPreview);
-nameInput.addEventListener('input', renderPreview);
-xidInput.addEventListener('input', renderPreview);
 
-// 投稿者アイコン（任意）
-avatarBtn.addEventListener('click', ()=> avatarInput.click());
-avatarInput.addEventListener('change', e=>{
-  const file = e.target.files[0];
-  avatarInput.value = '';
-  if(!file || !file.type.startsWith('image/')) return;
-  const reader = new FileReader();
-  reader.onload = ev=>{
-    const img = new Image();
-    img.onload = ()=>{
-      state.avatar = img;
-      avatarBtn.classList.add('has-img');
-      avatarBtn.style.backgroundImage = `url(${ev.target.result})`;
-      renderPreview();
-    };
-    img.src = ev.target.result;
-  };
-  reader.readAsDataURL(file);
-});
+function updateCounter(){
+  const used = textUnits(captionInput.value.trim())/2;
+  const over = metrics().lines.length >= metrics().maxLines && used > 0;
+  counter.textContent = `${Math.ceil(used)} / ${TEXT_CAPACITY} 文字（全角換算）`;
+  counter.classList.toggle('over', used > TEXT_CAPACITY);
+}
+[captionInput, nameInput, xidInput, dateInput].forEach(el=>
+  el.addEventListener('input', ()=>{ renderPreview(); updateCounter(); }));
 
-function filled(){
-  return state.images.slice(0, countOf()).every(i=>i !== null);
-}
-function updateStampState(){
-  downloadBtn.classList.toggle('ready', filled());
-}
+function filled(){ return state.images.slice(0, countOf()).every(i=>i !== null); }
+function updateStampState(){ downloadBtn.classList.toggle('ready', filled()); }
 
 // -- 合成と保存 ------------------------------------------------------------
 
 const resultOverlay = document.getElementById('resultOverlay');
 const resultImg = document.getElementById('resultImg');
 const resultDownload = document.getElementById('resultDownload');
-document.getElementById('resultClose').addEventListener('click', ()=>{
-  resultOverlay.classList.remove('open');
-});
+document.getElementById('resultClose').addEventListener('click', ()=> resultOverlay.classList.remove('open'));
 
 downloadBtn.addEventListener('click', ()=>{
   if(!filled()){
@@ -843,79 +749,133 @@ function compose(){
   const m = metrics();
   canvas.width = m.W; canvas.height = m.H;
 
-  // paper background
-  ctx.fillStyle = '#e7e0cf';
+  ctx.fillStyle = C.paper;
   ctx.fillRect(0,0,m.W,m.H);
 
-  const stampR = Math.round(m.unit*0.011);
+  drawTopBar(ctx, m);
+
   for(let i=0; i<m.count; i++){
     const r = cellRect(m, i);
     drawImageIn(ctx, state.images[i], r.x, r.y, r.w, r.h, m.fit, state.focal[i]);
-
-    // number stamp。プレビュー(.num)と位置を合わせるため、写真ではなくセルの角に置く
-    const sx = r.x + stampR*1.4, sy = r.y + stampR*1.4;
-    ctx.beginPath();
-    ctx.fillStyle = '#c1442d';
-    ctx.arc(sx, sy, stampR, 0, Math.PI*2);
-    ctx.fill();
-    ctx.fillStyle = '#e7e0cf';
-    ctx.font = `700 ${Math.round(stampR*0.82)}px "Space Grotesk", sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(String(i+1).padStart(2,'0'), sx, sy);
   }
 
-  // 投稿者の行。プレビューの .who と同じ並び（アイコン → 名前 → ＠ID）
+  // ミシン目
+  ctx.save();
+  ctx.strokeStyle = 'rgba(21,19,28,0.24)';
+  ctx.lineWidth = Math.max(2, Math.round(m.unit*0.0012));
+  ctx.setLineDash([m.textSize*0.5, m.textSize*0.4]);
+  ctx.beginPath();
+  if(m.perf.vertical){ ctx.moveTo(m.perf.at, m.perf.a); ctx.lineTo(m.perf.at, m.perf.b); }
+  else { ctx.moveTo(m.perf.a, m.perf.at); ctx.lineTo(m.perf.b, m.perf.at); }
+  ctx.stroke();
+  ctx.restore();
+
+  // 本文（確保した矩形の左上から積む。文字が短くても位置は動かさない）
+  ctx.fillStyle = C.ink;
+  ctx.font = FONT(500, m.textSize);
+  ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  if(m.whoH){
-    const cy = m.outer + m.whoH/2;
-    let x = m.outer;
-    if(m.who.avatar){
-      const r = m.avatarD/2;
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(x + r, cy, r, 0, Math.PI*2);
-      ctx.clip();
-      drawImageIn(ctx, m.who.avatar, x, cy - r, m.avatarD, m.avatarD, 'cover', {x:0.5, y:0.5});
-      ctx.restore();
-      x += m.avatarD + m.whoGap;
-    }
-    ctx.textAlign = 'left';
-    if(m.who.name){
-      ctx.fillStyle = '#15131c';
-      ctx.font = `700 ${m.whoSize}px "Zen Kaku Gothic New", sans-serif`;
-      ctx.fillText(m.who.name, x, cy);
-      x += ctx.measureText(m.who.name).width + m.whoGap;
-    }
-    if(m.who.xid){
-      ctx.fillStyle = '#8a836e';
-      ctx.font = `400 ${m.whoSize}px "Zen Kaku Gothic New", sans-serif`;
-      ctx.fillText('@' + m.who.xid, x, cy);
-    }
-  }
+  m.lines.forEach((line, n)=> ctx.fillText(line, m.textX, m.textY + m.lineH*n + m.lineH/2, m.textW));
 
-  // 文字の帯。プレビューの .band と同じ行送りで積む
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  if(m.capH){
-    ctx.fillStyle = '#15131c';
-    ctx.font = `500 ${m.textSize}px "Zen Kaku Gothic New", sans-serif`;
-    ctx.textAlign = 'left';
-    const lineH = m.textSize*1.6;
-    const top = m.capTop + (m.capH - lineH*m.lines.length)/2;
-    m.lines.forEach((line, n)=> ctx.fillText(line, m.outer, top + lineH*n + lineH/2, m.areaW));
-    ctx.textAlign = 'center';
-  }
-
-  if(BRAND){
-    ctx.fillStyle = '#8a836e';
-    ctx.font = `500 ${m.brandSize}px "Zen Kaku Gothic New", sans-serif`;
-    ctx.fillText(BRAND, m.W/2, m.brandTop + m.brandH/2);
-  }
+  drawStamp(ctx, m);
 
   // Xは5MB超を受け付けず、2048²の写真をPNGで出すと簡単に超える。
   // そのうえX側でどのみちJPEG(q85)に再変換されるので、PNGで出す意味がない。
   return canvas.toDataURL('image/jpeg', 0.92);
+}
+
+function drawTopBar(ctx, m){
+  ctx.fillStyle = C.blue;
+  ctx.fillRect(0, 0, m.W, m.barH);
+
+  const cy = m.barH/2, gap = Math.round(m.textSize*0.45);
+  ctx.textBaseline = 'middle';
+
+  // 右端のハッシュタグを先に置き、残りを名前に割り当てる
+  let hashW = 0;
+  if(BRAND){
+    const hs = Math.round(m.textSize*0.94);
+    ctx.font = FONT(900, hs);
+    hashW = ctx.measureText(BRAND).width + m.textSize*0.12*BRAND.length;
+    ctx.fillStyle = C.onBlue;
+    ctx.textAlign = 'right';
+    drawTracked(ctx, BRAND, m.W - m.outer, cy, m.textSize*0.12, 'right');
+  }
+
+  let x = m.outer;
+  if(m.who.avatar){
+    const r = m.avatarD/2;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(x + r, cy, r, 0, Math.PI*2);
+    ctx.clip();
+    drawImageIn(ctx, m.who.avatar, x, cy - r, m.avatarD, m.avatarD, 'cover', {x:0.5, y:0.5});
+    ctx.restore();
+    x += m.avatarD + gap;
+  }
+  ctx.textAlign = 'left';
+  const idText = m.who.xid ? '@' + m.who.xid : '';
+  ctx.font = FONT(400, m.textSize);
+  const idW = idText ? ctx.measureText(idText).width + gap : 0;
+  const room = (m.W - m.outer - hashW - m.textSize) - x - idW;
+  const name = fitName(m.who.name, FONT(700, m.textSize), room);
+  if(name){
+    ctx.font = FONT(700, m.textSize);
+    ctx.fillStyle = C.onBlue;
+    ctx.fillText(name, x, cy);
+    x += ctx.measureText(name).width + gap;
+  }
+  if(idText){
+    ctx.font = FONT(400, m.textSize);
+    ctx.fillStyle = 'rgba(255,255,255,0.8)';
+    ctx.fillText(idText, x, cy);
+  }
+}
+
+// canvas には字間の指定が無いので、1文字ずつ置いて詰める
+function drawTracked(ctx, text, x, y, tracking, align){
+  const chars = [...text];
+  const total = chars.reduce((w,ch)=> w + ctx.measureText(ch).width + tracking, 0) - tracking;
+  let cx = align === 'right' ? x - total : x;
+  ctx.textAlign = 'left';
+  for(const ch of chars){
+    ctx.fillText(ch, cx, y);
+    cx += ctx.measureText(ch).width + tracking;
+  }
+}
+
+// パスポートの入国スタンプ風。二重リングの中に地球と日付。
+// 実物のロゴ画像が用意できたら、地球の部分を差し替える。
+function drawStamp(ctx, m){
+  const r = m.stampR;
+  ctx.save();
+  ctx.translate(m.stampX, m.stampY);
+  ctx.rotate(-12*Math.PI/180);
+  ctx.strokeStyle = C.blue;
+  ctx.fillStyle = C.blue;
+
+  ctx.lineWidth = r*0.09;
+  ctx.beginPath(); ctx.arc(0, 0, r*0.94, 0, Math.PI*2); ctx.stroke();
+  ctx.lineWidth = r*0.032;
+  ctx.beginPath(); ctx.arc(0, 0, r*0.80, 0, Math.PI*2); ctx.stroke();
+
+  const gy = -r*0.20, gr = r*0.37;
+  ctx.lineWidth = r*0.08;
+  ctx.beginPath(); ctx.arc(0, gy, gr, 0, Math.PI*2); ctx.stroke();
+  ctx.lineWidth = r*0.05;
+  ctx.beginPath(); ctx.ellipse(0, gy, gr*0.46, gr, 0, 0, Math.PI*2); ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(-gr, gy - gr*0.30); ctx.lineTo(gr, gy - gr*0.30);
+  ctx.moveTo(-gr, gy + gr*0.30); ctx.lineTo(gr, gy + gr*0.30);
+  ctx.stroke();
+
+  if(m.date){
+    ctx.font = MONO(Math.round(r*0.26));
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(m.date, 0, r*0.52);
+  }
+  ctx.restore();
 }
 
 // cover = セルを埋めて溢れた分を切る / contain = 全体が入るまで縮めて余白を残す
@@ -935,15 +895,18 @@ function drawImageIn(ctx, img, x, y, w, h, fit, focal){
   ctx.drawImage(img, (img.width-sw)*focal.x, (img.height-sh)*focal.y, sw, sh, x, y, w, h);
 }
 
+// 日付は今日を初期値に（旅行の日付に変えられるよう入力欄にしてある）
+dateInput.value = new Date().toLocaleDateString('sv-SE'); // sv-SE は YYYY-MM-DD 形式
 renderControls();
 renderPreview();
+updateCounter();
 
 // -- self check: ?selftest=1 を付けて開くと寸法の整合をコンソールで検証する --
 if(new URLSearchParams(location.search).has('selftest')) selftest();
 
 function selftest(){
   const save = {...state, images:state.images.slice(), focal:state.focal.map(f=>({...f}))};
-  const saveText = captionInput.value, saveName = nameInput.value, saveXid = xidInput.value;
+  const keep = [captionInput.value, nameInput.value, xidInput.value, dateInput.value];
   const eps = 0.01;
   const fake = (w,h)=>({width:w, height:h, src:''});
   const sets = {
@@ -952,74 +915,69 @@ function selftest(){
     '混在':   [fake(3000,2000),fake(2000,3000),fake(2400,1800),fake(2000,3000)],
     '空':     [null,null,null,null],
   };
-  const texts = [
-    '',
-    'Silver Week LA 2026',
-    'あ'.repeat(120),          // 全角のみ・上限いっぱい
-    'W'.repeat(120),           // 半角の最大幅・文字数だけでは溢れるケース
-    'a\nb\nc\nd\ne\nf\ng\nh',  // 改行だけで行数上限を超えるケース
-    'ロサンゼルスの街をABC123かけて歩きました。'.repeat(4), // 全角半角の混在
-  ];
-  // 投稿者の行: 無し / 名前だけ / 名前＋ID / アイコン＋名前＋ID
-  const whos = [
-    ['', '', null],
-    ['たびっち', '', null],
-    ['Hanako Tabi たびっち', 'tabipro', null],
-    ['Hanako Tabi たびっち', 'tabipro', fake(400,400)],
-  ];
+  const texts = ['', 'あ'.repeat(140), 'W'.repeat(140), 'a\nb\nc\nd\ne\nf\ng\nh',
+                 'ロサンゼルスの街をABC123かけて歩きました。'.repeat(4)];
+  const whos = [['',''], ['たびっち',''], ['Hanako Tabi たびっち','tabipro'],
+                ['とてもとても長い名前の参加者さんです','verylongidhere']];
+
   for(const [name, imgs] of Object.entries(sets))
   for(const text of texts)
-  for(const [wn, wx, wa] of whos)
+  for(const [wn, wx] of whos)
   for(const ratio of Object.keys(OUTPUT))
   for(const L of LAYOUTS)
   for(const mode of Object.keys(MODES)){
-    Object.assign(state, {images:imgs, ratio, layout:L.id, mode, avatar:wa});
+    Object.assign(state, {images:imgs, ratio, layout:L.id, mode, avatar:null});
     captionInput.value = text; nameInput.value = wn; xidInput.value = wx;
-    const m = metrics(), id = `${name}/"${text.slice(0,6)}"/${ratio}/${L.id}/${mode}`;
+    const m = metrics(), id = `${name}/"${text.slice(0,5)}"/"${wn.slice(0,4)}"/${ratio}/${L.id}/${mode}`;
+
     console.assert(m.geo.rects.length === m.count, `マス目の数と枚数が合わない ${id}`);
     console.assert(m.blockW > 0 && m.blockH > 0, `塊が潰れている ${id}`, m);
-    console.assert(m.blockW <= m.areaW + eps && m.blockH <= m.areaH + eps, `塊が枠に収まらない ${id}`, m);
+    console.assert(m.textSize > 0 && m.lineH > 0, `文字が潰れている ${id}`);
+    console.assert(m.lines.length <= m.maxLines, `行数が上限を超えた ${id}`, m.lines);
+
+    // 本文が確保した矩形に収まっているか
+    mctx.font = FONT(500, m.textSize);
+    m.lines.forEach((line, n)=>{
+      console.assert(textUnits(line) <= m.cols*2, `${n+1}行目が全角${m.cols}文字を超えた ${id}`, line);
+      console.assert(mctx.measureText(line).width <= m.textW + eps, `${n+1}行目が枠を超えた ${id}`, line);
+    });
+    console.assert(m.textX + m.textW <= m.W - m.outer + eps, `本文が右にはみ出す ${id}`, m);
+    console.assert(m.textY + m.textH <= m.H - m.outer + eps, `本文が下にはみ出す ${id}`, m);
+    console.assert(m.textY >= m.barH - eps, `本文がバーに重なる ${id}`, m);
+
     // マス目の比がレイアウトの指定通りか（写真の向きに影響されないこと）
     m.L.cols.flat().forEach((a, k)=>{
       const j = m.L.order ? m.L.order.indexOf(k) : k;
       const r = cellRect(m, j);
       console.assert(Math.abs(r.w/r.h - a) < 0.001, `マス目${j}の比が指定と違う ${id}`, r.w/r.h, a);
     });
-    console.assert(m.lines.length <= MAX_TEXT_LINES, `行数が上限を超えた ${id}`, m.lines);
-    console.assert(m.textSize > 0, `文字が潰れている ${id}`, m.textSize);
-    m.lines.forEach((line, n)=>{
-      const units = [...line].reduce((s,ch)=> s + charUnits(ch), 0);
-      console.assert(units <= MAX_TEXT_UNITS, `${n+1}行目が全角20文字を超えた ${id}`, units, line);
-      mctx.font = `500 ${m.textSize}px "Zen Kaku Gothic New", sans-serif`;
-      console.assert(mctx.measureText(line).width <= m.areaW + eps, `${n+1}行目が紙からはみ出す ${id}`, line);
-    });
-    console.assert(m.brandTop + m.brandH <= m.H - m.outer + eps, `帯が紙からはみ出す ${id}`, m);
 
-    // 全セルが紙の内側かつ文字帯より上にあるか
-    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    // 全マス目が紙の内側・バーの下にあり、本文と重ならないか
     for(let i=0; i<m.count; i++){
       const r = cellRect(m, i);
-      console.assert(r.w > 0 && r.h > 0, `セル${i}が潰れている ${id}`, r);
-      console.assert(r.x >= m.outer - eps, `セル${i}が左にはみ出す ${id}`, r);
-      console.assert(r.x + r.w <= m.W - m.outer + eps, `セル${i}が右にはみ出す ${id}`, r);
-      console.assert(r.y >= m.outer + m.whoH - eps, `セル${i}が投稿者の行に重なる ${id}`, r);
-      console.assert(r.y + r.h <= m.capTop + eps, `セル${i}が文字帯に重なる ${id}`, r);
-      minX = Math.min(minX, r.x); minY = Math.min(minY, r.y);
-      maxX = Math.max(maxX, r.x + r.w); maxY = Math.max(maxY, r.y + r.h);
+      console.assert(r.w > 0 && r.h > 0, `マス目${i}が潰れている ${id}`, r);
+      console.assert(r.x >= m.outer - eps && r.x + r.w <= m.W - m.outer + eps, `マス目${i}が左右にはみ出す ${id}`, r);
+      console.assert(r.y >= m.barH - eps && r.y + r.h <= m.H - m.outer + eps, `マス目${i}が上下にはみ出す ${id}`, r);
+      const hitText = r.x < m.textX + m.textW - eps && m.textX < r.x + r.w - eps &&
+                      r.y < m.textY + m.textH - eps && m.textY < r.y + r.h - eps;
+      console.assert(!hitText, `マス目${i}が本文に重なる ${id}`, r);
+      for(let j=i+1; j<m.count; j++){
+        const b = cellRect(m, j);
+        const hit = r.x < b.x+b.w-eps && b.x < r.x+r.w-eps && r.y < b.y+b.h-eps && b.y < r.y+r.h-eps;
+        console.assert(!hit, `マス目${i}と${j}が重なっている ${id}`, r, b);
+      }
     }
-    // 塊が紙の中央にあるか（余白が左右・上下で均等）
-    console.assert(Math.abs((minX - m.outer) - ((m.W - m.outer) - maxX)) < eps, `左右中央に無い ${id}`, m);
-    console.assert(Math.abs((minY - m.outer - m.whoH) - (m.capTop - maxY)) < eps, `上下中央に無い ${id}`, m);
-    // セル同士が重なっていないか
-    for(let i=0; i<m.count; i++) for(let j=i+1; j<m.count; j++){
-      const a = cellRect(m,i), b = cellRect(m,j);
-      const hit = a.x < b.x+b.w-eps && b.x < a.x+a.w-eps && a.y < b.y+b.h-eps && b.y < a.y+a.h-eps;
-      console.assert(!hit, `セル${i}と${j}が重なっている ${id}`, a, b);
-    }
+
+    // 押印が紙の中にあり、本文と重ならないか
+    console.assert(m.stampX + m.stampR <= m.W - m.outer + eps && m.stampY + m.stampR <= m.H - m.outer + eps,
+                   `押印が紙からはみ出す ${id}`, m);
+    const hitStamp = m.stampX - m.stampR < m.textX + m.textW - eps && m.textX < m.stampX + m.stampR - eps &&
+                     m.stampY - m.stampR < m.textY + m.textH - eps && m.textY < m.stampY + m.stampR - eps;
+    console.assert(!hitStamp, `押印が本文に重なる ${id}`, m);
   }
   Object.assign(state, save);
-  captionInput.value = saveText; nameInput.value = saveName; xidInput.value = saveXid;
-  renderControls(); renderPreview();
+  [captionInput.value, nameInput.value, xidInput.value, dateInput.value] = keep;
+  renderControls(); renderPreview(); updateCounter();
   console.log('selftest done');
 }
 </script>

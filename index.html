@@ -539,17 +539,20 @@ function metrics(){
   const L = layoutOf();
   const fit = state.mode;
 
+  // 以下の px 値は 2048px 出力を基準にした実寸。出力サイズを変えても
+  // 見た目の比率が保たれるよう k を掛けている。
   const unit = (W + H) / 2;
-  const outer = Math.round(unit*0.012);
-  const gutter = Math.round(unit*0.005);
+  const k = unit/2048;
+  const outer = Math.round(35*k);
+  const gutter = Math.round(5*k);
   const areaW = W - outer*2;
 
   // 全角28文字で紙幅の3分の2になる字送り（参考にしたX投稿と同じ比率）
   const textSize = Math.floor(areaW/42);
   const lineH = Math.round(textSize*1.6);
   // 上のバーはメモより大きく見せる。高さはアイコンが収まる大きさで決める
-  const barFont = Math.round(textSize*1.25);
-  const avatarD = Math.round(textSize*2.3);
+  const barFont = Math.round(50*k);
+  const avatarD = Math.round(108*k);
   const barH = Math.round(avatarD*1.4);
   const perfGap = Math.round(textSize*0.9);
   const textH = lineH*TEXT_LINES;
@@ -634,7 +637,7 @@ function renderPreview(){
   }
   if(BRAND){
     const b = document.createElement('span'); b.className = 'hash'; b.textContent = BRAND;
-    b.style.fontSize = cq(m.barFont*0.94);
+    b.style.fontSize = cq(m.barFont);
     bar.appendChild(b);
   }
   grid.appendChild(bar);
@@ -1170,8 +1173,7 @@ function drawTopBar(ctx, m){
   // 右端のハッシュタグを先に置き、残りを名前に割り当てる
   let hashW = 0;
   if(BRAND){
-    const hs = Math.round(m.barFont*0.94);
-    ctx.font = FONT(900, hs);
+    ctx.font = FONT(900, m.barFont);
     hashW = ctx.measureText(BRAND).width + m.barFont*0.12*BRAND.length;
     ctx.fillStyle = C.onBlue;
     ctx.textAlign = 'right';

@@ -82,12 +82,7 @@
     cursor:pointer;
   }
   .cell:not(.has-img){outline:1px dashed rgba(21,19,28,0.28);outline-offset:-1px;}
-  .cell.has-img.fit-contain{background:var(--paper);}
-  .cell.fit-contain img{object-fit:contain;}
-  /* 画像自体はブラウザ標準のドラッグ対象にしない。
-     セルのドラッグは切り抜き位置の調整だけに使い、画像の移動と衝突させない */
-  .cell img,.topbar img{-webkit-user-drag:none;user-select:none;}
-  .cell img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;pointer-events:none;}
+  .topbar img{-webkit-user-drag:none;user-select:none;}
   .cell .plus{
     position:absolute;inset:0;
     display:flex;align-items:center;justify-content:center;
@@ -114,10 +109,12 @@
   .cell-btn.crop{bottom:5px;right:5px;}
   .cell-btn.crop svg{width:15px;height:15px;fill:currentColor;display:block;}
 
-  /* トリミング用のオーバーレイ。写真の全体を見せ、切り取る枠を動かして決める */
-  .crop-stage{position:relative;display:inline-block;line-height:0;max-width:100%;}
+  /* トリミング用のオーバーレイ。写真の全体を見せ、切り取る枠を動かして決める。
+     暗くするのは写真の上だけ。枠の外に敷く影が画面全体に広がらないよう、
+     台紙を写真とぴったり同じ大きさにして overflow:hidden で切る */
+  .crop-stage{position:relative;line-height:0;overflow:hidden;}
   .crop-stage img{
-    display:block;max-width:min(92vw,540px);max-height:62vh;width:auto;height:auto;
+    display:block;max-width:min(92vw,540px);max-height:58vh;width:auto;height:auto;
     -webkit-user-drag:none;user-select:none;
   }
   .crop-frame{
@@ -126,11 +123,14 @@
     cursor:grab;touch-action:none;
   }
   .crop-frame:active{cursor:grabbing;}
-  .crop-frame i{position:absolute;width:20px;height:20px;border:3px solid #fff;}
-  .crop-frame i.tl{left:-2px;top:-2px;border-right:0;border-bottom:0;}
-  .crop-frame i.tr{right:-2px;top:-2px;border-left:0;border-bottom:0;}
-  .crop-frame i.bl{left:-2px;bottom:-2px;border-right:0;border-top:0;}
-  .crop-frame i.br{right:-2px;bottom:-2px;border-left:0;border-top:0;}
+  .crop-frame i{position:absolute;width:18px;height:18px;border:3px solid #fff;}
+  .crop-frame i.tl{left:0;top:0;border-right:0;border-bottom:0;}
+  .crop-frame i.tr{right:0;top:0;border-left:0;border-bottom:0;}
+  .crop-frame i.bl{left:0;bottom:0;border-right:0;border-top:0;}
+  .crop-frame i.br{right:0;bottom:0;border-left:0;border-top:0;}
+  .crop-zoom{display:flex;align-items:center;gap:10px;margin-top:14px;width:min(92vw,540px);}
+  .crop-zoom label{color:var(--ui-mut);font-size:12px;flex:none;}
+  .crop-zoom input[type=range]{flex:1;accent-color:var(--teal);}
   .crop-frame u{position:absolute;background:rgba(255,255,255,0.32);}
   .crop-frame u.v{top:0;bottom:0;width:1px;}
   .crop-frame u.h{left:0;right:0;height:1px;}
@@ -285,7 +285,11 @@
       <u class="h" style="top:33.333%"></u><u class="h" style="top:66.666%"></u>
     </div>
   </div>
-  <p class="crop-hint">明るい枠をドラッグして、切り取る位置を決めます</p>
+  <div class="crop-zoom">
+    <label for="cropZoom">拡大</label>
+    <input type="range" id="cropZoom" min="1" max="3" step="0.01" value="1">
+  </div>
+  <p class="crop-hint">明るい枠をドラッグして位置を、スライダーで大きさを決めます</p>
   <div class="overlay-actions">
     <button id="cropDone" class="primary">完了</button>
     <button id="cropCancel">キャンセル</button>
@@ -337,8 +341,10 @@ const MODES = { cover:'切り抜く', contain:'全体を見せる' };
 const state = {
   layout: 'p4',
   images: [null,null,null,null],
-  // 切り抜き位置。0.5,0.5 が中央。セルをドラッグすると動く（object-position と同じ意味）
+  // 切り抜き位置。0.5,0.5 が中央（CSS の object-position と同じ意味）
   focal: [{x:0.5,y:0.5},{x:0.5,y:0.5},{x:0.5,y:0.5},{x:0.5,y:0.5}],
+  // 拡大率。1 はマス目に収まる最大の範囲を切り出す状態で、上げるほど狭く切って寄る
+  zoom: [1,1,1,1],
   mode: 'cover',
   avatar: null,
 };
@@ -547,15 +553,22 @@ function renderPreview(){
 
     if(img){
       cell.classList.add('has-img');
-      const tag = document.createElement('img');
-      tag.src = img.src;
-      tag.draggable = false;
-      tag.style.objectPosition = `${state.focal[i].x*100}% ${state.focal[i].y*100}%`;
-      cell.appendChild(tag);
+      // 背景として敷く。拡大率は background-size、位置は background-position で表せて、
+      // どちらも割合で書けるのでプレビューの実寸に依存しない
+      cell.style.backgroundImage = `url("${img.src}")`;
+      cell.style.backgroundRepeat = 'no-repeat';
+      if(m.fit === 'contain'){
+        cell.style.backgroundSize = 'contain';
+        cell.style.backgroundPosition = 'center';
+        cell.style.backgroundColor = C.paper;
+      } else {
+        const b = cropFrameRatio(img, r.w/r.h), z = state.zoom[i], f = state.focal[i];
+        cell.style.backgroundSize = `${100*z/b.w}% ${100*z/b.h}%`;
+        cell.style.backgroundPosition = `${f.x*100}% ${f.y*100}%`;
+      }
       cell.appendChild(cellButton('del', '✕', `${i+1}枚目を削除`, ()=> removeImage(i)));
-      // 切り取りが起きているセルだけトリミングできる。全体が入っている写真には出さない
-      const ov = overflowOf(img, r.w, r.h, m.fit);
-      if(ov.x || ov.y){
+      // 全体を見せる指定のときは切り取りが起きないので、トリミングは出さない
+      if(m.fit === 'cover'){
         cell.appendChild(cellButton('crop', CROP_ICON, `${i+1}枚目をトリミング`, ()=> openCrop(i)));
       }
     } else {
@@ -619,6 +632,7 @@ function cellButton(cls, html, label, onClick){
 function removeImage(i){
   state.images.splice(i, 1); state.images.push(null);
   state.focal.splice(i, 1); state.focal.push({x:0.5, y:0.5});
+  state.zoom.splice(i, 1); state.zoom.push(1);
   renderPreview();
 }
 
@@ -629,18 +643,31 @@ function removeImage(i){
 const cropOverlay = document.getElementById('cropOverlay');
 const cropImg = document.getElementById('cropImg');
 const cropFrame = document.getElementById('cropFrame');
+const cropStage = document.getElementById('cropStage');
+const cropZoom = document.getElementById('cropZoom');
 let cropIndex = null, cropBackup = null;
 
-// 枠の大きさを写真に対する割合で返す。cover で実際に切り出される範囲と一致する。
+// 拡大率1のときに切り出される範囲を、写真に対する割合で返す。
 function cropFrameRatio(img, cellAspect){
   const ir = img.width / img.height;
   return ir > cellAspect ? {w: cellAspect/ir, h: 1} : {w: 1, h: ir/cellAspect};
 }
 
+// いま切り出されている範囲（拡大率を反映した割合）
+function cropWindow(i){
+  const m = metrics(), r = cellRect(m, i);
+  const b = cropFrameRatio(state.images[i], r.w/r.h), z = state.zoom[i];
+  return {w: b.w/z, h: b.h/z};
+}
+
 function layoutCropFrame(){
   if(cropIndex === null) return;
-  const m = metrics(), r = cellRect(m, cropIndex);
-  const {w, h} = cropFrameRatio(state.images[cropIndex], r.w/r.h);
+  // 台紙を写真とぴったり同じ大きさにする。inline-block のままだと写真が
+  // 高さ制限で縮んでも箱は最大幅のままになり、右側に隙間ができて影もそこに広がる
+  cropStage.style.width = cropImg.clientWidth + 'px';
+  cropStage.style.height = cropImg.clientHeight + 'px';
+
+  const {w, h} = cropWindow(cropIndex);
   const f = state.focal[cropIndex];
   cropFrame.style.width  = w*100 + '%';
   cropFrame.style.height = h*100 + '%';
@@ -650,20 +677,30 @@ function layoutCropFrame(){
 
 function openCrop(i){
   cropIndex = i;
-  cropBackup = {...state.focal[i]};
+  cropBackup = {focal:{...state.focal[i]}, zoom:state.zoom[i]};
   cropImg.src = state.images[i].src;
+  cropZoom.value = state.zoom[i];
   layoutCropFrame();
   cropOverlay.classList.add('open');
 }
 
 function closeCrop(keep){
-  if(!keep && cropIndex !== null) state.focal[cropIndex] = cropBackup;
+  if(!keep && cropIndex !== null){
+    state.focal[cropIndex] = cropBackup.focal;
+    state.zoom[cropIndex] = cropBackup.zoom;
+  }
   cropIndex = null;
   cropOverlay.classList.remove('open');
   renderPreview();
 }
 
+cropZoom.addEventListener('input', ()=>{
+  if(cropIndex === null) return;
+  state.zoom[cropIndex] = parseFloat(cropZoom.value);
+  layoutCropFrame();
+});
 cropImg.addEventListener('load', layoutCropFrame);
+addEventListener('resize', layoutCropFrame);
 document.getElementById('cropDone').addEventListener('click', ()=> closeCrop(true));
 document.getElementById('cropCancel').addEventListener('click', ()=> closeCrop(false));
 
@@ -671,8 +708,7 @@ let cropDrag = null;
 cropFrame.addEventListener('pointerdown', e=>{
   if(cropIndex === null) return;
   const box = cropImg.getBoundingClientRect();
-  const m = metrics(), r = cellRect(m, cropIndex);
-  const {w, h} = cropFrameRatio(state.images[cropIndex], r.w/r.h);
+  const {w, h} = cropWindow(cropIndex);
   // 枠が動ける余地（px）。0 の軸は動かさない
   cropDrag = {x:e.clientX, y:e.clientY, f:{...state.focal[cropIndex]},
               tx: box.width*(1-w), ty: box.height*(1-h)};
@@ -753,6 +789,7 @@ function loadFile(file, index){
     img.onload = ()=>{
       state.images[index] = img;
       state.focal[index] = {x:0.5, y:0.5};
+      state.zoom[index] = 1;
       renderPreview();
     };
     img.src = ev.target.result;
@@ -875,7 +912,7 @@ function compose(){
 
   for(let i=0; i<m.count; i++){
     const r = cellRect(m, i);
-    drawImageIn(ctx, state.images[i], r.x, r.y, r.w, r.h, m.fit, state.focal[i]);
+    drawImageIn(ctx, state.images[i], r.x, r.y, r.w, r.h, m.fit, state.focal[i], state.zoom[i]);
   }
 
   // ミシン目
@@ -997,8 +1034,8 @@ function drawStamp(ctx, m){
 }
 
 // cover = セルを埋めて溢れた分を切る / contain = 全体が入るまで縮めて余白を残す
-// CSS の object-fit / object-position と同じ挙動にしてあるので、プレビューと出力が一致する
-function drawImageIn(ctx, img, x, y, w, h, fit, focal){
+// プレビューは background-size / background-position で同じことをしているので見た目が一致する
+function drawImageIn(ctx, img, x, y, w, h, fit, focal, zoom = 1){
   const ir = img.width / img.height;
   const tr = w / h;
   if(fit === 'contain'){
@@ -1010,6 +1047,7 @@ function drawImageIn(ctx, img, x, y, w, h, fit, focal){
   let sw, sh;
   if(ir > tr){ sh = img.height; sw = sh*tr; }
   else       { sw = img.width;  sh = sw/tr; }
+  sw /= zoom; sh /= zoom;   // 拡大するほど切り出す範囲は狭くなる
   ctx.drawImage(img, (img.width-sw)*focal.x, (img.height-sh)*focal.y, sw, sh, x, y, w, h);
 }
 
@@ -1023,7 +1061,7 @@ updateCounter();
 if(new URLSearchParams(location.search).has('selftest')) selftest();
 
 function selftest(){
-  const save = {...state, images:state.images.slice(), focal:state.focal.map(f=>({...f}))};
+  const save = {...state, images:state.images.slice(), focal:state.focal.map(f=>({...f})), zoom:state.zoom.slice()};
   const keep = [captionInput.value, nameInput.value, xidInput.value, dateInput.value];
   const eps = 0.01;
   const fake = (w,h)=>({width:w, height:h, src:''});
@@ -1073,6 +1111,12 @@ function selftest(){
       const ov = overflowOf(img, r.w, r.h, 'cover');
       console.assert(ov.x > 0.5 ? fr.w < 1 : Math.abs(fr.w - 1) < 1e-9, `横の枠がはみ出し量と合わない ${id}`, ov.x, fr.w);
       console.assert(ov.y > 0.5 ? fr.h < 1 : Math.abs(fr.h - 1) < 1e-9, `縦の枠がはみ出し量と合わない ${id}`, ov.y, fr.h);
+      // 拡大しても枠の比は変わらず、範囲だけが狭くなる
+      for(const z of [1, 1.5, 3]){
+        const win = {w: fr.w/z, h: fr.h/z};
+        console.assert(Math.abs((ir*win.w)/win.h - tr) < 0.001, `拡大時に枠の比が崩れる ${id} z=${z}`);
+        console.assert(win.w <= 1 + eps && win.h <= 1 + eps, `拡大時に枠が写真を超える ${id} z=${z}`, win);
+      }
     }
   }
 

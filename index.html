@@ -510,7 +510,28 @@ function wrapText(text, maxUnits, maxLines, font, maxW){
   return lines;
 }
 
-// バーに収まらない名前は末尾を省略する（IDとハッシュタグは削らない）
+// 名前とIDがハッシュタグにぶつかるときは、削らずに字を小さくして収める。
+// 小さくしすぎると読めないので下限を決め、そこから先は末尾の省略に任せる。
+const BAR_FONT_MIN = 0.62;
+function fitBarFont(who, barFont, W, outer, avatarD){
+  const gap = Math.round(barFont*0.45);
+  let hashW = 0;
+  if(BRAND){
+    mctx.font = FONT(900, barFont);
+    hashW = mctx.measureText(BRAND).width + barFont*0.12*BRAND.length;
+  }
+  // drawTopBar と同じ割り当て。バー1文字分はハッシュタグとの間の余白として空けておく
+  const avail = (W - outer - hashW - barFont) - (outer + avatarD + gap);
+  let need = 0;
+  if(who.name){ mctx.font = FONT(700, barFont); need += mctx.measureText(who.name).width; }
+  if(who.xid){ mctx.font = FONT(400, barFont); need += mctx.measureText('@' + who.xid).width; }
+  // 名前とIDの間の隙間は字と一緒に縮めないので、先に取り分けておく
+  const room = avail - (who.name && who.xid ? gap : 0);
+  if(need <= room) return barFont;
+  return Math.max(Math.round(barFont*BAR_FONT_MIN), Math.floor(barFont*room/need));
+}
+
+// 小さくしても収まらない名前は末尾を省略する（IDとハッシュタグは削らない）
 function fitName(name, font, maxW){
   if(!name) return '';
   mctx.font = font;
@@ -592,6 +613,9 @@ function metrics(){
   const text = captionInput.value.trim();
   const lines = text ? wrapText(text, TEXT_COLS*2, TEXT_LINES, FONT(500, textSize), textW) : [];
 
+  const who = { name:nameInput.value.trim(), xid:xidInput.value.trim().replace(/^[@＠]/,''), avatar:state.avatar };
+  const whoFont = fitBarFont(who, barFont, W, outer, avatarD);
+
   // 押印は本文の右、ミシン目の下に残る空きいっぱいまで大きくする
   const stampR = Math.floor(Math.min((W - outer) - (textX + textW), (H - outer) - perfY) / 2 * 0.94);
 
@@ -599,8 +623,7 @@ function metrics(){
           barH,avatarD,barFont,textSize,lineH,textW,textH,textX,textY,lines,photoH,perfY,perfGap,
           maxLines:TEXT_LINES, cols:TEXT_COLS,
           stampR, stampX: W - outer - stampR, stampY: H - outer - stampR,
-          who:{ name:nameInput.value.trim(), xid:xidInput.value.trim().replace(/^[@＠]/,''), avatar:state.avatar },
-          date: TODAY};
+          whoFont, who, date: TODAY};
 }
 
 function cellRect(m, i){
@@ -647,10 +670,12 @@ function renderPreview(){
   }
   if(m.who.name){
     const n = document.createElement('span'); n.className = 'nm'; n.textContent = m.who.name;
+    n.style.fontSize = cq(m.whoFont);
     bar.appendChild(n);
   }
   if(m.who.xid){
     const d = document.createElement('span'); d.className = 'id'; d.textContent = '@' + m.who.xid;
+    d.style.fontSize = cq(m.whoFont);
     bar.appendChild(d);
   }
   if(BRAND){
@@ -1299,18 +1324,18 @@ function drawTopBar(ctx, m){
   let x = m.outer + m.avatarD + gap;
   ctx.textAlign = 'left';
   const idText = m.who.xid ? '@' + m.who.xid : '';
-  ctx.font = FONT(400, m.barFont);
+  ctx.font = FONT(400, m.whoFont);
   const idW = idText ? ctx.measureText(idText).width + gap : 0;
   const room = (m.W - m.outer - hashW - m.barFont) - x - idW;
-  const name = fitName(m.who.name, FONT(700, m.barFont), room);
+  const name = fitName(m.who.name, FONT(700, m.whoFont), room);
   if(name){
-    ctx.font = FONT(700, m.barFont);
+    ctx.font = FONT(700, m.whoFont);
     ctx.fillStyle = C.onBlue;
     ctx.fillText(name, x, cy);
     x += ctx.measureText(name).width + gap;
   }
   if(idText){
-    ctx.font = FONT(400, m.barFont);
+    ctx.font = FONT(400, m.whoFont);
     ctx.fillStyle = 'rgba(255,255,255,0.8)';
     ctx.fillText(idText, x, cy);
   }

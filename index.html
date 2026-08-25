@@ -39,7 +39,7 @@
   }
   header{max-width:640px;text-align:center;margin-bottom:24px;}
   h1{font-weight:900;font-size:clamp(28px,6vw,40px);letter-spacing:0.02em;margin:0 0 8px;}
-  h1 span{color:var(--stamp);}
+  h1 span{color:var(--stamp);display:inline-block;}
   header p{color:var(--ui-mut);font-size:14px;line-height:1.7;margin:0;}
   main{width:100%;max-width:560px;}
 
@@ -61,9 +61,7 @@
   .howto summary::-webkit-details-marker{display:none;}
   .howto summary::before{content:'▸ ';color:var(--teal);}
   .howto[open] summary::before{content:'▾ ';}
-  .howto ol{margin:0;padding:0 16px 4px 34px;color:var(--ui-mut);line-height:1.9;}
-  .howto p{margin:8px 14px 0;padding-bottom:2px;color:var(--ui-mut);line-height:1.7;font-size:12px;}
-  .howto p:last-child{padding-bottom:12px;}
+  .howto ol{margin:0;padding:0 16px 12px 34px;color:var(--ui-mut);line-height:1.9;}
   .howto b{color:var(--ui-text);}
 
   /* 紙色は出力画像そのものにだけ使う。台紙まで紙色にすると書き出し範囲が分からなくなる */
@@ -318,8 +316,8 @@
 <body>
 
 <header>
-  <h1>よん<span>コマ</span></h1>
-  <p>写真を1〜4枚選ぶだけ。旅や集会の思い出を、1枚の画像にまとめて持ち帰れます。<br>処理はすべてこの画面の中だけで完結し、どこにもアップロードされません。<br>名前とアイコンはこの端末にだけ覚えておくので、次からは入れ直さなくて済みます。</p>
+  <h1>旅行好き写真<span>画像作成ツール</span></h1>
+  <p>#VRC旅行好き集会 向けの投稿画像作成ツールです。<br>写真やテキストをまとめて1枚の画像として生成できます。<br>データはローカルで処理され、外部に送信されません。</p>
 </header>
 
 <main>
@@ -329,12 +327,9 @@
       <li>レイアウトを選びます（枚数と並びが決まります）</li>
       <li>枠をタップして写真を選びます。まとめて選べます</li>
       <li>写真の右下のボタンでトリミング、右上の <b>✕</b> で削除できます</li>
-      <li>名前を入れます（必須）。アイコンと X の ID は任意です</li>
-      <li>メモは全角25文字 × 5行まで。空のままでも構いません<br>
-        1行が25文字を超えると自動で折り返され、その分だけ行を使います（入力欄の下に残りの行数が出ます）</li>
-      <li><b>作成</b>を押すと画像ができます。そのまま<b>共有</b>で送り先を選べます（メモとハッシュタグも一緒に渡せます）</li>
+      <li>名前を入れます（必須）。アイコン・X の ID・メモは任意です</li>
+      <li><b>作成</b>を押すと画像ができます。<b>共有</b>でXやDiscordへ、<b>ダウンロード</b>で端末に保存できます</li>
     </ol>
-    <p>スマホは「共有」から、Xへの投稿、LINEやDiscordへの送信、端末への保存など、いつもの共有と同じように選べます。共有が出ない端末では、表示された画像を長押しして「写真に追加」で保存できます。</p>
   </details>
 
   <div class="panel-frame">
@@ -377,7 +372,7 @@
 </main>
 
 <footer>
-  画像はブラウザ内(canvas)で合成され、サーバーには送信されません。出力は2048×2048のJPEG形式です。
+  出力は2048×2048のJPEG。名前とアイコンはこの端末にだけ保存されます。
 </footer>
 
 <input type="file" id="fileInput" accept="image/*" multiple>
@@ -407,8 +402,8 @@
 <div class="overlay" id="resultOverlay">
   <div class="overlay-card">
     <img id="resultImg" alt="合成した画像">
-    <p id="shareNote" hidden>iPhoneは「ダウンロード」では写真に入りません。<b>共有</b>から「画像を保存」を選んでください。</p>
-    <p id="saveNote" hidden>iPhoneの方：画像を<b>長押し</b>して「写真に追加」を選ぶと保存できます。</p>
+    <p id="shareNote" hidden>「ダウンロード」では写真アプリに入りません。<b>共有</b>から「画像を保存」を選んでください。</p>
+    <p id="saveNote" hidden>画像を<b>長押し</b>して「写真に追加」を選ぶと保存できます。</p>
     <div class="overlay-actions">
       <div class="share-group" id="shareGroup" hidden>
         <button type="button" id="resultShare" class="primary"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3"/><path d="m8 7 4-4 4 4"/><path d="M5 12v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7"/></svg>共有</button>
@@ -432,7 +427,7 @@ const C = { paper:'#f2ece1', paperDim:'#e2dac9', ink:'#15131c', blue:'#1a7ff0', 
 
 // 出力サイズ。2の累乗なのでVRChatのテクスチャ圧縮に素直に乗り、
 // Xの上限4096px以内なので原寸が保持される。
-const OUTPUT = { w:2048, h:2048, label:'2048×2048' };
+const OUTPUT = { w:2048, h:2048 };
 
 // 本文の確保量。全角25文字×5行ぶんを常に空けておく。
 // 文字が短くても空けたままにするので、参加者ごとに写真の大きさが変わらず、
@@ -1186,7 +1181,7 @@ function renderControls(){
 }
 
 function updateHint(){
-  hint.textContent = `写真${countOf()}枚と名前がそろうと押せます（出力 ${OUTPUT.label} / JPEG）`;
+  hint.textContent = `写真${countOf()}枚と名前がそろうと押せます`;
 }
 
 function setState(key, value){
@@ -1205,8 +1200,7 @@ function updateCounter(){
   // 文字数に余裕があっても行数で溢れる。上限より多めに折り返して本当の行数を出す。
   const all = text ? wrapText(text, m.cols*2, m.maxLines*4, FONT(500, m.textSize), m.textW) : [];
   const over = all.length > m.maxLines;
-  // 文字数は全角を2・半角を1として数えた値なので、単位を付けると誤解を招く。数字だけ出す。
-  counter.textContent = `${all.length} / ${m.maxLines} 行（${Math.ceil(textUnits(text)/2)} / ${TEXT_CAPACITY}）`
+  counter.textContent = `${all.length} / ${m.maxLines} 行`
     + (over ? `　※ ${m.maxLines}行に収まらない分は画像に出ません` : '');
   counter.classList.toggle('over', over);
 }
@@ -1227,10 +1221,10 @@ function xidProblem(){
 function createProblems(){
   const p = [];
   const missing = state.images.slice(0, countOf()).filter(i=>!i).length;
-  if(missing) p.push(`写真があと${missing}枚必要です（${countOf()}枚のレイアウトを選んでいます）`);
+  if(missing) p.push(`写真があと${missing}枚必要です`);
   if(!nameInput.value.trim()) p.push('名前を入力してください');
   const x = xidProblem();
-  if(x) p.push('XのIDを直してください：' + x);
+  if(x) p.push('XのIDを直してください');
   return p;
 }
 

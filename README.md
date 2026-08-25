@@ -66,10 +66,26 @@ Cloudflare Pages と連携しており、`main` への push で自動再デプ�
 | 項目 | 設定 |
 | --- | --- |
 | Framework preset | None |
-| Build command | （空欄） |
+| Build command | `node notify-discord.mjs` |
 | Build output directory | `/` |
 
-ビルド工程はありません。リポジトリのファイルがそのまま配信されます。
+ビルド工程はありません。リポジトリのファイルがそのまま配信されます。Build command はビルドのためではなく、後述の Discord 通知を送るためだけに使っています。
+
+### デプロイ通知（Discord）
+
+デプロイが終わると、その URL を Discord へ流します（[`notify-discord.mjs`](notify-discord.mjs)）。`main` なら緑の Production、それ以外のブランチなら青の Preview として、コミットの短縮ハッシュを GitHub のコミットページへのリンク付きで送ります。
+
+Cloudflare Pages の Settings → Variables and Secrets に次を設定します。
+
+| 環境変数 | 要否 | 内容 |
+| --- | --- | --- |
+| `DISCORD_WEBHOOK_URL` | 必須（Secret） | Discord チャンネルの Webhook URL。**Production と Preview の両方**に入れます。片方だけだと、もう片方は無言で通知が飛びません |
+| `PRODUCTION_URL` | 任意 | 独自ドメインを使う場合の本番 URL。未設定なら Cloudflare が渡す `CF_PAGES_URL` を使います |
+| `PRODUCTION_BRANCH` | 任意 | 本番ブランチ名。既定は `main` |
+
+`CF_PAGES_URL` / `CF_PAGES_BRANCH` / `CF_PAGES_COMMIT_SHA` は Cloudflare Pages がビルド時に自動で渡します。`fetch` を使うため Node 18 以上が必要で、バージョンは [`.nvmrc`](.nvmrc)（22）で指定しています。
+
+Webhook URL が未設定でも、送信に失敗しても、通知はスキップされるだけでデプロイは成功します。
 
 ## 開発
 

@@ -161,9 +161,6 @@
   .crop-frame u.h{left:0;right:0;height:1px;}
   .crop-hint{color:var(--ui-text);font-size:12px;margin:16px 0 0;text-align:center;}
   .overlay-actions button.primary{background:var(--teal);color:#f1ede1;border:none;}
-  /* こちらのオーバーレイは紙のカードが無いので、ボタンの文字色を明るい側に合わせる */
-  #cropOverlay .overlay-actions button{color:var(--ui-text);border-color:#4a4660;}
-  #cropOverlay .overlay-actions button.primary{border-color:var(--teal);}
 
   /* ミシン目 */
   .perf{position:absolute;border:0 dashed rgba(21,19,28,0.24);}
@@ -278,9 +275,11 @@
     padding:24px;z-index:50;
   }
   .overlay.open{display:flex;}
-  .overlay-card{background:var(--paper);border-radius:8px;padding:16px;max-width:420px;width:100%;text-align:center;}
+  /* カードを紙の色にすると、紙で出来ている出力画像と地続きに見えて、
+     どこまでが画像なのか分からなくなる。カードは操作画面側の色で持つ */
+  .overlay-card{background:var(--ui-card);border-radius:8px;padding:16px;max-width:420px;width:100%;text-align:center;}
   .overlay-card img{width:100%;border-radius:4px;display:block;-webkit-touch-callout:default;}
-  .overlay-card p{color:var(--ink);font-size:13px;line-height:1.6;margin:14px 0 4px;}
+  .overlay-card p{color:var(--ui-text);font-size:13px;line-height:1.6;margin:14px 0 4px;}
   .overlay-actions{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:14px;}
   .overlay-actions a,.overlay-actions button{
     font-family:'Zen Kaku Gothic New',sans-serif;font-size:13px;
@@ -288,12 +287,12 @@
   }
   .overlay-actions a{background:var(--teal);color:#f1ede1;}
   /* .ghost は共有が主役のときのダウンロードなど、塗らずに枠線だけにする側 */
-  .overlay-actions button,.overlay-actions .ghost{background:transparent;color:var(--ink);border:1px solid #b8af95;}
+  .overlay-actions button,.overlay-actions .ghost{background:transparent;color:var(--ui-text);border:1px solid #4a4660;}
   /* アプリでよくある共有ボタンに合わせて、文字の前に共有の記号を置く。
      :not([hidden]) が要る。id で display を指定すると hidden が効かなくなるため */
   #resultShare:not([hidden]){display:inline-flex;align-items:center;gap:7px;}
   #resultShare svg{width:15px;height:15px;flex:none;}
-  .overlay-card .share-error{color:var(--stamp);font-size:12px;margin:10px 0 0;}
+  .overlay-card .share-error{color:#f0a08c;font-size:12px;margin:10px 0 0;}
   .overlay-card .share-error:empty{display:none;}
 </style>
 </head>
@@ -389,8 +388,8 @@
 <div class="overlay" id="resultOverlay">
   <div class="overlay-card">
     <img id="resultImg" alt="合成した画像">
-    <p id="shareNote" hidden><b>共有</b>を押すと送り先を選べます。X を選べば画像を付けた投稿画面が開き、「画像を保存」なら端末に残ります。</p>
-    <p id="saveNote">iPhoneの方：画像を<b>長押し</b>して「写真に追加」を選ぶと保存できます。</p>
+    <p id="shareNote" hidden>iPhoneは「ダウンロード」では写真に入りません。<b>共有</b>から「画像を保存」を選んでください。</p>
+    <p id="saveNote" hidden>iPhoneの方：画像を<b>長押し</b>して「写真に追加」を選ぶと保存できます。</p>
     <div class="overlay-actions">
       <button type="button" id="resultShare" class="primary" hidden><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3"/><path d="m8 7 4-4 4 4"/><path d="M5 12v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7"/></svg>共有</button>
       <a id="resultDownload" download="yonkoma.jpg">ダウンロード</a>
@@ -1263,12 +1262,18 @@ const CAN_SHARE_FILES = (()=>{
   }catch(e){ return false; }
 })();
 
+// iOSのSafariはダウンロードしても写真アプリには入らない（ファイルアプリ行き）ので、
+// 共有から「画像を保存」を選ぶよう案内する。iPad は MacIntel を名乗るため触れる画面かで見分ける。
+const IS_IOS = /iP(hone|ad|od)/.test(navigator.userAgent)
+  || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
 // 共有が使えるならそれが主役。使えないなら従来どおりダウンロードが主役。
+// 案内文は要る人にだけ出す（iOS以外はボタンを見れば分かるので何も書かない）。
 let resultFile = null;
 resultShare.hidden = !CAN_SHARE_FILES;
 resultDownload.classList.toggle('ghost', CAN_SHARE_FILES);
-shareNote.hidden = !CAN_SHARE_FILES;
-saveNote.hidden = CAN_SHARE_FILES;
+shareNote.hidden = !(IS_IOS && CAN_SHARE_FILES);
+saveNote.hidden = !(IS_IOS && !CAN_SHARE_FILES);
 
 resultShare.addEventListener('click', async ()=>{
   if(!resultFile) return;
@@ -1541,6 +1546,11 @@ function selftest(){
   // 共有ボタンは、この端末で画像を共有できるときだけ出す
   console.assert(resultShare.hidden === !CAN_SHARE_FILES,
     '共有ボタンの出し方が端末の対応と合っていない', resultShare.hidden, CAN_SHARE_FILES);
+  // 案内文はiOSのときだけ、しかも共有の有無でどちらか片方だけ
+  console.assert(IS_IOS || (shareNote.hidden && saveNote.hidden),
+    'iOS以外にも案内文が出ている');
+  console.assert(!IS_IOS || (shareNote.hidden !== saveNote.hidden),
+    'iOSで案内文が両方出ている、または両方消えている', shareNote.hidden, saveNote.hidden);
 
   // XのIDの判定
   const xid = v =>{ xidInput.value = v; return xidProblem(); };

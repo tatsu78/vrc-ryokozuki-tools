@@ -283,7 +283,11 @@
   .overlay-actions{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;align-items:center;margin-top:14px;}
   .overlay-actions a,.overlay-actions button{
     font-family:'Zen Kaku Gothic New',sans-serif;font-size:13px;
-    /* 塗る側も枠のぶんを取っておく。border:none にすると枠付きより2px低くなって高さが揃わない */
+    /* 3つとも同じ高さにするための2つ。
+       枠：塗る側も border:none ではなく透明の枠を持たせる。持たせないと枠付きより2px低い。
+       行の高さ：normal はフォント任せなので端末で変わり、共有だけアイコン（15px）に
+       押し上げられて他と食い違うことがある。アイコンより大きい値で決め打ちにする */
+    line-height:19px;
     border-radius:20px;padding:9px 18px;text-decoration:none;border:1px solid transparent;cursor:pointer;
   }
   .overlay-actions a{background:var(--teal);color:#f1ede1;}

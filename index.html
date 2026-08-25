@@ -179,7 +179,9 @@
     font-size:13px;line-height:1.6;
     padding:8px;
   }
-  .inputs textarea{resize:vertical;}
+  /* 幅は「全角30文字ぶん」に JS で合わせる（TEXT_COLS）。スクロールバーの出入りで
+     折り返し位置が動かないよう、出ていなくても場所は空けておく */
+  .inputs textarea{resize:vertical;scrollbar-gutter:stable;align-self:center;}
   .inputs input:focus,.inputs textarea:focus{outline:none;border-color:var(--teal);}
   .inputs ::placeholder{color:var(--ui-mut);}
   /* アイコン選択。人型と＋の記号で「顔写真を入れる場所」だと分かるようにする */
@@ -214,7 +216,9 @@
     margin:-2px 0 0;text-align:right;
     color:#f0a08c;font-size:12px;line-height:1.6;
   }
-  .counter{text-align:right;font-size:11px;color:var(--ui-mut);margin-top:-4px;}
+  /* カウンタはメモ欄と同じ幅・同じ位置に置く（幅は JS で入る）。右端を揃えると
+     メモ欄の右下に付いて見える */
+  .counter{align-self:center;width:100%;text-align:right;font-size:11px;color:var(--ui-mut);margin-top:-4px;}
   .counter.over{color:var(--stamp);}
   .forget-btn{
     display:block;margin:2px 0 0 auto;padding:0;border:0;background:none;
@@ -265,6 +269,7 @@
   /* 足りていない枠を赤い破線で示す */
   .grid.show-missing .cell:not(.has-img){outline-color:var(--stamp);outline-width:2px;}
   footer{margin-top:40px;color:#5c5848;font-size:11px;text-align:center;max-width:480px;line-height:1.6;}
+  footer small{display:block;margin-top:8px;font-size:inherit;}
   input[type=file]{display:none;}
 
   .overlay{
@@ -348,9 +353,9 @@
     </div>
     <p class="field-error" id="xidError" role="alert"></p>
     <button type="button" id="forgetBtn" class="forget-btn" hidden>この端末に覚えた名前とアイコンを消す</button>
-    <!-- maxlength は「文字数」で数えるので、半角だけの場合に備えて上限は半角ぶん（全角25文字×5行＝半角250文字）で取る。
+    <!-- maxlength は「文字数」で数えるので、半角だけの場合に備えて上限は半角ぶん（全角125文字＝半角250文字）で取る。
          全角で書いた場合の上限は文字数カウンタと折り返しで示す -->
-    <textarea id="caption" maxlength="250" rows="3" placeholder="メモ（任意・1行 全角25文字 × 5行まで）"></textarea>
+    <textarea id="caption" maxlength="250" rows="5" placeholder="メモ（任意・全角125文字・5行まで）"></textarea>
     <div class="counter" id="counter"></div>
   </div>
 
@@ -373,6 +378,7 @@
 
 <footer>
   出力は2048×2048のJPEG。名前とアイコンはこの端末にだけ保存されます。
+  <small>© 2026 VRC旅行好き集会</small>
 </footer>
 
 <input type="file" id="fileInput" accept="image/*" multiple>
@@ -429,13 +435,14 @@ const C = { paper:'#f2ece1', paperDim:'#e2dac9', ink:'#15131c', blue:'#1a7ff0', 
 // Xの上限4096px以内なので原寸が保持される。
 const OUTPUT = { w:2048, h:2048 };
 
-// 本文の確保量。全角25文字×5行ぶんを常に空けておく。
+// 本文の確保量。全角30文字×5行ぶんの枠を常に空けておく。
 // 文字が短くても空けたままにするので、参加者ごとに写真の大きさが変わらず、
 // ワールドに並べて展示したときに位置が揃う。
-// 30文字ではなく25文字なのは、この本文をそのまま共有の文にも渡すため。Xは全角1文字を2として
-// 280まで数えるので、25×5行＝250に改行5とハッシュタグ16を足しても271で収まる。
-const TEXT_COLS = 25, TEXT_LINES = 5;
-const TEXT_CAPACITY = TEXT_COLS * TEXT_LINES;   // 全角換算の総量
+// ただし総量は枠いっぱい（30×5＝150）ではなく125で止める。この本文をそのまま共有の文にも
+// 渡すため。Xは全角1文字を2として280まで数えるので、125×2＝250に改行5とハッシュタグ16を
+// 足しても271で収まる。1行を長くしたぶんは行の使い方が自由になるだけで、総量は変わらない。
+const TEXT_COLS = 30, TEXT_LINES = 5;
+const TEXT_CAPACITY = 125;   // 全角換算の総量
 
 // レイアウトのプリセット。枚数と並びをまとめて選ぶ（Xの画像投稿の並びに合わせている）。
 // cols は「左から順に並ぶ列」で、各列は上から積むマス目の縦横比（幅÷高さ）のリスト。
@@ -500,6 +507,23 @@ const counter = document.getElementById('counter');
 const hint = document.querySelector('.hint');
 let activeSlot = null;
 
+// メモ欄は画像と同じ位置で折り返るように、1行を全角 TEXT_COLS 文字ぶんにする。
+// 和文は1文字＝1em。余白・枠線・スクロールバーは文字の外なので、実測して足す。
+// 画面が狭くて幅が足りないときは字を小さくして、折り返し位置だけは画像と合わせる。
+function fitCaptionWidth(){
+  // いったん素の幅に戻してから測る。前回入れた値のまま測ると、スクロールバーの有無を
+  // 取り違えて折り返し位置がずれる。
+  captionInput.style.fontSize = captionInput.style.maxWidth = '';
+  const cs = getComputedStyle(captionInput);
+  const pad = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
+  const frame = captionInput.offsetWidth - captionInput.clientWidth + pad;  // 枠線＋スクロールバー＋余白
+  const size = Math.min(parseFloat(cs.fontSize), (captionInput.clientWidth - pad)/TEXT_COLS);
+  captionInput.style.fontSize = size + 'px';
+  captionInput.style.maxWidth = counter.style.maxWidth = TEXT_COLS*size + frame + 'px';
+}
+fitCaptionWidth();
+addEventListener('resize', fitCaptionWidth);
+
 // 文字幅を測るためだけの canvas。compose 側は width 代入で状態が飛ぶので分けてある。
 const mctx = document.createElement('canvas').getContext('2d');
 const FONT = (weight, size)=> `${weight} ${size}px "Zen Kaku Gothic New", sans-serif`;
@@ -514,6 +538,13 @@ const countOf = ()=> layoutOf().count;
 const WIDE = /[ᄀ-ᅟ⺀-〾ぁ-㏿㐀-䶿一-鿿ꀀ-꓏가-힣豈-﫿︐-︙︰-﹯＀-｠￠-￦]|[\u{1F300}-\u{1FAFF}]/u;
 const charUnits = ch => WIDE.test(ch) ? 2 : 1;
 const textUnits = s => [...s].reduce((n,ch)=> n + charUnits(ch), 0);
+
+// 全角換算の総量で切る。枠は30文字×5行ぶんあるので、折り返しに任せると総量を超えられる。
+const clampUnits = (s, maxUnits)=>{
+  let n = 0, out = '';
+  for(const ch of s){ n += charUnits(ch); if(n > maxUnits) break; out += ch; }
+  return out;
+};
 
 // 文字数で折り返す。日本語は単語境界が無いので1文字ずつ積む。
 // 半角は幅が一定でないので（W と i では倍以上違う）実測幅でも頭打ちにして、
@@ -612,8 +643,8 @@ function metrics(){
   const gutter = Math.round(5*k);
   const areaW = W - outer*2;
 
-  // 字送りは全角28文字で紙幅の3分の2になる大きさのまま。折り返しは25文字なので、
-  // 1行いっぱいでも紙幅の6割ほどで、右の押印ぶんの空きが残る
+  // 字送りは全角28文字で紙幅の3分の2になる大きさのまま。折り返しは30文字なので、
+  // 1行いっぱいでも紙幅の7割ほどで、右の押印ぶんの空きが残る
   const textSize = Math.floor(areaW/42);
   const lineH = Math.round(textSize*1.6);
   // 上のバーはメモより大きく見せる。高さはアイコンが収まる大きさで決める
@@ -637,7 +668,7 @@ function metrics(){
   const perfY = contentTop + photoH + perfGap;
   const textX = outer, textY = perfY + perfGap;
 
-  const text = captionInput.value.trim();
+  const text = clampUnits(captionInput.value.trim(), TEXT_CAPACITY*2);
   const lines = text ? wrapText(text, TEXT_COLS*2, TEXT_LINES, FONT(500, textSize), textW) : [];
 
   const who = { name:nameInput.value.trim(), xid:xidInput.value.trim().replace(/^[@＠]/,''), avatar:state.avatar };
@@ -1194,15 +1225,20 @@ document.querySelectorAll('.mode-btn').forEach(b=>
   b.addEventListener('click', ()=> setState('mode', b.dataset.mode)));
 
 function updateCounter(){
-  const text = captionInput.value.trim();
+  const raw = captionInput.value.trim();
   const m = metrics();
-  // 実際の制約は文字数ではなく行数。1行が全角30文字を超えると自動で折り返されるので、
+  // 制約は文字数と行数の両方。1行が全角30文字を超えると自動で折り返されるので、
   // 文字数に余裕があっても行数で溢れる。上限より多めに折り返して本当の行数を出す。
+  // 行数は画像に出る分（総量で切ったあと）で数える。
+  const used = Math.ceil(textUnits(raw)/2);
+  const text = clampUnits(raw, TEXT_CAPACITY*2);
   const all = text ? wrapText(text, m.cols*2, m.maxLines*4, FONT(500, m.textSize), m.textW) : [];
-  const over = all.length > m.maxLines;
-  counter.textContent = `${all.length} / ${m.maxLines} 行`
-    + (over ? `　※ ${m.maxLines}行に収まらない分は画像に出ません` : '');
-  counter.classList.toggle('over', over);
+  const overCap = used > TEXT_CAPACITY, overLines = all.length > m.maxLines;
+  // 文字数は全角を2・半角を1として数えた値なので、単位を付けると誤解を招く。数字だけ出す。
+  counter.textContent = `${all.length} / ${m.maxLines} 行（${used} / ${TEXT_CAPACITY}）`
+    + (overCap ? `　※ ${TEXT_CAPACITY}を超えた分は画像に出ません`
+      : overLines ? `　※ ${m.maxLines}行に収まらない分は画像に出ません` : '');
+  counter.classList.toggle('over', overCap || overLines);
 }
 [captionInput, nameInput, xidInput].forEach(el=>
   el.addEventListener('input', ()=>{ renderPreview(); updateCounter(); saveProfile(); }));
@@ -1485,7 +1521,9 @@ updateCounter();
 // 押印は一度描いた絵を使い回すので、Webフォントが届く前に焼くと
 // 代替フォントのまま固定されてしまう。届いたら捨てて描き直す。
 if(document.fonts && document.fonts.ready){
-  document.fonts.ready.then(()=>{ stampCache = null; renderPreview(); });
+  // 入力欄の幅もフォント待ち。スクロールバーの出方が変わる端末では、
+  // 最初に測った値が古くなっていることがある。
+  document.fonts.ready.then(()=>{ stampCache = null; renderPreview(); fitCaptionWidth(); });
 }
 
 // -- self check: ?selftest=1 を付けて開くと寸法の整合をコンソールで検証する --
@@ -1605,7 +1643,8 @@ function selftest(){
   console.assert(shareCaptionRow.hidden, 'メモが無いのに「メモも共有する」が出ている');
   console.assert(buildShareText(metrics().lines) === BRAND,
     'メモが空なのに共有の文がハッシュタグだけになっていない', buildShareText(metrics().lines));
-  for(const [label, filler] of [['全角', 'あ'.repeat(TEXT_CAPACITY)], ['半角', 'a'.repeat(TEXT_CAPACITY*2)]]){
+  for(const [label, filler] of [['全角', 'あ'.repeat(TEXT_CAPACITY)], ['半角', 'a'.repeat(TEXT_CAPACITY*2)],
+                                ['全角・枠いっぱい', 'あ'.repeat(TEXT_COLS*TEXT_LINES)]]){
     captionInput.value = filler;
     const st = buildShareText(metrics().lines);
     console.assert(st.startsWith(filler[0]), `${label}で埋めたメモが共有の文に入っていない`, st);

@@ -221,6 +221,10 @@
   }
   .counter{text-align:right;font-size:11px;color:var(--ui-mut);margin-top:-4px;}
   .counter.over{color:var(--stamp);}
+  .forget-btn{
+    display:block;margin:2px 0 0 auto;padding:0;border:0;background:none;
+    color:var(--ui-mut);font:inherit;font-size:11px;text-decoration:underline;cursor:pointer;
+  }
 
   .controls{margin-top:18px;display:flex;flex-wrap:wrap;gap:10px;justify-content:center;}
   .layout-btn{
@@ -290,7 +294,7 @@
 
 <header>
   <h1>よん<span>コマ</span></h1>
-  <p>写真を1〜4枚選ぶだけ。旅や集会の思い出を、1枚の画像にまとめて持ち帰れます。<br>処理はすべてこの画面の中だけで完結し、どこにもアップロードされません。</p>
+  <p>写真を1〜4枚選ぶだけ。旅や集会の思い出を、1枚の画像にまとめて持ち帰れます。<br>処理はすべてこの画面の中だけで完結し、どこにもアップロードされません。<br>名前とアイコンはこの端末にだけ覚えておくので、次からは入れ直さなくて済みます。</p>
 </header>
 
 <main>
@@ -323,6 +327,7 @@
       </div>
     </div>
     <p class="field-error" id="xidError" role="alert"></p>
+    <button type="button" id="forgetBtn" class="forget-btn" hidden>この端末に覚えた名前とアイコンを消す</button>
     <!-- maxlength は「文字数」で数えるので、半角だけの場合に備えて上限は半角ぶん（全角30文字×5行＝半角300文字）で取る。
          全角で書いた場合の上限は文字数カウンタと折り返しで示す -->
     <textarea id="caption" maxlength="300" rows="3" placeholder="メモ（任意・1行 全角30文字 × 5行まで）"></textarea>
@@ -460,6 +465,7 @@ const AVATAR_BLANK = '<svg viewBox="0 0 24 24" aria-hidden="true">'
   + '<path d="M6.48 19.44a5.52 5.52 0 0 1 11.04 0z"/></g></svg>';
 const avatarInput = document.getElementById('avatarInput');
 const avatarBtn = document.getElementById('avatarBtn');
+const forgetBtn = document.getElementById('forgetBtn');
 const downloadBtn = document.getElementById('downloadBtn');
 const layoutRow = document.getElementById('layoutRow');
 const counter = document.getElementById('counter');
@@ -1032,14 +1038,66 @@ avatarInput.addEventListener('change', e=>{
   reader.onload = ev=>{
     const img = new Image();
     img.onload = ()=>{
-      state.avatar = img;
-      avatarBtn.classList.add('has-img');
-      avatarBtn.style.backgroundImage = `url(${ev.target.result})`;
-      renderPreview();
+      // 出力に入るアイコンは 108px 相当なので、覚えておく分は 256px に縮めておく
+      const c = document.createElement('canvas');
+      const s = Math.min(1, 256/Math.max(img.width, img.height));
+      c.width = Math.round(img.width*s); c.height = Math.round(img.height*s);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      setAvatar(c.toDataURL('image/png'));
+      saveProfile();
     };
     img.src = ev.target.result;
   };
   reader.readAsDataURL(file);
+});
+
+function setAvatar(url){
+  const img = new Image();
+  img.onload = ()=>{
+    state.avatar = img;
+    avatarURL = url;
+    avatarBtn.classList.add('has-img');
+    avatarBtn.style.backgroundImage = `url(${url})`;
+    renderPreview();
+  };
+  img.src = url;
+}
+
+// 名前・XのID・アイコンはこの端末に覚えておく（毎回入れ直さなくていいように）
+let avatarURL = '';
+const PROFILE_KEY = 'ryokozuki-profile';
+function saveProfile(){
+  const p = {name:nameInput.value, xid:xidInput.value, avatar:avatarURL};
+  try{
+    // 全部空なら覚えるものがない。空の記録を残すと「消す」ボタンが出たままになる
+    if(p.name || p.xid || p.avatar) localStorage.setItem(PROFILE_KEY, JSON.stringify(p));
+    else localStorage.removeItem(PROFILE_KEY);
+  }catch(e){}   // 容量オーバーやプライベートモードでは黙って諦める
+  updateForget();
+}
+function loadProfile(){
+  let p = null;
+  try{ p = JSON.parse(localStorage.getItem(PROFILE_KEY) || 'null'); }catch(e){}
+  updateForget();
+  if(!p) return;
+  nameInput.value = p.name || '';
+  xidInput.value = p.xid || '';
+  if(p.avatar) setAvatar(p.avatar);
+}
+// 消すボタンは、覚えているものがあるときだけ出す
+function updateForget(){
+  let has = false;
+  try{ has = !!localStorage.getItem(PROFILE_KEY); }catch(e){}
+  forgetBtn.hidden = !has;
+}
+forgetBtn.addEventListener('click', ()=>{
+  try{ localStorage.removeItem(PROFILE_KEY); }catch(e){}
+  nameInput.value = ''; xidInput.value = ''; avatarURL = '';
+  state.avatar = null;
+  avatarBtn.classList.remove('has-img');
+  avatarBtn.style.backgroundImage = '';
+  updateForget();
+  renderPreview();
 });
 
 // -- コントロール ----------------------------------------------------------
@@ -1096,7 +1154,7 @@ function updateCounter(){
   counter.classList.toggle('over', over);
 }
 [captionInput, nameInput, xidInput].forEach(el=>
-  el.addEventListener('input', ()=>{ renderPreview(); updateCounter(); }));
+  el.addEventListener('input', ()=>{ renderPreview(); updateCounter(); saveProfile(); }));
 
 // XのIDに使えるのは英数字とアンダースコアだけ（X公式のユーザー名規則）。
 // ＠は欄の外に出してあるので、打たれていたら余分。
@@ -1289,6 +1347,7 @@ function drawImageIn(ctx, img, x, y, w, h, fit, focal, zoom = 1){
   ctx.drawImage(img, (img.width-sw)*focal.x, (img.height-sh)*focal.y, sw, sh, x, y, w, h);
 }
 
+loadProfile();
 // 日付は今日を初期値に（旅行の日付に変えられるよう入力欄にしてある）
 renderControls();
 renderPreview();
@@ -1460,6 +1519,20 @@ function selftest(){
                      m.stampY - m.stampR < m.textY + m.textH - eps && m.textY < m.stampY + m.stampR - eps;
     console.assert(!hitStamp, `押印が本文に重なる ${id}`, m);
   }
+
+  // 覚えておいた名前とIDが、次に開いたときそのまま戻るか
+  const stored = localStorage.getItem(PROFILE_KEY);
+  nameInput.value = 'テスト名'; xidInput.value = 'test_id';
+  saveProfile();
+  nameInput.value = ''; xidInput.value = '';
+  loadProfile();
+  console.assert(nameInput.value === 'テスト名' && xidInput.value === 'test_id',
+                 '名前とIDが復元されない', nameInput.value, xidInput.value);
+  forgetBtn.click();
+  console.assert(!localStorage.getItem(PROFILE_KEY) && !nameInput.value && forgetBtn.hidden,
+                 '記憶を消しても残っている');
+  if(stored === null) localStorage.removeItem(PROFILE_KEY); else localStorage.setItem(PROFILE_KEY, stored);
+  updateForget();
   Object.assign(state, save);
   [captionInput.value, nameInput.value, xidInput.value] = keep;
   renderControls(); renderPreview(); updateCounter();

@@ -160,7 +160,7 @@
   .crop-frame u.v{top:0;bottom:0;width:1px;}
   .crop-frame u.h{left:0;right:0;height:1px;}
   .crop-hint{color:var(--ui-text);font-size:12px;margin:16px 0 0;text-align:center;}
-  .overlay-actions button.primary{background:var(--teal);color:#f1ede1;border:none;}
+  .overlay-actions button.primary{background:var(--teal);color:#f1ede1;border-color:transparent;}
 
   /* ミシン目 */
   .perf{position:absolute;border:0 dashed rgba(21,19,28,0.24);}
@@ -280,18 +280,37 @@
   .overlay-card{background:var(--ui-card);border-radius:8px;padding:16px;max-width:420px;width:100%;text-align:center;}
   .overlay-card img{width:100%;border-radius:4px;display:block;-webkit-touch-callout:default;}
   .overlay-card p{color:var(--ui-text);font-size:13px;line-height:1.6;margin:14px 0 4px;}
-  .overlay-actions{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:14px;}
+  .overlay-actions{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;align-items:flex-start;margin-top:14px;}
   .overlay-actions a,.overlay-actions button{
     font-family:'Zen Kaku Gothic New',sans-serif;font-size:13px;
-    border-radius:20px;padding:9px 18px;text-decoration:none;border:none;cursor:pointer;
+    /* 3つとも同じ高さにするための2つ。
+       枠：塗る側も border:none ではなく透明の枠を持たせる。持たせないと枠付きより2px低い。
+       行の高さ：normal はフォント任せなので端末で変わり、共有だけアイコン（15px）に
+       押し上げられて他と食い違うことがある。アイコンより大きい値で決め打ちにする */
+    line-height:19px;
+    border-radius:20px;padding:9px 18px;text-decoration:none;border:1px solid transparent;cursor:pointer;
   }
   .overlay-actions a{background:var(--teal);color:#f1ede1;}
   /* .ghost は共有が主役のときのダウンロードなど、塗らずに枠線だけにする側 */
   .overlay-actions button,.overlay-actions .ghost{background:transparent;color:var(--ui-text);border:1px solid #4a4660;}
-  /* アプリでよくある共有ボタンに合わせて、文字の前に共有の記号を置く。
-     :not([hidden]) が要る。id で display を指定すると hidden が効かなくなるため */
-  #resultShare:not([hidden]){display:inline-flex;align-items:center;gap:7px;}
+  /* アプリでよくある共有ボタンに合わせて、文字の前に共有の記号を置く */
+  #resultShare{display:inline-flex;align-items:center;gap:7px;}
   #resultShare svg{width:15px;height:15px;flex:none;}
+  /* 共有ボタンと、その共有にしか効かないチェックをひとまとめにして、
+     ダウンロードや閉じるには関わらないことを囲いで示す。
+     チェックが出ないとき（メモが無いとき）はボタン1つなので囲わない。
+     :not([hidden]) が要る。class で display を指定すると hidden が効かなくなるため */
+  .share-group:not([hidden]){display:flex;flex-direction:column;align-items:center;gap:9px;}
+  .share-group:has(#shareCaptionRow:not([hidden])){
+    border:1px solid var(--ui-line);border-radius:16px;padding:10px 14px;}
+  /* 囲いが出ると、共有ボタンは枠と内側の余白のぶん（1+10px）だけ下がった位置に座る。
+     揃えたいのは囲いではなく共有ボタン自体なので、他のボタンも同じだけ下げる。
+     囲いの中の共有ボタンには効かないよう、直下の子だけを指す */
+  .overlay-actions:has(#shareCaptionRow:not([hidden]))>a,
+  .overlay-actions:has(#shareCaptionRow:not([hidden]))>button{margin-top:11px;}
+  #shareCaptionRow:not([hidden]){display:flex;align-items:center;gap:7px;
+    color:var(--ui-mut);font-size:12px;cursor:pointer;}
+  #shareCaptionRow input{accent-color:var(--blue);width:15px;height:15px;margin:0;}
   .overlay-card .share-error{color:#f0a08c;font-size:12px;margin:10px 0 0;}
   .overlay-card .share-error:empty{display:none;}
 </style>
@@ -311,9 +330,9 @@
       <li>枠をタップして写真を選びます。まとめて選べます</li>
       <li>写真の右下のボタンでトリミング、右上の <b>✕</b> で削除できます</li>
       <li>名前を入れます（必須）。アイコンと X の ID は任意です</li>
-      <li>メモは全角30文字 × 5行まで。空のままでも構いません<br>
-        1行が30文字を超えると自動で折り返され、その分だけ行を使います（入力欄の下に残りの行数が出ます）</li>
-      <li><b>作成</b>を押すと画像ができます。そのまま<b>共有</b>で送り先を選べます</li>
+      <li>メモは全角25文字 × 5行まで。空のままでも構いません<br>
+        1行が25文字を超えると自動で折り返され、その分だけ行を使います（入力欄の下に残りの行数が出ます）</li>
+      <li><b>作成</b>を押すと画像ができます。そのまま<b>共有</b>で送り先を選べます（メモとハッシュタグも一緒に渡せます）</li>
     </ol>
     <p>スマホは「共有」から、Xへの投稿、LINEやDiscordへの送信、端末への保存など、いつもの共有と同じように選べます。共有が出ない端末では、表示された画像を長押しして「写真に追加」で保存できます。</p>
   </details>
@@ -334,9 +353,9 @@
     </div>
     <p class="field-error" id="xidError" role="alert"></p>
     <button type="button" id="forgetBtn" class="forget-btn" hidden>この端末に覚えた名前とアイコンを消す</button>
-    <!-- maxlength は「文字数」で数えるので、半角だけの場合に備えて上限は半角ぶん（全角30文字×5行＝半角300文字）で取る。
+    <!-- maxlength は「文字数」で数えるので、半角だけの場合に備えて上限は半角ぶん（全角25文字×5行＝半角250文字）で取る。
          全角で書いた場合の上限は文字数カウンタと折り返しで示す -->
-    <textarea id="caption" maxlength="300" rows="3" placeholder="メモ（任意・1行 全角30文字 × 5行まで）"></textarea>
+    <textarea id="caption" maxlength="250" rows="3" placeholder="メモ（任意・1行 全角25文字 × 5行まで）"></textarea>
     <div class="counter" id="counter"></div>
   </div>
 
@@ -391,7 +410,10 @@
     <p id="shareNote" hidden>iPhoneは「ダウンロード」では写真に入りません。<b>共有</b>から「画像を保存」を選んでください。</p>
     <p id="saveNote" hidden>iPhoneの方：画像を<b>長押し</b>して「写真に追加」を選ぶと保存できます。</p>
     <div class="overlay-actions">
-      <button type="button" id="resultShare" class="primary" hidden><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3"/><path d="m8 7 4-4 4 4"/><path d="M5 12v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7"/></svg>共有</button>
+      <div class="share-group" id="shareGroup" hidden>
+        <button type="button" id="resultShare" class="primary"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3"/><path d="m8 7 4-4 4 4"/><path d="M5 12v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7"/></svg>共有</button>
+        <label id="shareCaptionRow" hidden><input type="checkbox" id="shareCaption" checked>メモも共有する</label>
+      </div>
       <a id="resultDownload" download="yonkoma.jpg">ダウンロード</a>
       <button id="resultClose">閉じる</button>
     </div>
@@ -412,10 +434,12 @@ const C = { paper:'#f2ece1', paperDim:'#e2dac9', ink:'#15131c', blue:'#1a7ff0', 
 // Xの上限4096px以内なので原寸が保持される。
 const OUTPUT = { w:2048, h:2048, label:'2048×2048' };
 
-// 本文の確保量。全角30文字×5行ぶんを常に空けておく。
+// 本文の確保量。全角25文字×5行ぶんを常に空けておく。
 // 文字が短くても空けたままにするので、参加者ごとに写真の大きさが変わらず、
 // ワールドに並べて展示したときに位置が揃う。
-const TEXT_COLS = 30, TEXT_LINES = 5;
+// 30文字ではなく25文字なのは、この本文をそのまま共有の文にも渡すため。Xは全角1文字を2として
+// 280まで数えるので、25×5行＝250に改行5とハッシュタグ16を足しても271で収まる。
+const TEXT_COLS = 25, TEXT_LINES = 5;
 const TEXT_CAPACITY = TEXT_COLS * TEXT_LINES;   // 全角換算の総量
 
 // レイアウトのプリセット。枚数と並びをまとめて選ぶ（Xの画像投稿の並びに合わせている）。
@@ -593,8 +617,8 @@ function metrics(){
   const gutter = Math.round(5*k);
   const areaW = W - outer*2;
 
-  // 字送りは全角28文字で紙幅の3分の2になる大きさのまま。折り返しは30文字なので、
-  // 1行いっぱいだと紙幅の約7割まで伸びる
+  // 字送りは全角28文字で紙幅の3分の2になる大きさのまま。折り返しは25文字なので、
+  // 1行いっぱいでも紙幅の6割ほどで、右の押印ぶんの空きが残る
   const textSize = Math.floor(areaW/42);
   const lineH = Math.round(textSize*1.6);
   // 上のバーはメモより大きく見せる。高さはアイコンが収まる大きさで決める
@@ -1234,13 +1258,28 @@ const resultShare = document.getElementById('resultShare');
 const shareNote = document.getElementById('shareNote');
 const saveNote = document.getElementById('saveNote');
 const shareError = document.getElementById('shareError');
+const shareCaption = document.getElementById('shareCaption');
+const shareCaptionRow = document.getElementById('shareCaptionRow');
+const shareGroup = document.getElementById('shareGroup');
 document.getElementById('resultClose').addEventListener('click', ()=> resultOverlay.classList.remove('open'));
 
 // ダウンロードでも共有でも同じ名前で渡す
 const OUT_NAME = 'yonkoma.jpg';
 // 画像に添える文。送り先がXなら投稿欄に、LINEなどなら本文に入る。
-// 名前もメモも画像に焼いてあるので、ここではハッシュタグだけ渡す。
-const SHARE_TEXT = BRAND;
+// 名前は上のバーで読めるので渡さない。メモは画像に焼いた行をそのまま渡すので、
+// 折り返しも5行で切った結果も画像と一致し、長さもXの上限に収まる（TEXT_COLS の注記）。
+function buildShareText(lines){
+  const body = lines.join('\n').trim();
+  return body ? body + '\n' + BRAND : BRAND;
+}
+// 作成のたびに、そのとき画像に焼いた本文から作り直す。
+// メモを共有するかの選択は、メモがあるときだけ出す（無ければ選ぶものが無い）。
+// 共有そのものが使えない端末では、囲いごと出ないので気にしなくていい。
+let shareText = BRAND;
+function updateShareText(){
+  shareText = buildShareText(metrics().lines);
+  shareCaptionRow.hidden = shareText === BRAND;
+}
 
 // dataURL から File を作る。iOS Safari は共有をタップの延長でしか開かないので、
 // fetch(dataUrl) のような非同期を挟まず同期で作る。
@@ -1270,16 +1309,18 @@ const IS_IOS = /iP(hone|ad|od)/.test(navigator.userAgent)
 // 共有が使えるならそれが主役。使えないなら従来どおりダウンロードが主役。
 // 案内文は要る人にだけ出す（iOS以外はボタンを見れば分かるので何も書かない）。
 let resultFile = null;
-resultShare.hidden = !CAN_SHARE_FILES;
+shareGroup.hidden = !CAN_SHARE_FILES;
 resultDownload.classList.toggle('ghost', CAN_SHARE_FILES);
 shareNote.hidden = !(IS_IOS && CAN_SHARE_FILES);
 saveNote.hidden = !(IS_IOS && !CAN_SHARE_FILES);
 
 resultShare.addEventListener('click', async ()=>{
   if(!resultFile) return;
+  // メモを共有しない選択なら、これまでどおりハッシュタグだけを渡す
+  const text = shareCaption.checked ? shareText : BRAND;
   // 文を受け取らない共有先もあるので、断られたら画像だけで開く
-  const withText = {files:[resultFile], text:SHARE_TEXT};
-  const data = SHARE_TEXT && navigator.canShare(withText) ? withText : {files:[resultFile]};
+  const withText = {files:[resultFile], text};
+  const data = text && navigator.canShare(withText) ? withText : {files:[resultFile]};
   shareError.textContent = '';
   try{
     await navigator.share(data);
@@ -1299,6 +1340,7 @@ createBtn.addEventListener('click', ()=>{
     return;
   }
   const dataUrl = compose();
+  updateShareText();
   resultImg.src = dataUrl;
   resultDownload.href = dataUrl;
   resultFile = CAN_SHARE_FILES ? dataUrlToFile(dataUrl, OUT_NAME) : null;
@@ -1544,13 +1586,52 @@ function selftest(){
   console.assert(probe.type === 'image/jpeg', '共有するFileの種類が違う', probe.type);
   console.assert(probe.size === 7, 'dataURLの中身がFileに移っていない', probe.size);
   // 共有ボタンは、この端末で画像を共有できるときだけ出す
-  console.assert(resultShare.hidden === !CAN_SHARE_FILES,
-    '共有ボタンの出し方が端末の対応と合っていない', resultShare.hidden, CAN_SHARE_FILES);
+  console.assert(shareGroup.hidden === !CAN_SHARE_FILES,
+    '共有ボタンの出し方が端末の対応と合っていない', shareGroup.hidden, CAN_SHARE_FILES);
+  // 3つのボタンの高さは揃える。塗りつぶす側だけ枠を消すと2px低くなるので、そこを見張る。
+  // 隠れていると寸法が取れないので、測る間だけ開けて元に戻す
+  const wasOpen = resultOverlay.classList.contains('open'), wasHidden = shareGroup.hidden;
+  resultOverlay.classList.add('open'); shareGroup.hidden = false;
+  const btnH = [resultShare, resultDownload, document.getElementById('resultClose')]
+    .map(el => Math.round(el.getBoundingClientRect().height));
+  shareGroup.hidden = wasHidden; if(!wasOpen) resultOverlay.classList.remove('open');
+  console.assert(new Set(btnH).size === 1,
+    '共有・ダウンロード・閉じるの高さが揃っていない', btnH);
   // 案内文はiOSのときだけ、しかも共有の有無でどちらか片方だけ
   console.assert(IS_IOS || (shareNote.hidden && saveNote.hidden),
     'iOS以外にも案内文が出ている');
   console.assert(!IS_IOS || (shareNote.hidden !== saveNote.hidden),
     'iOSで案内文が両方出ている、または両方消えている', shareNote.hidden, saveNote.hidden);
+
+  // 共有の文：画像に焼いた本文と同じで、Xの上限に収まるか。
+  // Xは 0x10FF までを1、それ以外を2として数えて280まで（細かい例外は多めに見積もる側に倒す）
+  const xWeight = s => [...s].reduce((n,ch)=> n + (ch.codePointAt(0) <= 0x10ff ? 1 : 2), 0);
+  captionInput.value = '';
+  updateShareText();
+  console.assert(shareCaptionRow.hidden, 'メモが無いのに「メモも共有する」が出ている');
+  console.assert(buildShareText(metrics().lines) === BRAND,
+    'メモが空なのに共有の文がハッシュタグだけになっていない', buildShareText(metrics().lines));
+  for(const [label, filler] of [['全角', 'あ'.repeat(TEXT_CAPACITY)], ['半角', 'a'.repeat(TEXT_CAPACITY*2)]]){
+    captionInput.value = filler;
+    const st = buildShareText(metrics().lines);
+    console.assert(st.startsWith(filler[0]), `${label}で埋めたメモが共有の文に入っていない`, st);
+    console.assert(st.endsWith(BRAND), `${label}のとき共有の文にハッシュタグが付いていない`, st);
+    console.assert(st.split('\n').slice(0,-1).join('\n') === metrics().lines.join('\n'),
+      `${label}のとき共有の文が画像の本文と食い違う`, st);
+    console.assert(xWeight(st) <= 280, `${label}で埋めるとXの上限を超える`, xWeight(st));
+  }
+  // メモがあれば選択を出す。共有ごと出ない端末では囲いの方で消えている
+  captionInput.value = 'テスト';
+  updateShareText();
+  console.assert(!shareCaptionRow.hidden, 'メモがあるのに「メモも共有する」が出ていない');
+  // 囲いのぶんの下げ幅。ここがずれると共有ボタンだけ他の2つより浮く
+  const gs = getComputedStyle(shareGroup);
+  const lift = parseFloat(gs.borderTopWidth) + parseFloat(gs.paddingTop);
+  console.assert(parseFloat(getComputedStyle(resultDownload).marginTop) === lift,
+    '囲いのぶんだけ下げる量がダウンロード側と合っていない', lift, getComputedStyle(resultDownload).marginTop);
+  console.assert(shareCaptionRow.parentElement === shareGroup,
+    '「メモも共有する」が共有ボタンと同じ囲いに入っていない');
+  captionInput.value = '';
 
   // XのIDの判定
   const xid = v =>{ xidInput.value = v; return xidProblem(); };

@@ -160,7 +160,7 @@
   .crop-frame u.v{top:0;bottom:0;width:1px;}
   .crop-frame u.h{left:0;right:0;height:1px;}
   .crop-hint{color:var(--ui-text);font-size:12px;margin:16px 0 0;text-align:center;}
-  .overlay-actions button.primary{background:var(--teal);color:#f1ede1;border:none;}
+  .overlay-actions button.primary{background:var(--teal);color:#f1ede1;border-color:transparent;}
 
   /* ミシン目 */
   .perf{position:absolute;border:0 dashed rgba(21,19,28,0.24);}
@@ -283,7 +283,8 @@
   .overlay-actions{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;align-items:center;margin-top:14px;}
   .overlay-actions a,.overlay-actions button{
     font-family:'Zen Kaku Gothic New',sans-serif;font-size:13px;
-    border-radius:20px;padding:9px 18px;text-decoration:none;border:none;cursor:pointer;
+    /* 塗る側も枠のぶんを取っておく。border:none にすると枠付きより2px低くなって高さが揃わない */
+    border-radius:20px;padding:9px 18px;text-decoration:none;border:1px solid transparent;cursor:pointer;
   }
   .overlay-actions a{background:var(--teal);color:#f1ede1;}
   /* .ghost は共有が主役のときのダウンロードなど、塗らずに枠線だけにする側 */
@@ -292,12 +293,14 @@
   #resultShare{display:inline-flex;align-items:center;gap:7px;}
   #resultShare svg{width:15px;height:15px;flex:none;}
   /* 共有ボタンと、その共有にしか効かないチェックをひとまとめにして、
-     ダウンロードや閉じるには関わらないことを囲いで示す。
+     ダウンロードや閉じるには関わらないことを見た目で示す。
+     ボタンの並びの高さを崩さないよう、チェックはボタンの下ではなく横に置き、
+     囲いは枠線ではなく一段沈んだ地の色にして上下の余白を取らない。
      チェックが出ないとき（メモが無いとき）はボタン1つなので囲わない。
      :not([hidden]) が要る。class で display を指定すると hidden が効かなくなるため */
-  .share-group:not([hidden]){display:flex;flex-direction:column;align-items:center;gap:9px;}
+  .share-group:not([hidden]){display:flex;align-items:center;}
   .share-group:has(#shareCaptionRow:not([hidden])){
-    border:1px solid var(--ui-line);border-radius:16px;padding:10px 14px;}
+    background:var(--ui-bg);border-radius:20px;padding-right:13px;gap:9px;}
   #shareCaptionRow:not([hidden]){display:flex;align-items:center;gap:7px;
     color:var(--ui-mut);font-size:12px;cursor:pointer;}
   #shareCaptionRow input{accent-color:var(--blue);width:15px;height:15px;margin:0;}
@@ -1578,6 +1581,15 @@ function selftest(){
   // 共有ボタンは、この端末で画像を共有できるときだけ出す
   console.assert(shareGroup.hidden === !CAN_SHARE_FILES,
     '共有ボタンの出し方が端末の対応と合っていない', shareGroup.hidden, CAN_SHARE_FILES);
+  // 3つのボタンの高さは揃える。塗りつぶす側だけ枠を消すと2px低くなるので、そこを見張る。
+  // 隠れていると寸法が取れないので、測る間だけ開けて元に戻す
+  const wasOpen = resultOverlay.classList.contains('open'), wasHidden = shareGroup.hidden;
+  resultOverlay.classList.add('open'); shareGroup.hidden = false;
+  const btnH = [resultShare, resultDownload, document.getElementById('resultClose')]
+    .map(el => Math.round(el.getBoundingClientRect().height));
+  shareGroup.hidden = wasHidden; if(!wasOpen) resultOverlay.classList.remove('open');
+  console.assert(new Set(btnH).size === 1,
+    '共有・ダウンロード・閉じるの高さが揃っていない', btnH);
   // 案内文はiOSのときだけ、しかも共有の有無でどちらか片方だけ
   console.assert(IS_IOS || (shareNote.hidden && saveNote.hidden),
     'iOS以外にも案内文が出ている');

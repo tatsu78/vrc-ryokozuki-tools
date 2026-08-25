@@ -161,9 +161,6 @@
   .crop-frame u.h{left:0;right:0;height:1px;}
   .crop-hint{color:var(--ui-text);font-size:12px;margin:16px 0 0;text-align:center;}
   .overlay-actions button.primary{background:var(--teal);color:#f1ede1;border:none;}
-  /* こちらのオーバーレイは紙のカードが無いので、ボタンの文字色を明るい側に合わせる */
-  #cropOverlay .overlay-actions button{color:var(--ui-text);border-color:#4a4660;}
-  #cropOverlay .overlay-actions button.primary{border-color:var(--teal);}
 
   /* ミシン目 */
   .perf{position:absolute;border:0 dashed rgba(21,19,28,0.24);}
@@ -260,12 +257,12 @@
   .stamp-btn:active{transform:rotate(-8deg) scale(0.94);}
   .stamp-btn.ready{background:var(--stamp);color:var(--paper);}
   .hint{text-align:center;color:var(--ui-mut);font-size:12px;margin-top:10px;}
-  /* 保存できない理由。押されるまでは出さない */
-  .save-error{margin:14px 0 0;text-align:center;}
-  .save-error span{
+  /* 作れない理由。押されるまでは出さない */
+  .create-error{margin:14px 0 0;text-align:center;}
+  .create-error span{
     display:block;color:#f0a08c;font-size:13px;line-height:1.7;
   }
-  .save-error span::before{content:'⚠ ';}
+  .create-error span::before{content:'⚠ ';}
   .inputs input.bad{border-color:var(--stamp);}
   /* 足りていない枠を赤い破線で示す */
   .grid.show-missing .cell:not(.has-img){outline-color:var(--stamp);outline-width:2px;}
@@ -278,9 +275,11 @@
     padding:24px;z-index:50;
   }
   .overlay.open{display:flex;}
-  .overlay-card{background:var(--paper);border-radius:8px;padding:16px;max-width:420px;width:100%;text-align:center;}
+  /* カードを紙の色にすると、紙で出来ている出力画像と地続きに見えて、
+     どこまでが画像なのか分からなくなる。カードは操作画面側の色で持つ */
+  .overlay-card{background:var(--ui-card);border-radius:8px;padding:16px;max-width:420px;width:100%;text-align:center;}
   .overlay-card img{width:100%;border-radius:4px;display:block;-webkit-touch-callout:default;}
-  .overlay-card p{color:var(--ink);font-size:13px;line-height:1.6;margin:14px 0 4px;}
+  .overlay-card p{color:var(--ui-text);font-size:13px;line-height:1.6;margin:14px 0 4px;}
   .overlay-actions{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:14px;}
   .overlay-actions a,.overlay-actions button{
     font-family:'Zen Kaku Gothic New',sans-serif;font-size:13px;
@@ -288,12 +287,12 @@
   }
   .overlay-actions a{background:var(--teal);color:#f1ede1;}
   /* .ghost は共有が主役のときのダウンロードなど、塗らずに枠線だけにする側 */
-  .overlay-actions button,.overlay-actions .ghost{background:transparent;color:var(--ink);border:1px solid #b8af95;}
+  .overlay-actions button,.overlay-actions .ghost{background:transparent;color:var(--ui-text);border:1px solid #4a4660;}
   /* アプリでよくある共有ボタンに合わせて、文字の前に共有の記号を置く。
      :not([hidden]) が要る。id で display を指定すると hidden が効かなくなるため */
   #resultShare:not([hidden]){display:inline-flex;align-items:center;gap:7px;}
   #resultShare svg{width:15px;height:15px;flex:none;}
-  .overlay-card .share-error{color:var(--stamp);font-size:12px;margin:10px 0 0;}
+  .overlay-card .share-error{color:#f0a08c;font-size:12px;margin:10px 0 0;}
   .overlay-card .share-error:empty{display:none;}
 </style>
 </head>
@@ -314,7 +313,7 @@
       <li>名前を入れます（必須）。アイコンと X の ID は任意です</li>
       <li>メモは全角30文字 × 5行まで。空のままでも構いません<br>
         1行が30文字を超えると自動で折り返され、その分だけ行を使います（入力欄の下に残りの行数が出ます）</li>
-      <li><b>保存</b>を押すと画像ができます。そのまま<b>共有</b>で送り先を選べます</li>
+      <li><b>作成</b>を押すと画像ができます。そのまま<b>共有</b>で送り先を選べます</li>
     </ol>
     <p>スマホは「共有」から、Xへの投稿、LINEやDiscordへの送信、端末への保存など、いつもの共有と同じように選べます。共有が出ない端末では、表示された画像を長押しして「写真に追加」で保存できます。</p>
   </details>
@@ -350,11 +349,11 @@
     <button class="mode-btn" data-mode="contain">全体を見せる</button>
   </div>
 
-  <button class="stamp-btn" id="downloadBtn">
-    保存
-    <small>DOWNLOAD</small>
+  <button class="stamp-btn" id="createBtn">
+    作成
+    <small>CREATE</small>
   </button>
-  <p class="save-error" id="saveError" role="alert"></p>
+  <p class="create-error" id="createError" role="alert"></p>
   <p class="hint"></p>
 </main>
 
@@ -389,8 +388,8 @@
 <div class="overlay" id="resultOverlay">
   <div class="overlay-card">
     <img id="resultImg" alt="合成した画像">
-    <p id="shareNote" hidden><b>共有</b>を押すと送り先を選べます。X を選べば画像を付けた投稿画面が開き、「画像を保存」なら端末に残ります。</p>
-    <p id="saveNote">iPhoneの方：画像を<b>長押し</b>して「写真に追加」を選ぶと保存できます。</p>
+    <p id="shareNote" hidden>iPhoneは「ダウンロード」では写真に入りません。<b>共有</b>から「画像を保存」を選んでください。</p>
+    <p id="saveNote" hidden>iPhoneの方：画像を<b>長押し</b>して「写真に追加」を選ぶと保存できます。</p>
     <div class="overlay-actions">
       <button type="button" id="resultShare" class="primary" hidden><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3"/><path d="m8 7 4-4 4 4"/><path d="M5 12v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7"/></svg>共有</button>
       <a id="resultDownload" download="yonkoma.jpg">ダウンロード</a>
@@ -452,7 +451,7 @@ const fileInput = document.getElementById('fileInput');
 const captionInput = document.getElementById('caption');
 const nameInput = document.getElementById('nameInput');
 const xidInput = document.getElementById('xidInput');
-const saveError = document.getElementById('saveError');
+const createError = document.getElementById('createError');
 const xidError = document.getElementById('xidError');
 // 押印に入れる集会名と、下の弧に入れる礼
 const STAMP_TEXT = 'VRC旅行好き集会';
@@ -476,7 +475,7 @@ const AVATAR_BLANK = '<svg viewBox="0 0 24 24" aria-hidden="true">'
 const avatarInput = document.getElementById('avatarInput');
 const avatarBtn = document.getElementById('avatarBtn');
 const forgetBtn = document.getElementById('forgetBtn');
-const downloadBtn = document.getElementById('downloadBtn');
+const createBtn = document.getElementById('createBtn');
 const layoutRow = document.getElementById('layoutRow');
 const counter = document.getElementById('counter');
 const hint = document.querySelector('.hint');
@@ -1200,8 +1199,8 @@ function xidProblem(){
   return '';
 }
 
-// 保存できない理由を並べる。空なら保存できる。
-function saveProblems(){
+// 作れない理由を並べる。空なら作れる。
+function createProblems(){
   const p = [];
   const missing = state.images.slice(0, countOf()).filter(i=>!i).length;
   if(missing) p.push(`写真があと${missing}枚必要です（${countOf()}枚のレイアウトを選んでいます）`);
@@ -1214,19 +1213,19 @@ function saveProblems(){
 // 押される前からエラーを出すと急かしているように見えるので、一度押されてから出す
 let showErrors = false;
 function updateStampState(){
-  const p = saveProblems();
-  downloadBtn.classList.toggle('ready', p.length === 0);
+  const p = createProblems();
+  createBtn.classList.toggle('ready', p.length === 0);
   if(showErrors && !p.length) showErrors = false;
-  saveError.innerHTML = showErrors ? p.map(t=>`<span>${t}</span>`).join('') : '';
+  createError.innerHTML = showErrors ? p.map(t=>`<span>${t}</span>`).join('') : '';
   nameInput.classList.toggle('bad', showErrors && !nameInput.value.trim());
   grid.classList.toggle('show-missing', showErrors);
-  // IDの誤りは「打った内容が間違っている」話なので、保存を押す前でもその場で出す
+  // IDの誤りは「打った内容が間違っている」話なので、作成を押す前でもその場で出す
   const x = xidProblem();
   xidError.textContent = x;
   xidInput.parentElement.classList.toggle('bad', !!x);
 }
 
-// -- 合成と保存・共有 ------------------------------------------------------
+// -- 合成と、共有・ダウンロード --------------------------------------------
 
 const resultOverlay = document.getElementById('resultOverlay');
 const resultImg = document.getElementById('resultImg');
@@ -1263,12 +1262,18 @@ const CAN_SHARE_FILES = (()=>{
   }catch(e){ return false; }
 })();
 
+// iOSのSafariはダウンロードしても写真アプリには入らない（ファイルアプリ行き）ので、
+// 共有から「画像を保存」を選ぶよう案内する。iPad は MacIntel を名乗るため触れる画面かで見分ける。
+const IS_IOS = /iP(hone|ad|od)/.test(navigator.userAgent)
+  || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
 // 共有が使えるならそれが主役。使えないなら従来どおりダウンロードが主役。
+// 案内文は要る人にだけ出す（iOS以外はボタンを見れば分かるので何も書かない）。
 let resultFile = null;
 resultShare.hidden = !CAN_SHARE_FILES;
 resultDownload.classList.toggle('ghost', CAN_SHARE_FILES);
-shareNote.hidden = !CAN_SHARE_FILES;
-saveNote.hidden = CAN_SHARE_FILES;
+shareNote.hidden = !(IS_IOS && CAN_SHARE_FILES);
+saveNote.hidden = !(IS_IOS && !CAN_SHARE_FILES);
 
 resultShare.addEventListener('click', async ()=>{
   if(!resultFile) return;
@@ -1285,12 +1290,12 @@ resultShare.addEventListener('click', async ()=>{
   }
 });
 
-downloadBtn.addEventListener('click', ()=>{
-  if(saveProblems().length){
+createBtn.addEventListener('click', ()=>{
+  if(createProblems().length){
     showErrors = true;
     updateStampState();
-    downloadBtn.animate([{transform:'rotate(-8deg) translateX(0)'},{transform:'rotate(-8deg) translateX(-4px)'},{transform:'rotate(-8deg) translateX(4px)'},{transform:'rotate(-8deg) translateX(0)'}],{duration:220});
-    saveError.scrollIntoView({block:'nearest', behavior:'smooth'});
+    createBtn.animate([{transform:'rotate(-8deg) translateX(0)'},{transform:'rotate(-8deg) translateX(-4px)'},{transform:'rotate(-8deg) translateX(4px)'},{transform:'rotate(-8deg) translateX(0)'}],{duration:220});
+    createError.scrollIntoView({block:'nearest', behavior:'smooth'});
     return;
   }
   const dataUrl = compose();
@@ -1520,11 +1525,11 @@ function selftest(){
     }
   }
 
-  // 保存できない条件をひと通り
+  // 作れない条件をひと通り
   state.layout = 'p4';
   const four = [fake(3000,2000),fake(3000,2000),fake(3000,2000),fake(3000,2000)];
-  const problems = (imgs, nm)=>{ state.images = imgs; nameInput.value = nm; return saveProblems(); };
-  console.assert(problems(four, 'たびっち').length === 0, '揃っているのに保存できない');
+  const problems = (imgs, nm)=>{ state.images = imgs; nameInput.value = nm; return createProblems(); };
+  console.assert(problems(four, 'たびっち').length === 0, '揃っているのに作成できない');
   console.assert(problems(four, '   ').length === 1, '空白だけの名前が通ってしまう');
   console.assert(problems([four[0],four[1],four[2],null], 'たびっち').length === 1, '写真不足が検出されない');
   console.assert(problems([four[0],four[1],four[2],null], '').length === 2, '不足が2件そろわない');
@@ -1541,6 +1546,11 @@ function selftest(){
   // 共有ボタンは、この端末で画像を共有できるときだけ出す
   console.assert(resultShare.hidden === !CAN_SHARE_FILES,
     '共有ボタンの出し方が端末の対応と合っていない', resultShare.hidden, CAN_SHARE_FILES);
+  // 案内文はiOSのときだけ、しかも共有の有無でどちらか片方だけ
+  console.assert(IS_IOS || (shareNote.hidden && saveNote.hidden),
+    'iOS以外にも案内文が出ている');
+  console.assert(!IS_IOS || (shareNote.hidden !== saveNote.hidden),
+    'iOSで案内文が両方出ている、または両方消えている', shareNote.hidden, saveNote.hidden);
 
   // XのIDの判定
   const xid = v =>{ xidInput.value = v; return xidProblem(); };

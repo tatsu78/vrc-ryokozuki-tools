@@ -280,7 +280,7 @@
   .overlay-card{background:var(--ui-card);border-radius:8px;padding:16px;max-width:420px;width:100%;text-align:center;}
   .overlay-card img{width:100%;border-radius:4px;display:block;-webkit-touch-callout:default;}
   .overlay-card p{color:var(--ui-text);font-size:13px;line-height:1.6;margin:14px 0 4px;}
-  .overlay-actions{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:14px;}
+  .overlay-actions{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;align-items:center;margin-top:14px;}
   .overlay-actions a,.overlay-actions button{
     font-family:'Zen Kaku Gothic New',sans-serif;font-size:13px;
     border-radius:20px;padding:9px 18px;text-decoration:none;border:none;cursor:pointer;
@@ -288,13 +288,18 @@
   .overlay-actions a{background:var(--teal);color:#f1ede1;}
   /* .ghost は共有が主役のときのダウンロードなど、塗らずに枠線だけにする側 */
   .overlay-actions button,.overlay-actions .ghost{background:transparent;color:var(--ui-text);border:1px solid #4a4660;}
-  /* アプリでよくある共有ボタンに合わせて、文字の前に共有の記号を置く。
-     :not([hidden]) が要る。id で display を指定すると hidden が効かなくなるため */
-  #resultShare:not([hidden]){display:inline-flex;align-items:center;gap:7px;}
+  /* アプリでよくある共有ボタンに合わせて、文字の前に共有の記号を置く */
+  #resultShare{display:inline-flex;align-items:center;gap:7px;}
   #resultShare svg{width:15px;height:15px;flex:none;}
-  /* 共有の文にメモを入れるかどうか。共有が使えて、メモがあるときだけ出す */
-  #shareCaptionRow:not([hidden]){display:flex;align-items:center;justify-content:center;gap:7px;
-    color:var(--ui-mut);font-size:12px;margin-top:14px;cursor:pointer;}
+  /* 共有ボタンと、その共有にしか効かないチェックをひとまとめにして、
+     ダウンロードや閉じるには関わらないことを囲いで示す。
+     チェックが出ないとき（メモが無いとき）はボタン1つなので囲わない。
+     :not([hidden]) が要る。class で display を指定すると hidden が効かなくなるため */
+  .share-group:not([hidden]){display:flex;flex-direction:column;align-items:center;gap:9px;}
+  .share-group:has(#shareCaptionRow:not([hidden])){
+    border:1px solid var(--ui-line);border-radius:16px;padding:10px 14px;}
+  #shareCaptionRow:not([hidden]){display:flex;align-items:center;gap:7px;
+    color:var(--ui-mut);font-size:12px;cursor:pointer;}
   #shareCaptionRow input{accent-color:var(--blue);width:15px;height:15px;margin:0;}
   .overlay-card .share-error{color:#f0a08c;font-size:12px;margin:10px 0 0;}
   .overlay-card .share-error:empty{display:none;}
@@ -394,9 +399,11 @@
     <img id="resultImg" alt="合成した画像">
     <p id="shareNote" hidden>iPhoneは「ダウンロード」では写真に入りません。<b>共有</b>から「画像を保存」を選んでください。</p>
     <p id="saveNote" hidden>iPhoneの方：画像を<b>長押し</b>して「写真に追加」を選ぶと保存できます。</p>
-    <label id="shareCaptionRow" hidden><input type="checkbox" id="shareCaption" checked>メモも文に入れる</label>
     <div class="overlay-actions">
-      <button type="button" id="resultShare" class="primary" hidden><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3"/><path d="m8 7 4-4 4 4"/><path d="M5 12v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7"/></svg>共有</button>
+      <div class="share-group" id="shareGroup" hidden>
+        <button type="button" id="resultShare" class="primary"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3"/><path d="m8 7 4-4 4 4"/><path d="M5 12v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7"/></svg>共有</button>
+        <label id="shareCaptionRow" hidden><input type="checkbox" id="shareCaption" checked>メモも共有する</label>
+      </div>
       <a id="resultDownload" download="yonkoma.jpg">ダウンロード</a>
       <button id="resultClose">閉じる</button>
     </div>
@@ -1243,6 +1250,7 @@ const saveNote = document.getElementById('saveNote');
 const shareError = document.getElementById('shareError');
 const shareCaption = document.getElementById('shareCaption');
 const shareCaptionRow = document.getElementById('shareCaptionRow');
+const shareGroup = document.getElementById('shareGroup');
 document.getElementById('resultClose').addEventListener('click', ()=> resultOverlay.classList.remove('open'));
 
 // ダウンロードでも共有でも同じ名前で渡す
@@ -1255,11 +1263,12 @@ function buildShareText(lines){
   return body ? body + '\n' + BRAND : BRAND;
 }
 // 作成のたびに、そのとき画像に焼いた本文から作り直す。
-// メモを入れるかの選択は、共有が使えて、そもそもメモがあるときだけ出す。
+// メモを共有するかの選択は、メモがあるときだけ出す（無ければ選ぶものが無い）。
+// 共有そのものが使えない端末では、囲いごと出ないので気にしなくていい。
 let shareText = BRAND;
 function updateShareText(){
   shareText = buildShareText(metrics().lines);
-  shareCaptionRow.hidden = !CAN_SHARE_FILES || shareText === BRAND;
+  shareCaptionRow.hidden = shareText === BRAND;
 }
 
 // dataURL から File を作る。iOS Safari は共有をタップの延長でしか開かないので、
@@ -1290,14 +1299,14 @@ const IS_IOS = /iP(hone|ad|od)/.test(navigator.userAgent)
 // 共有が使えるならそれが主役。使えないなら従来どおりダウンロードが主役。
 // 案内文は要る人にだけ出す（iOS以外はボタンを見れば分かるので何も書かない）。
 let resultFile = null;
-resultShare.hidden = !CAN_SHARE_FILES;
+shareGroup.hidden = !CAN_SHARE_FILES;
 resultDownload.classList.toggle('ghost', CAN_SHARE_FILES);
 shareNote.hidden = !(IS_IOS && CAN_SHARE_FILES);
 saveNote.hidden = !(IS_IOS && !CAN_SHARE_FILES);
 
 resultShare.addEventListener('click', async ()=>{
   if(!resultFile) return;
-  // メモを入れない選択なら、これまでどおりハッシュタグだけを渡す
+  // メモを共有しない選択なら、これまでどおりハッシュタグだけを渡す
   const text = shareCaption.checked ? shareText : BRAND;
   // 文を受け取らない共有先もあるので、断られたら画像だけで開く
   const withText = {files:[resultFile], text};
@@ -1567,8 +1576,8 @@ function selftest(){
   console.assert(probe.type === 'image/jpeg', '共有するFileの種類が違う', probe.type);
   console.assert(probe.size === 7, 'dataURLの中身がFileに移っていない', probe.size);
   // 共有ボタンは、この端末で画像を共有できるときだけ出す
-  console.assert(resultShare.hidden === !CAN_SHARE_FILES,
-    '共有ボタンの出し方が端末の対応と合っていない', resultShare.hidden, CAN_SHARE_FILES);
+  console.assert(shareGroup.hidden === !CAN_SHARE_FILES,
+    '共有ボタンの出し方が端末の対応と合っていない', shareGroup.hidden, CAN_SHARE_FILES);
   // 案内文はiOSのときだけ、しかも共有の有無でどちらか片方だけ
   console.assert(IS_IOS || (shareNote.hidden && saveNote.hidden),
     'iOS以外にも案内文が出ている');
@@ -1580,7 +1589,7 @@ function selftest(){
   const xWeight = s => [...s].reduce((n,ch)=> n + (ch.codePointAt(0) <= 0x10ff ? 1 : 2), 0);
   captionInput.value = '';
   updateShareText();
-  console.assert(shareCaptionRow.hidden, 'メモが無いのに「メモも文に入れる」が出ている');
+  console.assert(shareCaptionRow.hidden, 'メモが無いのに「メモも共有する」が出ている');
   console.assert(buildShareText(metrics().lines) === BRAND,
     'メモが空なのに共有の文がハッシュタグだけになっていない', buildShareText(metrics().lines));
   for(const [label, filler] of [['全角', 'あ'.repeat(TEXT_CAPACITY)], ['半角', 'a'.repeat(TEXT_CAPACITY*2)]]){
@@ -1592,11 +1601,12 @@ function selftest(){
       `${label}のとき共有の文が画像の本文と食い違う`, st);
     console.assert(xWeight(st) <= 280, `${label}で埋めるとXの上限を超える`, xWeight(st));
   }
-  // メモがあれば選択を出す（共有が使えない端末では出さない）
+  // メモがあれば選択を出す。共有ごと出ない端末では囲いの方で消えている
   captionInput.value = 'テスト';
   updateShareText();
-  console.assert(shareCaptionRow.hidden === !CAN_SHARE_FILES,
-    'メモの有無と端末の対応に対して「メモも文に入れる」の出し方が合っていない', shareCaptionRow.hidden, CAN_SHARE_FILES);
+  console.assert(!shareCaptionRow.hidden, 'メモがあるのに「メモも共有する」が出ていない');
+  console.assert(shareCaptionRow.parentElement === shareGroup,
+    '「メモも共有する」が共有ボタンと同じ囲いに入っていない');
   captionInput.value = '';
 
   // XのIDの判定

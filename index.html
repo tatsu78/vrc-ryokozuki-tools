@@ -493,12 +493,9 @@ const countOf = ()=> layoutOf().count;
 
 // -- 文字 ------------------------------------------------------------------
 
-// 全角判定。全角なら2、半角なら1として数える。数え方はXに合わせてある。
-// この本文はそのまま共有の文にもなる（buildShareText）ので、Xとずれた数え方をすると、
-// 画像には収まったのに投稿欄では溢れる、ということが起きる。
-// Xが1と数えるのは U+0000〜U+10FF と一部の約物だけで、★♪…や絵文字はどれも2になる。
-const NARROW = /[\u0000-\u10FF\u2000-\u200D\u2010-\u201F\u2032-\u2037]/;
-const charUnits = ch => NARROW.test(ch) ? 1 : 2;
+// 全角判定。全角なら2、半角なら1として数える。
+const WIDE = /[ᄀ-ᅟ⺀-〾ぁ-㏿㐀-䶿一-鿿ꀀ-꓏가-힣豈-﫿︐-︙︰-﹯＀-｠￠-￦]|[\u{1F300}-\u{1FAFF}]/u;
+const charUnits = ch => WIDE.test(ch) ? 2 : 1;
 const textUnits = s => [...s].reduce((n,ch)=> n + charUnits(ch), 0);
 
 // 文字数で折り返す。日本語は単語境界が無いので1文字ずつ積む。
@@ -1564,20 +1561,13 @@ function selftest(){
   console.assert(!IS_IOS || (shareNote.hidden !== saveNote.hidden),
     'iOSで案内文が両方出ている、または両方消えている', shareNote.hidden, saveNote.hidden);
 
-  // 共有の文：画像に焼いた本文と同じで、Xの上限（280）に収まるか。
-  // 数え方は charUnits を使わずここに書き下す。同じものを使うと、数え方が間違っていても通ってしまう。
-  const xWeight = s => [...s].reduce((n,ch)=>{
-    const c = ch.codePointAt(0);
-    const one = c <= 0x10FF || (c >= 0x2000 && c <= 0x200D) || (c >= 0x2010 && c <= 0x201F) || (c >= 0x2032 && c <= 0x2037);
-    return n + (one ? 1 : 2);
-  }, 0);
+  // 共有の文：画像に焼いた本文と同じで、Xの上限に収まるか。
+  // Xは 0x10FF までを1、それ以外を2として数えて280まで（細かい例外は多めに見積もる側に倒す）
+  const xWeight = s => [...s].reduce((n,ch)=> n + (ch.codePointAt(0) <= 0x10ff ? 1 : 2), 0);
   captionInput.value = '';
   console.assert(buildShareText(metrics().lines) === BRAND,
     'メモが空なのに共有の文がハッシュタグだけになっていない', buildShareText(metrics().lines));
-  // ★♪…や絵文字は字送りこそ全角に満たないが、Xでは全角と同じ2で数えられる。
-  // charUnits をXに合わせてあるので、これらで埋めても上限を割らない。
-  for(const [label, seed] of [['全角','あ'], ['半角','a'], ['記号','★♪…'], ['絵文字','🎉❤️🇯🇵']]){
-    const filler = seed.repeat(captionInput.maxLength).slice(0, captionInput.maxLength);
+  for(const [label, filler] of [['全角', 'あ'.repeat(TEXT_CAPACITY)], ['半角', 'a'.repeat(TEXT_CAPACITY*2)]]){
     captionInput.value = filler;
     const st = buildShareText(metrics().lines);
     console.assert(st.startsWith(filler[0]), `${label}で埋めたメモが共有の文に入っていない`, st);

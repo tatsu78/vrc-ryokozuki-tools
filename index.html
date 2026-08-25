@@ -511,8 +511,7 @@ function wrapText(text, maxUnits, maxLines, font, maxW){
 }
 
 // 名前とIDがハッシュタグにぶつかるときは、削らずに字を小さくして収める。
-// 小さくしすぎると読めないので下限を決め、そこから先は末尾の省略に任せる。
-const BAR_FONT_MIN = 0.62;
+// 下限は置かないので、長いほどどこまでも小さくなる。
 function fitBarFont(who, barFont, W, outer, avatarD){
   const gap = Math.round(barFont*0.45);
   let hashW = 0;
@@ -528,7 +527,7 @@ function fitBarFont(who, barFont, W, outer, avatarD){
   // 名前とIDの間の隙間は字と一緒に縮めないので、先に取り分けておく
   const room = avail - (who.name && who.xid ? gap : 0);
   if(need <= room) return barFont;
-  return Math.max(Math.round(barFont*BAR_FONT_MIN), Math.floor(barFont*room/need));
+  return Math.max(1, Math.floor(barFont*room/need));
 }
 
 // 小さくしても収まらない名前は末尾を省略する（IDとハッシュタグは削らない）

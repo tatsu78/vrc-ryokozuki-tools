@@ -292,6 +292,10 @@
      :not([hidden]) が要る。id で display を指定すると hidden が効かなくなるため */
   #resultShare:not([hidden]){display:inline-flex;align-items:center;gap:7px;}
   #resultShare svg{width:15px;height:15px;flex:none;}
+  /* 共有の文にメモを入れるかどうか。共有が使えて、メモがあるときだけ出す */
+  #shareCaptionRow:not([hidden]){display:flex;align-items:center;justify-content:center;gap:7px;
+    color:var(--ui-mut);font-size:12px;margin-top:14px;cursor:pointer;}
+  #shareCaptionRow input{accent-color:var(--blue);width:15px;height:15px;margin:0;}
   .overlay-card .share-error{color:#f0a08c;font-size:12px;margin:10px 0 0;}
   .overlay-card .share-error:empty{display:none;}
 </style>
@@ -313,7 +317,7 @@
       <li>名前を入れます（必須）。アイコンと X の ID は任意です</li>
       <li>メモは全角25文字 × 5行まで。空のままでも構いません<br>
         1行が25文字を超えると自動で折り返され、その分だけ行を使います（入力欄の下に残りの行数が出ます）</li>
-      <li><b>作成</b>を押すと画像ができます。そのまま<b>共有</b>で送り先を選べます（メモとハッシュタグも一緒に渡します）</li>
+      <li><b>作成</b>を押すと画像ができます。そのまま<b>共有</b>で送り先を選べます（メモとハッシュタグも一緒に渡せます）</li>
     </ol>
     <p>スマホは「共有」から、Xへの投稿、LINEやDiscordへの送信、端末への保存など、いつもの共有と同じように選べます。共有が出ない端末では、表示された画像を長押しして「写真に追加」で保存できます。</p>
   </details>
@@ -390,6 +394,7 @@
     <img id="resultImg" alt="合成した画像">
     <p id="shareNote" hidden>iPhoneは「ダウンロード」では写真に入りません。<b>共有</b>から「画像を保存」を選んでください。</p>
     <p id="saveNote" hidden>iPhoneの方：画像を<b>長押し</b>して「写真に追加」を選ぶと保存できます。</p>
+    <label id="shareCaptionRow" hidden><input type="checkbox" id="shareCaption" checked>メモも文に入れる</label>
     <div class="overlay-actions">
       <button type="button" id="resultShare" class="primary" hidden><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3"/><path d="m8 7 4-4 4 4"/><path d="M5 12v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7"/></svg>共有</button>
       <a id="resultDownload" download="yonkoma.jpg">ダウンロード</a>
@@ -1236,6 +1241,8 @@ const resultShare = document.getElementById('resultShare');
 const shareNote = document.getElementById('shareNote');
 const saveNote = document.getElementById('saveNote');
 const shareError = document.getElementById('shareError');
+const shareCaption = document.getElementById('shareCaption');
+const shareCaptionRow = document.getElementById('shareCaptionRow');
 document.getElementById('resultClose').addEventListener('click', ()=> resultOverlay.classList.remove('open'));
 
 // ダウンロードでも共有でも同じ名前で渡す
@@ -1247,8 +1254,13 @@ function buildShareText(lines){
   const body = lines.join('\n').trim();
   return body ? body + '\n' + BRAND : BRAND;
 }
-// 作成のたびに、そのとき画像に焼いた本文から作り直す
+// 作成のたびに、そのとき画像に焼いた本文から作り直す。
+// メモを入れるかの選択は、共有が使えて、そもそもメモがあるときだけ出す。
 let shareText = BRAND;
+function updateShareText(){
+  shareText = buildShareText(metrics().lines);
+  shareCaptionRow.hidden = !CAN_SHARE_FILES || shareText === BRAND;
+}
 
 // dataURL から File を作る。iOS Safari は共有をタップの延長でしか開かないので、
 // fetch(dataUrl) のような非同期を挟まず同期で作る。
@@ -1285,9 +1297,11 @@ saveNote.hidden = !(IS_IOS && !CAN_SHARE_FILES);
 
 resultShare.addEventListener('click', async ()=>{
   if(!resultFile) return;
+  // メモを入れない選択なら、これまでどおりハッシュタグだけを渡す
+  const text = shareCaption.checked ? shareText : BRAND;
   // 文を受け取らない共有先もあるので、断られたら画像だけで開く
-  const withText = {files:[resultFile], text:shareText};
-  const data = shareText && navigator.canShare(withText) ? withText : {files:[resultFile]};
+  const withText = {files:[resultFile], text};
+  const data = text && navigator.canShare(withText) ? withText : {files:[resultFile]};
   shareError.textContent = '';
   try{
     await navigator.share(data);
@@ -1307,7 +1321,7 @@ createBtn.addEventListener('click', ()=>{
     return;
   }
   const dataUrl = compose();
-  shareText = buildShareText(metrics().lines);
+  updateShareText();
   resultImg.src = dataUrl;
   resultDownload.href = dataUrl;
   resultFile = CAN_SHARE_FILES ? dataUrlToFile(dataUrl, OUT_NAME) : null;
@@ -1565,6 +1579,8 @@ function selftest(){
   // Xは 0x10FF までを1、それ以外を2として数えて280まで（細かい例外は多めに見積もる側に倒す）
   const xWeight = s => [...s].reduce((n,ch)=> n + (ch.codePointAt(0) <= 0x10ff ? 1 : 2), 0);
   captionInput.value = '';
+  updateShareText();
+  console.assert(shareCaptionRow.hidden, 'メモが無いのに「メモも文に入れる」が出ている');
   console.assert(buildShareText(metrics().lines) === BRAND,
     'メモが空なのに共有の文がハッシュタグだけになっていない', buildShareText(metrics().lines));
   for(const [label, filler] of [['全角', 'あ'.repeat(TEXT_CAPACITY)], ['半角', 'a'.repeat(TEXT_CAPACITY*2)]]){
@@ -1576,6 +1592,11 @@ function selftest(){
       `${label}のとき共有の文が画像の本文と食い違う`, st);
     console.assert(xWeight(st) <= 280, `${label}で埋めるとXの上限を超える`, xWeight(st));
   }
+  // メモがあれば選択を出す（共有が使えない端末では出さない）
+  captionInput.value = 'テスト';
+  updateShareText();
+  console.assert(shareCaptionRow.hidden === !CAN_SHARE_FILES,
+    'メモの有無と端末の対応に対して「メモも文に入れる」の出し方が合っていない', shareCaptionRow.hidden, CAN_SHARE_FILES);
   captionInput.value = '';
 
   // XのIDの判定

@@ -280,7 +280,7 @@
   .overlay-card{background:var(--ui-card);border-radius:8px;padding:16px;max-width:420px;width:100%;text-align:center;}
   .overlay-card img{width:100%;border-radius:4px;display:block;-webkit-touch-callout:default;}
   .overlay-card p{color:var(--ui-text);font-size:13px;line-height:1.6;margin:14px 0 4px;}
-  .overlay-actions{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;align-items:center;margin-top:14px;}
+  .overlay-actions{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;align-items:flex-start;margin-top:14px;}
   .overlay-actions a,.overlay-actions button{
     font-family:'Zen Kaku Gothic New',sans-serif;font-size:13px;
     /* 3つとも同じ高さにするための2つ。
@@ -303,6 +303,11 @@
   .share-group:not([hidden]){display:flex;flex-direction:column;align-items:center;gap:9px;}
   .share-group:has(#shareCaptionRow:not([hidden])){
     border:1px solid var(--ui-line);border-radius:16px;padding:10px 14px;}
+  /* 囲いが出ると、共有ボタンは枠と内側の余白のぶん（1+10px）だけ下がった位置に座る。
+     揃えたいのは囲いではなく共有ボタン自体なので、他のボタンも同じだけ下げる。
+     囲いの中の共有ボタンには効かないよう、直下の子だけを指す */
+  .overlay-actions:has(#shareCaptionRow:not([hidden]))>a,
+  .overlay-actions:has(#shareCaptionRow:not([hidden]))>button{margin-top:11px;}
   #shareCaptionRow:not([hidden]){display:flex;align-items:center;gap:7px;
     color:var(--ui-mut);font-size:12px;cursor:pointer;}
   #shareCaptionRow input{accent-color:var(--blue);width:15px;height:15px;margin:0;}
@@ -1619,6 +1624,11 @@ function selftest(){
   captionInput.value = 'テスト';
   updateShareText();
   console.assert(!shareCaptionRow.hidden, 'メモがあるのに「メモも共有する」が出ていない');
+  // 囲いのぶんの下げ幅。ここがずれると共有ボタンだけ他の2つより浮く
+  const gs = getComputedStyle(shareGroup);
+  const lift = parseFloat(gs.borderTopWidth) + parseFloat(gs.paddingTop);
+  console.assert(parseFloat(getComputedStyle(resultDownload).marginTop) === lift,
+    '囲いのぶんだけ下げる量がダウンロード側と合っていない', lift, getComputedStyle(resultDownload).marginTop);
   console.assert(shareCaptionRow.parentElement === shareGroup,
     '「メモも共有する」が共有ボタンと同じ囲いに入っていない');
   captionInput.value = '';

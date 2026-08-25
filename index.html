@@ -281,13 +281,16 @@
   .overlay-card{background:var(--paper);border-radius:8px;padding:16px;max-width:420px;width:100%;text-align:center;}
   .overlay-card img{width:100%;border-radius:4px;display:block;-webkit-touch-callout:default;}
   .overlay-card p{color:var(--ink);font-size:13px;line-height:1.6;margin:14px 0 4px;}
-  .overlay-actions{display:flex;gap:10px;justify-content:center;margin-top:14px;}
+  .overlay-actions{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:14px;}
   .overlay-actions a,.overlay-actions button{
     font-family:'Zen Kaku Gothic New',sans-serif;font-size:13px;
     border-radius:20px;padding:9px 18px;text-decoration:none;border:none;cursor:pointer;
   }
   .overlay-actions a{background:var(--teal);color:#f1ede1;}
-  .overlay-actions button{background:transparent;color:var(--ink);border:1px solid #b8af95;}
+  /* .ghost は共有が主役のときのダウンロードなど、塗らずに枠線だけにする側 */
+  .overlay-actions button,.overlay-actions .ghost{background:transparent;color:var(--ink);border:1px solid #b8af95;}
+  .overlay-card .share-error{color:var(--stamp);font-size:12px;margin:10px 0 0;}
+  .overlay-card .share-error:empty{display:none;}
 </style>
 </head>
 <body>
@@ -307,9 +310,9 @@
       <li>名前を入れます（必須）。アイコンと X の ID は任意です</li>
       <li>メモは全角30文字 × 5行まで。空のままでも構いません<br>
         1行が30文字を超えると自動で折り返され、その分だけ行を使います（入力欄の下に残りの行数が出ます）</li>
-      <li><b>保存</b>を押すと画像ができます</li>
+      <li><b>保存</b>を押すと画像ができます。そのまま X に投稿できます</li>
     </ol>
-    <p>iPhone の方は、表示された画像を長押しして「写真に追加」で保存できます。</p>
+    <p>スマホは<b>共有</b>から X を選ぶと、画像を付けた投稿画面がそのまま開きます（写真アプリへの保存も同じところから）。共有が出ない端末では、表示された画像を長押しして「写真に追加」で保存できます。</p>
   </details>
 
   <div class="panel-frame">
@@ -382,11 +385,15 @@
 <div class="overlay" id="resultOverlay">
   <div class="overlay-card">
     <img id="resultImg" alt="合成した画像">
-    <p>iPhoneの方：画像を<b>長押し</b>して「写真に追加」を選ぶと保存できます。</p>
+    <p id="shareNote" hidden><b>共有</b>から X を選ぶと、画像を付けた投稿画面が開きます（写真アプリへの保存も同じところから）。「Xを開く」は文だけなので、画像はご自身で添えてください。</p>
+    <p id="saveNote">iPhoneの方：画像を<b>長押し</b>して「写真に追加」を選ぶと保存できます。「Xを開く」は投稿画面を開くだけなので、保存した画像を添えてください。</p>
     <div class="overlay-actions">
+      <button type="button" id="resultShare" class="primary" hidden>共有</button>
       <a id="resultDownload" download="yonkoma.jpg">ダウンロード</a>
+      <a id="resultIntent" class="ghost" target="_blank" rel="noopener">Xを開く</a>
       <button id="resultClose">閉じる</button>
     </div>
+    <p class="share-error" id="shareError" role="alert"></p>
   </div>
 </div>
 
@@ -1192,12 +1199,68 @@ function updateStampState(){
   xidInput.parentElement.classList.toggle('bad', !!x);
 }
 
-// -- 合成と保存 ------------------------------------------------------------
+// -- 合成と保存・共有 ------------------------------------------------------
 
 const resultOverlay = document.getElementById('resultOverlay');
 const resultImg = document.getElementById('resultImg');
 const resultDownload = document.getElementById('resultDownload');
+const resultShare = document.getElementById('resultShare');
+const resultIntent = document.getElementById('resultIntent');
+const shareNote = document.getElementById('shareNote');
+const saveNote = document.getElementById('saveNote');
+const shareError = document.getElementById('shareError');
 document.getElementById('resultClose').addEventListener('click', ()=> resultOverlay.classList.remove('open'));
+
+// ダウンロードでも共有でも同じ名前で渡す
+const OUT_NAME = 'yonkoma.jpg';
+// 投稿欄にあらかじめ入れておく文。名前もメモも画像に焼いてあるので繰り返さない
+const SHARE_TEXT = BRAND;
+// 画像を添えずに文だけで投稿画面を開くURL。Xのウェブ用の窓口は画像を受け取れないので、
+// 共有シートが無い端末（PCのブラウザなど）で「せめて文とタグだけ入れておく」ための道。
+const intentUrl = ()=> 'https://x.com/intent/post?text=' + encodeURIComponent(SHARE_TEXT);
+
+// dataURL から File を作る。iOS Safari は共有をタップの延長でしか開かないので、
+// fetch(dataUrl) のような非同期を挟まず同期で作る。
+function dataUrlToFile(dataUrl, name){
+  const head = dataUrl.slice(0, dataUrl.indexOf(','));
+  const type = head.slice(head.indexOf(':') + 1, head.indexOf(';'));
+  const bin = atob(dataUrl.slice(dataUrl.indexOf(',') + 1));
+  const bytes = new Uint8Array(bin.length);
+  for(let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new File([bytes], name, {type});
+}
+
+// この端末が「画像そのもの」を共有できるか。ファイルを渡さない canShare() は当てにならないので、
+// 1バイトのJPEGで実際に訊く。Firefox や古いiOSはここで false になり、ダウンロードだけが出る。
+const CAN_SHARE_FILES = (()=>{
+  try{
+    return !!(navigator.canShare && navigator.share
+      && navigator.canShare({files:[new File([new Uint8Array(1)], OUT_NAME, {type:'image/jpeg'})]}));
+  }catch(e){ return false; }
+})();
+
+// 共有が使えるならそれが主役。使えないなら従来どおりダウンロードが主役。
+let resultFile = null;
+resultIntent.href = intentUrl();
+resultShare.hidden = !CAN_SHARE_FILES;
+resultDownload.classList.toggle('ghost', CAN_SHARE_FILES);
+shareNote.hidden = !CAN_SHARE_FILES;
+saveNote.hidden = CAN_SHARE_FILES;
+
+resultShare.addEventListener('click', async ()=>{
+  if(!resultFile) return;
+  // 文を受け取らない共有先もあるので、断られたら画像だけで開く
+  const withText = {files:[resultFile], text:SHARE_TEXT};
+  const data = SHARE_TEXT && navigator.canShare(withText) ? withText : {files:[resultFile]};
+  shareError.textContent = '';
+  try{
+    await navigator.share(data);
+  }catch(err){
+    // 共有シートを閉じただけ（AbortError）は失敗ではないので何も出さない
+    if(err && err.name === 'AbortError') return;
+    shareError.textContent = '共有できませんでした。ダウンロードから保存してください。';
+  }
+});
 
 downloadBtn.addEventListener('click', ()=>{
   if(saveProblems().length){
@@ -1210,6 +1273,8 @@ downloadBtn.addEventListener('click', ()=>{
   const dataUrl = compose();
   resultImg.src = dataUrl;
   resultDownload.href = dataUrl;
+  resultFile = CAN_SHARE_FILES ? dataUrlToFile(dataUrl, OUT_NAME) : null;
+  shareError.textContent = '';
   resultOverlay.classList.add('open');
 });
 
@@ -1434,6 +1499,16 @@ function selftest(){
     '不足枚数が文言に出ていない', problems([four[0],four[1],four[2],null], 'x')[0]);
   state.layout = 'p2';
   console.assert(problems([four[0],four[1],null,null], 'x').length === 0, '2枚レイアウトで後ろの空きが不足扱いになっている');
+
+  // 共有まわり：dataURLの中身がFileに移っているか、Xの投稿URLに文が乗っているか
+  const probe = dataUrlToFile('data:image/jpeg;base64,' + btoa('yonkoma'), OUT_NAME);
+  console.assert(probe.name === OUT_NAME, '共有するFileの名前が違う', probe.name);
+  console.assert(probe.type === 'image/jpeg', '共有するFileの種類が違う', probe.type);
+  console.assert(probe.size === 7, 'dataURLの中身がFileに移っていない', probe.size);
+  console.assert(intentUrl() === 'https://x.com/intent/post?text=' + encodeURIComponent(SHARE_TEXT),
+    'Xの投稿URLの組み立てが違う', intentUrl());
+  console.assert(!SHARE_TEXT || decodeURIComponent(intentUrl().split('text=')[1]) === SHARE_TEXT,
+    'ハッシュタグがそのままURLに乗っていない', intentUrl());
 
   // XのIDの判定
   const xid = v =>{ xidInput.value = v; return xidProblem(); };

@@ -293,14 +293,12 @@
   #resultShare{display:inline-flex;align-items:center;gap:7px;}
   #resultShare svg{width:15px;height:15px;flex:none;}
   /* 共有ボタンと、その共有にしか効かないチェックをひとまとめにして、
-     ダウンロードや閉じるには関わらないことを見た目で示す。
-     ボタンの並びの高さを崩さないよう、チェックはボタンの下ではなく横に置き、
-     囲いは枠線ではなく一段沈んだ地の色にして上下の余白を取らない。
+     ダウンロードや閉じるには関わらないことを囲いで示す。
      チェックが出ないとき（メモが無いとき）はボタン1つなので囲わない。
      :not([hidden]) が要る。class で display を指定すると hidden が効かなくなるため */
-  .share-group:not([hidden]){display:flex;align-items:center;}
+  .share-group:not([hidden]){display:flex;flex-direction:column;align-items:center;gap:9px;}
   .share-group:has(#shareCaptionRow:not([hidden])){
-    background:var(--ui-bg);border-radius:20px;padding-right:13px;gap:9px;}
+    border:1px solid var(--ui-line);border-radius:16px;padding:10px 14px;}
   #shareCaptionRow:not([hidden]){display:flex;align-items:center;gap:7px;
     color:var(--ui-mut);font-size:12px;cursor:pointer;}
   #shareCaptionRow input{accent-color:var(--blue);width:15px;height:15px;margin:0;}

@@ -319,7 +319,7 @@
   <div class="inputs">
     <div class="who-row">
       <button type="button" id="avatarBtn" class="avatar-btn" title="アイコンを選ぶ（任意）" aria-label="アイコンを選ぶ（任意）"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.2" r="4.2"/><path d="M3.6 22a8.4 8.4 0 0 1 16.8 0z"/></svg></button>
-      <input id="nameInput" type="text" maxlength="20" placeholder="名前（必須）">
+      <input id="nameInput" type="text" maxlength="40" placeholder="名前（必須）">
       <div class="id-field">
         <span aria-hidden="true">@</span>
         <input id="xidInput" type="text" maxlength="15" placeholder="X の ID（任意）"
@@ -1412,6 +1412,16 @@ function selftest(){
   const mz = metrics();
   console.assert(mz.lines.length === mz.maxLines,
     `全角で上限まで書いても${mz.maxLines}行に届かない`, mz.lines.length, mz.maxLines);
+
+  // 名前とIDの上限。バーは字を小さくして収めるので、上限は「収まるか」ではなく
+  // 「小さくなりすぎて読めなくならないか」で決まる。
+  captionInput.value = '';
+  nameInput.value = 'あ'.repeat(nameInput.maxLength);
+  xidInput.value = 'a'.repeat(xidInput.maxLength);
+  const mb = metrics();
+  console.assert(mb.whoFont >= mb.barFont*0.45,
+    '名前とIDを上限まで入れるとバーの字が小さくなりすぎる', mb.whoFont, mb.barFont);
+  nameInput.value = ''; xidInput.value = '';
 
   // ミシン目と本文の位置がレイアウトによらず同じか（並べたときに横一線に揃うこと）
   captionInput.value = '';

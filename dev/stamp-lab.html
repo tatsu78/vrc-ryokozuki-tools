@@ -1,0 +1,377 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>押印の検討 | よんコマ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700;900&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+ body{background:#f2ece1;margin:0;padding:20px 20px 60px;color:#15131c;
+      font:500 15px "Zen Kaku Gothic New",sans-serif;}
+ h1{font-size:20px;margin:0 0 6px;}
+ h2{font-size:16px;margin:34px 0 4px;border-top:2px solid #15131c;padding-top:10px;}
+ p.note{color:#6d6757;font-size:13px;line-height:1.8;max-width:760px;margin:6px 0 14px;}
+ .row{display:flex;flex-wrap:wrap;gap:16px;}
+ figure{margin:0;text-align:center;width:300px;}
+ canvas{width:300px;height:300px;display:block;}
+ figcaption{margin-top:2px;font-weight:700;font-size:13px;}
+ figcaption span{display:block;font-weight:400;font-size:12px;color:#8a836e;line-height:1.5;}
+ .live{display:flex;gap:22px;align-items:center;flex-wrap:wrap;
+       background:#e8e1d3;border-radius:10px;padding:16px;max-width:760px;}
+ .live input[type=range]{width:320px;}
+ .live code{background:#f2ece1;padding:2px 6px;border-radius:4px;font-size:14px;}
+ .live dl{margin:0;font-size:13px;color:#6d6757;display:grid;
+          grid-template-columns:auto auto;gap:2px 12px;}
+ .live dt{font-weight:700;color:#15131c;} .live dd{margin:0;}
+ mark{background:#ffe680;padding:0 4px;border-radius:3px;}
+</style>
+</head>
+<body>
+
+<h1>押印の検討</h1>
+<p class="note">
+  <code>index.html</code> の <code>drawStampArt()</code> を決めるために作った検討用のページ。
+  ここは配信されるが誰も踏まないので、案を捨てずに残しておくための置き場として使う。
+  <strong>本体ではない</strong>ので、直しても出力は変わらない。<br>
+  採用したのは <mark>P12 の骨格 ＋ 下弧に英文 ＋ t=0.33</mark>。
+</p>
+
+<h2>1. 採用案の振り分け（t）を動かす</h2>
+<p class="note">
+  A（地球を大きく・日付は控えめ）と B（地球を上に逃がして日付を最大に）を線形で混ぜている。
+  <code>index.html</code> の <code>STAMP_BALANCE</code> がこの t。上げるほど日付が大きくなるが、
+  中身の塊ごと上に寄るので下の余白が増える。
+</p>
+<div class="live">
+  <canvas id="liveC" width="560" height="560" style="width:260px;height:260px"></canvas>
+  <div>
+    <p style="margin:0 0 8px">STAMP_BALANCE = <code id="tVal">0.33</code></p>
+    <input type="range" id="tRange" min="0" max="1" step="0.01" value="0.33">
+    <dl id="tInfo"></dl>
+  </div>
+</div>
+
+<h2>2. 骨格の案（円形・3要素だけの縛りで）</h2>
+<p class="note">
+  必要な要素を「集会名・日付・英文の礼・円形」だけにして振った案。
+  P12 が採用形。カスレを乗せる前提だと、線が細い案（P11）は掠れて途切れるので不利。
+  出力上の押印は直径390pxしかないので、<code>0.02r</code> を切る線は潰れる。
+</p>
+<div class="row" id="rowShape"></div>
+
+<h2>3. 上の弧の字間</h2>
+<p class="note">
+  <code>V</code>=0.64em / <code>R</code>=0.64em / <code>C</code>=0.67em に対して和文は 1.00em。
+  等間隔で送ると VRC だけ字間が 0.42em、和文は 0.06em と7倍ひらく。1字ずつ実測して送り、
+  <code>track</code> で一定の空きを足すのが正解。採用は 0.10em。
+</p>
+<div class="row" id="rowTrack"></div>
+
+<h2>4. 英文の文言</h2>
+<p class="note">
+  下の弧は 90° を超えると端が円の横腹まで上がってきて据わりが悪くなる。78° の2つが素直。
+</p>
+<div class="row" id="rowWord"></div>
+
+<h2>5. 弧を枠に寄せるかどうか</h2>
+<p class="note">
+  日本のイミグレのスタンプは弧の文字が枠のすぐ内側にある。半径で位置を持つと字を
+  大きくしたとき枠に食い込むので、「字の外側がどこまで届いてよいか」（<code>STAMP_EDGE</code>）で
+  持ち、字の大きさから半径を逆算している。寄せると中央が空くので、日付と地球も大きくできる。
+</p>
+<div class="row" id="rowEdge"></div>
+
+<h2>6. 没にした方向（記録用）</h2>
+<p class="note">
+  円の中では上に置くほど<strong>弦</strong>が短くなるので、長い横文字を直線で置くと弧より小さくなる。
+  「集会名を大きくしたい」と「直線にしたい」は両立しない。地球（＝将来のロゴ枠）を捨てて
+  中央に持ってくれば直線でも大きくできる、というのが D 案。
+</p>
+<div class="row" id="rowDead"></div>
+
+<script>
+const BLUE='#1a7ff0', TEXT='VRC旅行好き集会', EN='THANKS FOR SHARING';
+const TODAY = new Date().toLocaleDateString('sv-SE').replace(/-/g,'.');
+const FONT=(w,s)=>`${w} ${s}px "Zen Kaku Gothic New", sans-serif`;
+const MONO=(s)=>`700 ${s}px "Space Grotesk", sans-serif`;
+const PX=560;
+
+// ---- index.html と同じ部品 ----------------------------------------------
+const STAMP_EDGE=0.875, OUT_JP=0.48, OUT_EN=0.36;
+const A={gy:-0.11, gr:0.25,  dy:0.44, dw:1.25, en:0.085};
+const B={gy:-0.32, gr:0.175, dy:0.16, dw:1.50, en:0.090};
+
+// 送りは1字ずつ実測。bottom のときは字を外向きに置く
+function arcText(ctx,text,radius,size,track,bottom){
+  const chars=[...text];
+  const w=chars.map(ch=>ctx.measureText(ch).width+size*track);
+  const total=w.reduce((a,b)=>a+b,0);
+  let acc=-total/2;
+  chars.forEach((ch,i)=>{
+    const mid=acc+w[i]/2; acc+=w[i];
+    ctx.save();
+    if(bottom){ ctx.rotate(Math.PI-mid/radius); ctx.translate(0,-radius); ctx.rotate(Math.PI); }
+    else      { ctx.rotate(mid/radius);         ctx.translate(0,-radius); }
+    ctx.fillText(ch,0,0); ctx.restore();
+  });
+  return total/radius;                       // 使った角度（ラジアン）
+}
+function arcTop(ctx,text,edge,size,track){
+  ctx.font=FONT(900,size); ctx.textAlign='center'; ctx.textBaseline='middle';
+  return arcText(ctx,text,edge-size*OUT_JP,size,track==null?0.10:track,false);
+}
+function arcBottom(ctx,text,edge,size,track){
+  ctx.font=MONO(size); ctx.textAlign='center'; ctx.textBaseline='middle';
+  return arcText(ctx,text,edge-size*OUT_EN,size,track==null?0.18:track,true);
+}
+// 直す前のやり方（等間隔送り）。比較用に残す
+function arcTopEven(ctx,text,edge,size){
+  const chars=[...text], radius=edge-size*OUT_JP;
+  ctx.font=FONT(900,size); ctx.textAlign='center'; ctx.textBaseline='middle';
+  const step=size*1.06/radius, spread=step*(chars.length-1);
+  chars.forEach((ch,i)=>{ctx.save();ctx.rotate(-spread/2+step*i);ctx.translate(0,-radius);
+    ctx.fillText(ch,0,0);ctx.restore();});
+  return spread;
+}
+function fitLine(ctx,text,font,y,maxW){
+  ctx.font=font(100);
+  const s=maxW/ctx.measureText(text).width*100;
+  ctx.font=font(s); ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.fillText(text,0,y); return s;
+}
+function ring(ctx,r,lw,rad,dash){
+  ctx.save(); if(dash) ctx.setLineDash(dash);
+  ctx.lineWidth=lw==null?r*0.05:lw;
+  ctx.beginPath(); ctx.arc(0,0,rad==null?r*0.945:rad,0,Math.PI*2); ctx.stroke(); ctx.restore();
+}
+function globe(ctx,r,cy,gr){
+  ctx.lineWidth=r*0.042; ctx.beginPath(); ctx.arc(0,cy,gr,0,Math.PI*2); ctx.stroke();
+  ctx.lineWidth=r*0.026; ctx.beginPath(); ctx.ellipse(0,cy,gr*0.46,gr,0,0,Math.PI*2); ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(-gr,cy-gr*0.34); ctx.lineTo(gr,cy-gr*0.34);
+  ctx.moveTo(-gr,cy+gr*0.34); ctx.lineTo(gr,cy+gr*0.34);
+  ctx.stroke();
+}
+function rule(ctx,y,w,lw){ctx.lineWidth=lw;ctx.beginPath();ctx.moveTo(-w/2,y);ctx.lineTo(w/2,y);ctx.stroke();}
+function wavy(ctx,rad,lw,n,amp){
+  ctx.lineWidth=lw; ctx.beginPath();
+  const steps=n*16;
+  for(let i=0;i<=steps;i++){
+    const a=i/steps*Math.PI*2, d=rad+Math.sin(a*n)*amp;
+    const x=Math.cos(a)*d, y=Math.sin(a)*d;
+    i?ctx.lineTo(x,y):ctx.moveTo(x,y);
+  }
+  ctx.closePath(); ctx.stroke();
+}
+function donut(ctx,outer,inner){
+  ctx.beginPath(); ctx.arc(0,0,outer,0,Math.PI*2);
+  ctx.arc(0,0,inner,0,Math.PI*2,true); ctx.fill();
+}
+const knock=(ctx,fn)=>{ctx.save();ctx.globalCompositeOperation='destination-out';fn();ctx.restore();};
+function star(ctx,rad,ang,s){
+  ctx.save();ctx.rotate(ang);ctx.translate(0,-rad);ctx.beginPath();
+  for(let i=0;i<10;i++){const a=i*Math.PI/5-Math.PI/2,d=i%2?s*0.42:s;ctx.lineTo(Math.cos(a)*d,Math.sin(a)*d);}
+  ctx.closePath();ctx.fill();ctx.restore();
+}
+function plane(ctx,cy,s){
+  ctx.save(); ctx.translate(0,cy); ctx.scale(s/100,s/100); ctx.rotate(-Math.PI*0.12);
+  ctx.beginPath();
+  ctx.moveTo(0,-50); ctx.lineTo(7,-32); ctx.lineTo(7,-6); ctx.lineTo(50,18); ctx.lineTo(50,29);
+  ctx.lineTo(7,17);  ctx.lineTo(7,36);  ctx.lineTo(19,45); ctx.lineTo(19,50); ctx.lineTo(0,44);
+  ctx.lineTo(-19,50);ctx.lineTo(-19,45);ctx.lineTo(-7,36); ctx.lineTo(-7,17); ctx.lineTo(-50,29);
+  ctx.lineTo(-50,18);ctx.lineTo(-7,-6); ctx.lineTo(-7,-32);
+  ctx.closePath(); ctx.fill(); ctx.restore();
+}
+
+// ---- 採用形（index.html の drawStampArt と同じ絵） ------------------------
+function adopted(ctx,r,t,en){
+  const at=k=>A[k]+(B[k]-A[k])*t;
+  ring(ctx,r);
+  arcTop(ctx,TEXT,r*STAMP_EDGE,r*0.185,0.10);
+  globe(ctx,r,at('gy')*r,at('gr')*r);
+  const ds=fitLine(ctx,TODAY,MONO,at('dy')*r,at('dw')*r);
+  const rad=arcBottom(ctx,en||EN,r*STAMP_EDGE,at('en')*r);
+  return {ds, deg:Math.round(rad*180/Math.PI), at};
+}
+
+// ---- 1. つまみ -----------------------------------------------------------
+const liveC=document.getElementById('liveC'), tRange=document.getElementById('tRange');
+function drawLive(){
+  const t=+tRange.value, r=PX/2, ctx=liveC.getContext('2d');
+  ctx.setTransform(1,0,0,1,0,0); ctx.clearRect(0,0,PX,PX);
+  ctx.translate(r,r); ctx.strokeStyle=BLUE; ctx.fillStyle=BLUE; ctx.lineJoin='round';
+  const m=adopted(ctx,r,t);
+  document.getElementById('tVal').textContent=t.toFixed(2);
+  // 出力2048pxのとき押印は直径390px。実寸に換算して出す
+  const R=195;
+  document.getElementById('tInfo').innerHTML=
+    `<dt>日付</dt><dd>${(m.ds/r).toFixed(3)}r（出力で ${(m.ds/r*R).toFixed(1)}px）</dd>`+
+    `<dt>地球</dt><dd>半径 ${m.at('gr').toFixed(3)}r</dd>`+
+    `<dt>英文</dt><dd>${m.at('en').toFixed(3)}r・下弧 ${m.deg}°</dd>`;
+}
+tRange.addEventListener('input',drawLive);
+
+// ---- 2〜6. 一覧 ----------------------------------------------------------
+const SHAPE={
+ 'P1 消印（郵便）':['二重円の帯に文字、中は日付だけ',(ctx,r)=>{
+   ring(ctx,r,r*0.045,r*0.955); ring(ctx,r,r*0.022,r*0.685);
+   arcTop(ctx,TEXT,r*0.915,r*0.175); arcBottom(ctx,EN,r*0.915,r*0.10);
+   rule(ctx,-r*0.30,r*1.10,r*0.022); rule(ctx,r*0.30,r*1.10,r*0.022);
+   fitLine(ctx,TODAY,MONO,0,r*1.14);
+ }],
+ 'P2 帯・日付は白抜き':['中央を帯で横断。帯は円でクリップが要る',(ctx,r)=>{
+   ring(ctx,r); arcTop(ctx,TEXT,r*0.875,r*0.185);
+   ctx.save(); ctx.beginPath(); ctx.arc(0,0,r*0.92,0,Math.PI*2); ctx.clip();
+   ctx.fillRect(-r*0.95,-r*0.04,r*1.90,r*0.42); ctx.restore();
+   knock(ctx,()=>fitLine(ctx,TODAY,MONO,r*0.17,r*1.34));
+   arcBottom(ctx,EN,r*0.875,r*0.095);
+ }],
+ 'P3 全周リング・白抜き':['一番目を引く。中央がロゴ用に空かない',(ctx,r)=>{
+   donut(ctx,r*0.98,r*0.605);
+   knock(ctx,()=>{
+     arcTop(ctx,TEXT,r*0.955,r*0.175); arcBottom(ctx,EN,r*0.955,r*0.105);
+     star(ctx,r*0.79,-Math.PI/2,r*0.055); star(ctx,r*0.79,Math.PI/2,r*0.055);
+   });
+   fitLine(ctx,TODAY,MONO,0,r*1.05);
+ }],
+ 'P4 波縁（切手・シール）':['紙もの感が強い',(ctx,r)=>{
+   wavy(ctx,r*0.92,r*0.038,24,r*0.032);
+   arcTop(ctx,TEXT,r*0.845,r*0.175);
+   fitLine(ctx,TODAY,MONO,r*0.02,r*1.24);
+   arcBottom(ctx,EN,r*0.845,r*0.095);
+ }],
+ 'P5 全部直線・3段':['弧を使わない。英文は小さいので直線でも入る',(ctx,r)=>{
+   ring(ctx,r);
+   fitLine(ctx,TEXT,s=>FONT(900,s),-r*0.42,r*1.28);
+   rule(ctx,-r*0.16,r*1.45,r*0.026);
+   fitLine(ctx,TODAY,MONO,r*0.14,r*1.50);
+   fitLine(ctx,EN,MONO,r*0.60,r*1.14);
+ }],
+ 'P6 日付2段・中央特大':['年と月日を割って日付を最大化',(ctx,r)=>{
+   ring(ctx,r); arcTop(ctx,TEXT,r*0.875,r*0.185);
+   fitLine(ctx,TODAY.slice(0,4),MONO,-r*0.17,r*0.86);
+   fitLine(ctx,TODAY.slice(5),MONO,r*0.27,r*1.06);
+   arcBottom(ctx,EN,r*0.875,r*0.095);
+ }],
+ 'P7 内側に破線の輪':['日付を破線で囲う',(ctx,r)=>{
+   ring(ctx,r); arcTop(ctx,TEXT,r*0.875,r*0.185);
+   ring(ctx,r,r*0.02,r*0.40,[r*0.045,r*0.045]);
+   fitLine(ctx,TODAY,MONO,r*0.05,r*0.66);
+   arcBottom(ctx,EN,r*0.875,r*0.095);
+   star(ctx,r*0.80,-Math.PI/2,r*0.055); star(ctx,r*0.80,Math.PI/2,r*0.055);
+ }],
+ 'P8 飛行機':['旅っぽさは一番強い',(ctx,r)=>{
+   ring(ctx,r); arcTop(ctx,TEXT,r*0.875,r*0.185);
+   plane(ctx,-r*0.13,r*0.46);
+   fitLine(ctx,TODAY,MONO,r*0.40,r*1.16);
+   arcBottom(ctx,EN,r*0.875,r*0.095);
+ }],
+ 'P9 上下で二分':['円を横線で割る',(ctx,r)=>{
+   ring(ctx,r);
+   ctx.save(); ctx.beginPath(); ctx.arc(0,0,r*0.92,0,Math.PI*2); ctx.clip();
+   rule(ctx,-r*0.06,r*1.90,r*0.05); ctx.restore();
+   fitLine(ctx,TEXT,s=>FONT(900,s),-r*0.45,r*1.40);
+   fitLine(ctx,TODAY,MONO,r*0.30,r*1.52);
+   arcBottom(ctx,EN,r*0.875,r*0.09);
+ }],
+ 'P10 極太・力強い':['押した感じが強い。カスレとの相性も良い',(ctx,r)=>{
+   ring(ctx,r,r*0.10,r*0.915);
+   arcTop(ctx,TEXT,r*0.825,r*0.20);
+   fitLine(ctx,TODAY,MONO,r*0.11,r*1.34);
+   arcBottom(ctx,EN,r*0.825,r*0.095);
+ }],
+ 'P11 細線ミニマル':['出力390pxだと線が潰れる。カスレでも途切れる',(ctx,r)=>{
+   ring(ctx,r,r*0.016,r*0.945);
+   arcTop(ctx,TEXT,r*0.895,r*0.135,0.30);
+   fitLine(ctx,TODAY,MONO,r*0.02,r*0.98);
+   arcBottom(ctx,EN,r*0.895,r*0.072,0.30);
+ }],
+ 'P12 地球あり ← 採用':['中央がロゴ枠として空く。t で振り分けを調整',(ctx,r)=>{
+   adopted(ctx,r,0.33);
+ }],
+};
+const TRACKS={
+ '等間隔送り（直す前）':['VRC だけ字間 0.42em、和文は 0.06em',(ctx,r)=>{
+   ring(ctx,r); arcTopEven(ctx,TEXT,r*STAMP_EDGE,r*0.185);
+   globe(ctx,r,-r*0.18,r*0.225); fitLine(ctx,TODAY,MONO,r*0.35,r*1.33);
+   arcBottom(ctx,EN,r*STAMP_EDGE,r*0.087);
+ }],
+ '実測送り 0.06em':['詰まりぎみ。和文が団子に見える',(ctx,r)=>{
+   ring(ctx,r); arcTop(ctx,TEXT,r*STAMP_EDGE,r*0.185,0.06);
+   globe(ctx,r,-r*0.18,r*0.225); fitLine(ctx,TODAY,MONO,r*0.35,r*1.33);
+   arcBottom(ctx,EN,r*STAMP_EDGE,r*0.087);
+ }],
+ '実測送り 0.10em ← 採用':['スタンプらしい程よい空き',(ctx,r)=>adopted(ctx,r,0.33)],
+ '実測送り 0.16em':['ゆったり。弧は長くなる',(ctx,r)=>{
+   ring(ctx,r); arcTop(ctx,TEXT,r*STAMP_EDGE,r*0.185,0.16);
+   globe(ctx,r,-r*0.18,r*0.225); fitLine(ctx,TODAY,MONO,r*0.35,r*1.33);
+   arcBottom(ctx,EN,r*STAMP_EDGE,r*0.087);
+ }],
+};
+const WORDS={};
+['THANKS FOR SHARING ← 採用','THANKS FOR POSTING','THANKS FOR YOUR POST','THANK YOU FOR SHARING']
+ .forEach(w=>{ const en=w.replace(' ← 採用','');
+   WORDS[w]=['',(ctx,r)=>adopted(ctx,r,0.33,en)]; });
+const EDGES={
+ '寄せる前（半径で持っていた）':['中央が圧迫されて日付も地球も小さい',(ctx,r)=>{
+   ring(ctx,r);
+   ctx.font=FONT(900,r*0.175); ctx.textAlign='center'; ctx.textBaseline='middle';
+   arcText(ctx,TEXT,r*0.705,r*0.175,0.10,false);
+   globe(ctx,r,-r*0.05,r*0.21);
+   fitLine(ctx,TODAY,MONO,r*0.38,r*1.10);
+   ctx.font=MONO(r*0.085);
+   arcText(ctx,EN,r*0.79,r*0.085,0.18,true);
+ }],
+ '寄せた後 ← 採用':['枠のすぐ内側まで出す。中央が空いて日付が1.7倍',(ctx,r)=>adopted(ctx,r,0.33)],
+};
+const DEAD={
+ 'C 集会名を直線に':['弦が短いので弧より小さくなる。直線にする意味がない',(ctx,r)=>{
+   ring(ctx,r);
+   fitLine(ctx,TEXT,s=>FONT(900,s),-r*0.55,r*1.20);
+   globe(ctx,r,0,r*0.22);
+   fitLine(ctx,TODAY,MONO,r*0.58,r*1.16);
+ }],
+ 'D 地球を捨てて直線2段':['直線で大きくするならこれ。ロゴ枠は無くなる',(ctx,r)=>{
+   ring(ctx,r);
+   fitLine(ctx,TEXT,s=>FONT(900,s),-r*0.32,r*1.55);
+   rule(ctx,0,r*1.60,r*0.035);
+   fitLine(ctx,TODAY,MONO,r*0.38,r*1.62);
+ }],
+ 'E 地球なし・日付が主役':['一番パスポートらしいが、下の余白が空く',(ctx,r)=>{
+   ring(ctx,r); arcTop(ctx,TEXT,r*STAMP_EDGE,r*0.195);
+   fitLine(ctx,TODAY,MONO,-r*0.06,r*1.60);
+   rule(ctx,r*0.32,r*0.72,r*0.032);
+   arcBottom(ctx,EN,r*STAMP_EDGE,r*0.10);
+ }],
+ '★ 弧の切れ目に星':['締まるが装飾が増えるので今回は外した',(ctx,r)=>{
+   adopted(ctx,r,0.33);
+   star(ctx,r*0.815,-Math.PI/2,r*0.055); star(ctx,r*0.815,Math.PI/2,r*0.055);
+ }],
+};
+
+function build(id,set){
+ const el=document.getElementById(id); el.innerHTML='';
+ for(const [name,[note,fn]] of Object.entries(set)){
+   const f=document.createElement('figure');
+   const c=document.createElement('canvas'); c.width=c.height=PX;
+   const ctx=c.getContext('2d'); const r=PX/2;
+   ctx.translate(r,r); ctx.strokeStyle=BLUE; ctx.fillStyle=BLUE; ctx.lineJoin='round';
+   const m=fn(ctx,r);
+   f.appendChild(c);
+   const cap=document.createElement('figcaption');
+   cap.innerHTML=name+'<span>'+[note, m&&m.deg?'下弧 '+m.deg+'°':''].filter(Boolean).join('　')+'</span>';
+   f.appendChild(cap); el.appendChild(f);
+ }
+}
+function drawAll(){
+  drawLive();
+  build('rowShape',SHAPE); build('rowTrack',TRACKS);
+  build('rowWord',WORDS);  build('rowEdge',EDGES); build('rowDead',DEAD);
+}
+drawAll();
+// Webフォントが届く前に焼くと代替フォントで固まるので、届いてから描き直す
+document.fonts.ready.then(drawAll);
+</script>
+</body>
+</html>

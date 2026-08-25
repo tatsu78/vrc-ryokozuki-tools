@@ -439,8 +439,18 @@ const nameInput = document.getElementById('nameInput');
 const xidInput = document.getElementById('xidInput');
 const saveError = document.getElementById('saveError');
 const xidError = document.getElementById('xidError');
-// 押印に入れる集会名
+// 押印に入れる集会名と、下の弧に入れる礼
 const STAMP_TEXT = 'VRC旅行好き集会';
+const STAMP_EN = 'THANKS FOR SHARING';
+
+// 押印の中身の振り分け。A は地球を大きく日付を控えめに、B は地球を上に逃がして
+// 日付を最大にした状態で、STAMP_BALANCE がそのあいだの位置（0 で A、1 で B）。
+// 上げるほど日付が大きくなるが、中身の塊ごと上に寄るので下の余白が増える。
+// 上下の余白が釣り合うのは 0.20、日付を立たせつつ収まるのが 0.33 あたり。
+// 見比べたいときは dev/stamp-lab.html を開く
+const STAMP_A = {gy:-0.11, gr:0.25,  dy:0.44, dw:1.25, en:0.085};
+const STAMP_B = {gy:-0.32, gr:0.175, dy:0.16, dw:1.50, en:0.090};
+const STAMP_BALANCE = 0.33;
 // 日付は作った日を自動で入れる。sv-SE は YYYY-MM-DD 形式
 const TODAY = new Date().toLocaleDateString('sv-SE').replace(/-/g, '.');
 // アイコン未選択のときにバーへ置く人型。枠の大きさは選択済みのときと同じ
@@ -850,52 +860,76 @@ function stampImage(){
 const stampUrl = ()=>{ stampImage(); return stampCache.url; };
 
 // 円弧に沿って1文字ずつ置く。canvas には字を曲げる機能が無いので自前で回す。
-function arcText(ctx, text, radius, centerAngle, spread, size){
+// 送りは1字ずつ実測する。等間隔にすると VRC（0.64em）が和文（1.00em）と同じ枠を
+// もらって、そこだけ字間が開く。track は字と字のあいだに足す固定の空き。
+// bottom のときは字を外向きに置く（印章の定石。そのまま回すと下で逆さになる）
+function arcText(ctx, text, radius, size, track, bottom){
   const chars = [...text];
-  ctx.font = FONT(900, size);
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  const step = chars.length > 1 ? spread/(chars.length-1) : 0;
+  const w = chars.map(ch=> ctx.measureText(ch).width + size*track);
+  const total = w.reduce((a, b)=> a + b, 0);
+  let acc = -total/2;
   chars.forEach((ch, i)=>{
+    const mid = acc + w[i]/2; acc += w[i];
     ctx.save();
-    ctx.rotate(centerAngle - spread/2 + step*i);
-    ctx.translate(0, -radius);
+    if(bottom){ ctx.rotate(Math.PI - mid/radius); ctx.translate(0, -radius); ctx.rotate(Math.PI); }
+    else      { ctx.rotate(mid/radius);           ctx.translate(0, -radius); }
     ctx.fillText(ch, 0, 0);
     ctx.restore();
   });
 }
 
+// 弧の位置は半径ではなく「字の外側がどこまで届いてよいか」で決める。半径で持つと
+// 字を大きくしたとき枠に食い込む。和文は字の高さが em いっぱい、欧文は大文字だけ
+// なので、中心から外側までの割合が違う
+const STAMP_EDGE = 0.875;   // 枠の内側 0.92r から少し内に入れた、字が届いてよい限界
+const OUT_JP = 0.48, OUT_EN = 0.36;
+
+// 幅 maxW に収まる大きさで直線に置く
+function stampLine(ctx, text, font, y, maxW){
+  ctx.font = font(100);
+  ctx.font = font(maxW/ctx.measureText(text).width*100);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, 0, y);
+}
+
 function drawStampArt(ctx, size){
   const r = size/2;
+  const at = k=> STAMP_A[k] + (STAMP_B[k] - STAMP_A[k])*STAMP_BALANCE;
   ctx.save();
   ctx.translate(r, r);
   ctx.strokeStyle = C.blue;
   ctx.fillStyle = C.blue;
+  ctx.lineJoin = 'round';
 
-  ctx.lineWidth = r*0.055;
-  ctx.beginPath(); ctx.arc(0, 0, r*0.955, 0, Math.PI*2); ctx.stroke();
-  ctx.lineWidth = r*0.018;
-  ctx.beginPath(); ctx.arc(0, 0, r*0.865, 0, Math.PI*2); ctx.stroke();
+  ctx.lineWidth = r*0.05;
+  ctx.beginPath(); ctx.arc(0, 0, r*0.945, 0, Math.PI*2); ctx.stroke();
 
   // 上の弧に集会名
-  arcText(ctx, STAMP_TEXT, r*0.735, 0, Math.PI*0.86, r*0.135);
+  const nameSize = r*0.185;
+  ctx.font = FONT(900, nameSize);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  arcText(ctx, STAMP_TEXT, r*STAMP_EDGE - nameSize*OUT_JP, nameSize, 0.10, false);
 
-  // 中央に地球
-  const gy = r*0.05, gr = r*0.27;
-  ctx.lineWidth = r*0.045;
+  // 中央に地球。集会のロゴ画像が用意できたらここを差し替える
+  const gy = at('gy')*r, gr = at('gr')*r;
+  ctx.lineWidth = r*0.042;
   ctx.beginPath(); ctx.arc(0, gy, gr, 0, Math.PI*2); ctx.stroke();
-  ctx.lineWidth = r*0.028;
+  ctx.lineWidth = r*0.026;
   ctx.beginPath(); ctx.ellipse(0, gy, gr*0.46, gr, 0, 0, Math.PI*2); ctx.stroke();
   ctx.beginPath();
   ctx.moveTo(-gr, gy - gr*0.34); ctx.lineTo(gr, gy - gr*0.34);
   ctx.moveTo(-gr, gy + gr*0.34); ctx.lineTo(gr, gy + gr*0.34);
   ctx.stroke();
 
-  // 下に日付
-  ctx.font = MONO(Math.round(r*0.135));
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(TODAY, 0, r*0.62);
+  // 日付は直線。円の中では上に置くほど弦が短くなるので、弧より直線のほうが大きい
+  stampLine(ctx, TODAY, MONO, at('dy')*r, at('dw')*r);
+
+  // 下の弧に礼。長い欧文は弦が足りないので直線には置けない
+  const enSize = at('en')*r;
+  ctx.font = MONO(enSize);
+  arcText(ctx, STAMP_EN, r*STAMP_EDGE - enSize*OUT_EN, enSize, 0.18, true);
 
   ctx.restore();
   distress(ctx, size);

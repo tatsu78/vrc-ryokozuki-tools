@@ -505,14 +505,15 @@ const prng = a=>()=>{
 };
 
 // 押印の振れ。実際の押印は毎回わずかに違うので、角度と位置と掠れを振る。
-// 種は分単位の時刻。描画のたびに時計や乱数を引くとプレビューと出力が食い違うので、
-// 引くのはここだけにして、metrics も描画も入れた値を読むだけにする
+// 種は押した時刻のミリ秒。連打しても別の絵になる。描画のたびに時計や乱数を引くと
+// プレビューと出力が食い違うので、引くのはここだけにして、metrics も描画も
+// 入れた値を読むだけにする
 let stamp;
-function rollStamp(seed = Math.floor(Date.now()/60000)){
+function rollStamp(seed = Date.now()){
   TODAY = new Date().toLocaleDateString('sv-SE').replace(/-/g, '.');
   const rnd = prng(seed);
   // dx・dy は空きに対する割合。実際に何px動かせるかは metrics が決める
-  stamp = {seed, deg: -18 + rnd()*12, dx: rnd(), dy: rnd()};
+  stamp = {seed, deg: -18 + rnd()*30, dx: rnd(), dy: rnd()};
 }
 rollStamp();
 // アイコン未選択のときにバーへ置く人型。枠の大きさは選択済みのときと同じ

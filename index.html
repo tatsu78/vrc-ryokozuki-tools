@@ -165,7 +165,7 @@
   /* 本文（左詰め・確保した矩形ちょうど） */
   .band{position:absolute;color:var(--ink);text-align:left;overflow:hidden;}
   .band div{white-space:pre;}
-  .stamp-mark{position:absolute;transform:rotate(-12deg);-webkit-user-drag:none;}
+  .stamp-mark{position:absolute;-webkit-user-drag:none;}
 
   .inputs{margin-top:14px;display:flex;flex-direction:column;gap:8px;}
   .who-row{display:flex;align-items:center;gap:8px;}
@@ -492,7 +492,29 @@ const STAMP_A = {gy:-0.11, gr:0.25,  dy:0.44, dw:1.25, en:0.085};
 const STAMP_B = {gy:-0.32, gr:0.175, dy:0.16, dw:1.50, en:0.090};
 const STAMP_BALANCE = 0.33;
 // 日付は作った日を自動で入れる。sv-SE は YYYY-MM-DD 形式
-const TODAY = new Date().toLocaleDateString('sv-SE').replace(/-/g, '.');
+let TODAY;
+
+// 種から作る乱数（mulberry32）。連番の種でも先頭から散る作りにしてある。
+// 素朴な LCG だと seed*1103515245 が 2^53 を超えて精度が落ち、1分違いの種で
+// ほとんど同じ値が並ぶ（＝角度も位置もほぼ動かない）
+const prng = a=>()=>{
+  a |= 0; a = a + 0x6D2B79F5 | 0;
+  let t = Math.imul(a ^ a>>>15, 1 | a);
+  t = t + Math.imul(t ^ t>>>7, 61 | t) ^ t;
+  return ((t ^ t>>>14) >>> 0) / 4294967296;
+};
+
+// 押印の振れ。実際の押印は毎回わずかに違うので、角度と位置と掠れを振る。
+// 種は分単位の時刻。描画のたびに時計や乱数を引くとプレビューと出力が食い違うので、
+// 引くのはここだけにして、metrics も描画も入れた値を読むだけにする
+let stamp;
+function rollStamp(seed = Math.floor(Date.now()/60000)){
+  TODAY = new Date().toLocaleDateString('sv-SE').replace(/-/g, '.');
+  const rnd = prng(seed);
+  // dx・dy は空きに対する割合。実際に何px動かせるかは metrics が決める
+  stamp = {seed, deg: -18 + rnd()*12, dx: rnd(), dy: rnd()};
+}
+rollStamp();
 // アイコン未選択のときにバーへ置く人型。枠の大きさは選択済みのときと同じ
 const AVATAR_BLANK = '<svg viewBox="0 0 24 24" aria-hidden="true">'
   + '<circle cx="12" cy="12" r="12" fill="rgba(255,255,255,0.22)"/>'
@@ -675,12 +697,17 @@ function metrics(){
   const whoFont = fitBarFont(who, barFont, W, outer, avatarD);
 
   // 押印は本文の右、ミシン目の下に残る空きいっぱいまで大きくする
-  const stampR = Math.floor(Math.min((W - outer) - (textX + textW), (H - outer) - perfY) / 2 * 0.94);
+  const gapX = (W - outer) - (textX + textW), gapY = (H - outer) - perfY;
+  const stampR = Math.floor(Math.min(gapX, gapY) / 2 * 0.94);
+  // 右下の隅に密着させず、空いているぶんだけ左と上へずらす。横は縦よりずっと空くので、
+  // 全部使うと隅に押した感じが消える。押印の4割で頭打ちにする
+  const slideX = Math.min(gapX - stampR*2, stampR*0.4)*stamp.dx;
+  const slideY = (gapY - stampR*2)*stamp.dy;
 
   return {W,H,unit,outer,gutter,areaW,geo,blockW:geo.W,blockH:geo.H,x0,y0,fit,L,count:L.count,
           barH,avatarD,barFont,textSize,lineH,textW,textH,textX,textY,lines,photoH,perfY,perfGap,
           maxLines:TEXT_LINES, cols:TEXT_COLS,
-          stampR, stampX: W - outer - stampR, stampY: H - outer - stampR,
+          stampR, stampX: W - outer - stampR - slideX, stampY: H - outer - stampR - slideY,
           whoFont, who, date: TODAY};
 }
 
@@ -813,6 +840,7 @@ function renderPreview(){
   st.draggable = false;
   st.style.left = pw(m.stampX - m.stampR); st.style.top = ph(m.stampY - m.stampR);
   st.style.width = pw(m.stampR*2); st.style.height = ph(m.stampR*2);
+  st.style.transform = `rotate(${stamp.deg}deg)`;
   grid.appendChild(st);
 
   updateStampState();
@@ -938,7 +966,7 @@ const STAMP_PX = 560;          // 絵の内部解像度。出力の押印は最�
 let stampCache = null;
 
 function stampImage(){
-  const key = TODAY + '|' + STAMP_TEXT;
+  const key = TODAY + '|' + STAMP_TEXT + '|' + stamp.seed;
   if(stampCache && stampCache.key === key) return stampCache.canvas;
   const c = document.createElement('canvas');
   c.width = c.height = STAMP_PX;
@@ -973,13 +1001,15 @@ function arcText(ctx, text, radius, size, track, bottom){
 const STAMP_EDGE = 0.875;   // 枠の内側 0.92r から少し内に入れた、字が届いてよい限界
 const OUT_JP = 0.48, OUT_EN = 0.36;
 
-// 幅 maxW に収まる大きさで直線に置く
+// 幅 maxW に収まる大きさで直線に置く。使った字の大きさを返す
 function stampLine(ctx, text, font, y, maxW){
   ctx.font = font(100);
-  ctx.font = font(maxW/ctx.measureText(text).width*100);
+  const size = maxW/ctx.measureText(text).width*100;
+  ctx.font = font(size);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(text, 0, y);
+  return size;
 }
 
 function drawStampArt(ctx, size){
@@ -1013,7 +1043,8 @@ function drawStampArt(ctx, size){
   ctx.stroke();
 
   // 日付は直線。円の中では上に置くほど弦が短くなるので、弧より直線のほうが大きい
-  stampLine(ctx, TODAY, MONO, at('dy')*r, at('dw')*r);
+  const dy = at('dy')*r, dw = at('dw')*r;
+  const dh = stampLine(ctx, TODAY, MONO, dy, dw);
 
   // 下の弧に礼。長い欧文は弦が足りないので直線には置けない
   const enSize = at('en')*r;
@@ -1021,31 +1052,39 @@ function drawStampArt(ctx, size){
   arcText(ctx, STAMP_EN, r*STAMP_EDGE - enSize*OUT_EN, enSize, 0.18, true);
 
   ctx.restore();
-  distress(ctx, size);
+  // 日付の帯は掠れを抑える。数字は1画欠けると別の日に読めてしまう
+  const band = {y: r + dy, w: dw, h: dh};
+  distress(ctx, size, band, stamp.seed);
+  return band;
 }
 
 // インクの乗り残しを作る。実際の押印はムラが出るので、点を抜いて掠れさせる。
-// 乱数は種を固定した簡易なものにして、同じ日なら同じ絵になるようにしている。
-function distress(ctx, size){
-  let seed = 20260824;
-  const rnd = ()=> (seed = (seed*1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+// 同じ種なら同じ絵になるので、プレビューと出力は一致する。
+// band（日付）に掛かるぶんは点を小さくし、擦れ筋は通さない。
+function distress(ctx, size, band, seed){
+  const rnd = prng(seed);
   const r = size/2;
+  const onDateRow = y=> Math.abs(y - band.y) < band.h/2;
+  const dots = Math.round(1400*(0.85 + rnd()*0.3));   // 押しの濃さ。濃いほど掠れる
   ctx.save();
   ctx.globalCompositeOperation = 'destination-out';
-  for(let i=0; i<1400; i++){
+  for(let i=0; i<dots; i++){
     const a = rnd()*Math.PI*2, d = Math.sqrt(rnd())*r;
     const x = r + Math.cos(a)*d, y = r + Math.sin(a)*d;
+    const onDate = onDateRow(y) && Math.abs(x - r) < band.w/2;
     ctx.beginPath();
-    ctx.arc(x, y, rnd()*rnd()*size*0.012, 0, Math.PI*2);
+    ctx.arc(x, y, rnd()*rnd()*size*0.012*(onDate ? 0.3 : 1), 0, Math.PI*2);
     ctx.fill();
   }
   // 数本の擦れ筋
   for(let i=0; i<7; i++){
     const y = rnd()*size;
     ctx.lineWidth = 1 + rnd()*size*0.006;
+    const y2 = y + (rnd()-0.5)*size*0.09;
+    if(onDateRow(y) || onDateRow(y2)) continue;
     ctx.beginPath();
     ctx.moveTo(0, y);
-    ctx.lineTo(size, y + (rnd()-0.5)*size*0.09);
+    ctx.lineTo(size, y2);
     ctx.stroke();
   }
   ctx.restore();
@@ -1369,6 +1408,9 @@ createBtn.addEventListener('click', ()=>{
     createError.scrollIntoView({block:'nearest', behavior:'smooth'});
     return;
   }
+  // 押した瞬間の時刻で押し直す。プレビューも同じ絵に描き替えて、出力と食い違わせない
+  rollStamp();
+  renderPreview();
   const dataUrl = compose();
   updateShareText();
   resultImg.src = dataUrl;
@@ -1419,7 +1461,7 @@ function compose(){
   // 押印。プレビューと同じ絵を、同じ角度で置く
   ctx.save();
   ctx.translate(m.stampX, m.stampY);
-  ctx.rotate(-12*Math.PI/180);
+  ctx.rotate(stamp.deg*Math.PI/180);
   ctx.drawImage(stampImage(), -m.stampR, -m.stampR, m.stampR*2, m.stampR*2);
   ctx.restore();
 
@@ -1678,16 +1720,49 @@ function selftest(){
   console.assert(xid('tabi pro') !== '', '空白が通ってしまう');
   xidInput.value = '';
 
-  // 押印が本文にもミシン目にも掛からず、紙に収まっているか
-  for(const L of LAYOUTS){
-    state.layout = L.id;
-    const mm2 = metrics();
-    console.assert(mm2.stampR > 0, `押印が潰れている (${L.id})`, mm2.stampR);
-    console.assert(mm2.stampX - mm2.stampR >= mm2.textX + mm2.textW - eps, `押印が本文に掛かる (${L.id})`);
-    console.assert(mm2.stampY - mm2.stampR >= mm2.perfY - eps, `押印がミシン目より上にある (${L.id})`);
-    console.assert(mm2.stampX + mm2.stampR <= mm2.W - mm2.outer + eps
-                && mm2.stampY + mm2.stampR <= mm2.H - mm2.outer + eps, `押印が紙からはみ出す (${L.id})`);
+  // 押印が本文にもミシン目にも掛からず、紙に収まっているか。押印はずらすので、
+  // 振れ幅の四隅で見る（どの制約も dx・dy に対して単調なので、隅が通れば中も通る）
+  const stampSave = stamp;
+  for(const dx of [0, 1]) for(const dy of [0, 1]){
+    stamp = {...stampSave, dx, dy};
+    for(const L of LAYOUTS){
+      state.layout = L.id;
+      const mm2 = metrics();
+      const w = `(${L.id} dx${dx} dy${dy})`;
+      console.assert(mm2.stampR > 0, `押印が潰れている ${w}`, mm2.stampR);
+      console.assert(mm2.stampX - mm2.stampR >= mm2.textX + mm2.textW - eps, `押印が本文に掛かる ${w}`);
+      console.assert(mm2.stampY - mm2.stampR >= mm2.perfY - eps, `押印がミシン目より上にある ${w}`);
+      console.assert(mm2.stampX + mm2.stampR <= mm2.W - mm2.outer + eps
+                  && mm2.stampY + mm2.stampR <= mm2.H - mm2.outer + eps, `押印が紙からはみ出す ${w}`);
+    }
   }
+
+  // 押印の日付が掠れで欠けていないか。掠れ無しで同じ日付を描いた絵と見比べる。
+  // 掠れ方は種で変わるので、種を振って一番悪いところを見る
+  {
+    const half = STAMP_PX/2, mk = ()=>{
+      const c = document.createElement('canvas'); c.width = c.height = STAMP_PX;
+      return c.getContext('2d');
+    };
+    let worst = 1, worstSeed = null, ink0 = 0;
+    for(let s=0; s<12; s++){
+      rollStamp(s);
+      const g = mk(), g2 = mk();
+      const band = drawStampArt(g, STAMP_PX);
+      g2.fillStyle = C.blue; g2.translate(half, half);
+      stampLine(g2, TODAY, MONO, band.y - half, band.w);
+      const a = g.getImageData(0, 0, STAMP_PX, STAMP_PX).data;
+      const b = g2.getImageData(0, 0, STAMP_PX, STAMP_PX).data;
+      let ink = 0, left = 0;
+      for(let i=3; i<b.length; i+=4) if(b[i] > 128){ ink++; if(a[i] > 128) left++; }
+      ink0 = ink;
+      if(left/ink < worst){ worst = left/ink; worstSeed = s; }
+    }
+    console.assert(ink0 > 0, '掠れ無しの日付が描けていない');
+    console.assert(worst > 0.9, '押印の日付が掠れすぎて読めない', worst.toFixed(3), '種', worstSeed);
+  }
+  stamp = stampSave;
+  stampCache = null;
 
   // 位置を揃えても写真は最大か（＝一番背の高いレイアウトが余りなく収まっている）
   console.assert(anchors.some(a=> Math.abs(a.blockH - a.photoH) < 1),

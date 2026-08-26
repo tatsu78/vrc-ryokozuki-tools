@@ -54,7 +54,19 @@
     padding:12px;box-shadow:0 20px 40px -12px rgba(0,0,0,0.6);
   }
   #stage{width:100%;aspect-ratio:16/9;display:block;background:#000;border-radius:2px;}
-  .stage-note{color:var(--ui-mut);font-size:11px;text-align:center;margin:8px 0 0;}
+  .stage-note{color:var(--ui-mut);font-size:11px;text-align:center;margin:8px 0 0;line-height:1.6;}
+  /* コマ送り。数字は桁が増えても位置が動かないよう、等幅の書体で真ん中に置く */
+  .stage-nav:not([hidden]){display:flex;align-items:center;justify-content:center;gap:14px;margin-top:10px;}
+  .stage-nav button{
+    width:34px;height:34px;padding:0;
+    background:transparent;color:var(--ui-text);border:1px solid #4a4660;border-radius:50%;
+    font-family:inherit;font-size:12px;line-height:1;cursor:pointer;
+  }
+  .stage-nav button:active{background:var(--teal);border-color:var(--teal);}
+  .stage-nav span{
+    min-width:64px;text-align:center;
+    font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:13px;color:var(--ui-text);
+  }
 
   /* 追加した画像の一覧。並び順がそのまま動画の順番 */
   .drop{
@@ -71,7 +83,9 @@
     flex:none;width:22px;text-align:center;
     font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:13px;color:var(--ui-mut);
   }
-  .list img{flex:none;width:64px;height:36px;object-fit:cover;background:#000;border-radius:3px;}
+  /* サムネイルは中身が見分けられる大きさにする。出力は正方形なので枠も正方形。
+     正方形でない画像を入れられても切らずに収める（contain） */
+  .list img{flex:none;width:76px;height:76px;object-fit:contain;background:#000;border-radius:3px;}
   .list .nm{flex:1;min-width:0;font-size:12px;color:var(--ui-mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
   /* 見つけたマス目の数と、その手直し。「写真1枚ずつ」で何コマになるかが押す前に分かり、
      外していたらその場で正しいレイアウトに直せる */
@@ -189,6 +203,12 @@
 
   <div class="panel-frame">
     <canvas id="stage" width="1920" height="1080"></canvas>
+    <!-- 作る前に1コマずつ見て回れるようにする。矢印キーでも送れる -->
+    <div class="stage-nav" id="stageNav" hidden>
+      <button type="button" id="framePrev" aria-label="前のコマ">◀</button>
+      <span id="frameCount" aria-live="polite"></span>
+      <button type="button" id="frameNext" aria-label="次のコマ">▶</button>
+    </div>
     <p class="stage-note" id="stageNote"></p>
   </div>
 
@@ -301,7 +321,7 @@ const MIME_TYPES = ['video/mp4;codecs=avc1.42E01E', 'video/mp4',
 const IS_IOS = /iP(hone|ad|od)/.test(navigator.userAgent)
   || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
-const state = { items: [], sec: 2, mode: 'whole' };
+const state = { items: [], sec: 2, mode: 'whole', frame: 0 };
 
 const $ = id => document.getElementById(id);
 const stage = $('stage'), sctx = stage.getContext('2d');
@@ -563,11 +583,16 @@ function slides(){
   const parts = state.mode.split('+');
   const out = [];
   for(const it of state.items){
+    // what はコマ送りで「今どれを見ているか」を出すためのもの。動画には出ない
+    const add = (rect, what)=> out.push({img:it.img, rect, name:it.name, what});
     for(const part of parts){
-      if(part === 'whole') out.push({img:it.img, rect:WHOLE});
-      else if(part === 'band') out.push({img:it.img, rect:BAND});
-      else { const cells = cellsOf(it);
-             for(const rect of (cells.length ? cells : [BAND])) out.push({img:it.img, rect}); }
+      if(part === 'whole') add(WHOLE, '画像の全体');
+      else if(part === 'band') add(BAND, '写真だけ');
+      else {
+        const cells = cellsOf(it);
+        if(!cells.length) add(BAND, '写真だけ（枠が見つからず）');
+        else cells.forEach((rect, k)=> add(rect, `写真${k+1}枚目`));
+      }
     }
   }
   return out;
@@ -599,13 +624,38 @@ function render(){
     `<button type="button" data-key="mode" data-val="${m.id}" class="${state.mode === m.id ? 'active' : ''}">${m.label}</button>`).join('');
 
   const list = slides();
-  if(list.length) drawSlide(sctx, list[0].img, list[0].rect);
+  // 見せ方や並びを変えるとコマ数が変わるので、見ている位置を範囲内に収め直す
+  state.frame = list.length ? Math.min(state.frame, list.length - 1) : 0;
+  const now = list[state.frame];
+  if(now) drawSlide(sctx, now.img, now.rect);
   else sctx.clearRect(0, 0, OUT.w, OUT.h);
-  $('stageNote').textContent = list.length
-    ? `${list.length}コマ・${list.length*state.sec}秒の動画になります（1コマ目を表示中）`
+
+  $('stageNav').hidden = list.length < 2;
+  $('frameCount').textContent = `${state.frame + 1} / ${list.length}`;
+  $('stageNote').textContent = now
+    ? `${now.name}：${now.what}　／　全体で${list.length}コマ・${list.length*state.sec}秒`
     : '画像を追加すると、ここに1コマ目が出ます';
   createBtn.classList.toggle('ready', list.length > 0);
 }
+
+// コマ送り。端では反対の端へ回る（何度も見返すときに行き止まらないように）
+function step(delta){
+  const n = slides().length;
+  if(!n) return;
+  state.frame = (state.frame + delta + n) % n;
+  render();
+}
+$('framePrev').addEventListener('click', ()=> step(-1));
+$('frameNext').addEventListener('click', ()=> step(1));
+// 矢印キーでも送れるようにする。文字を打っている最中や選択欄の操作は邪魔しない
+addEventListener('keydown', e=>{
+  if($('app').hidden || $('resultOverlay').classList.contains('open')) return;
+  // closest? としているのは、どこも触っていないときの相手が window や document になり、
+  // その2つは要素ではないので closest を持っていないため
+  if(e.target.closest?.('input, select, textarea')) return;
+  if(e.key === 'ArrowLeft') step(-1);
+  else if(e.key === 'ArrowRight') step(1);
+});
 
 document.addEventListener('click', e=>{
   const btn = e.target.closest('[data-key]');
@@ -689,6 +739,7 @@ createBtn.addEventListener('click', async ()=>{
     hintEl.textContent = '⚠ ' + (err.message || '動画を作れませんでした。');
   }finally{
     createBtn.disabled = false;
+    render();   // 録画で最後のコマが残っているので、見ていたコマに戻す
   }
 });
 

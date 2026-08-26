@@ -697,51 +697,26 @@ function overflowOf(img, w, h, fit){
 }
 
 // -- プレビュー ------------------------------------------------------------
+// 作り直す範囲は2つに分けてある。写真・ミシン目・押印はレイアウトや写真が変わった
+// ときだけ作り直し、字を打っているあいだは上のバーと本文だけを書き換える。
+// 打つたびに全部作り直すと、そのたびに写真4枚ぶんの背景を貼り直すことになり、
+// iPhone では入力が目に見えて遅れる。
+
+// 出力の実寸をプレビューの割合に直す。字だけ cqw（.grid が container なので、
+// 画面の大きさによらず出力と同じ比率で並ぶ）
+const pw = (m, v)=> (v/m.W*100) + '%';
+const ph = (m, v)=> (v/m.H*100) + '%';
+const cq = (m, v)=> (v/m.W*100) + 'cqw';
+
+// 打つたびに書き換える枠。作り直さずに中身だけ入れ替える
+let barName = null, barId = null, bandEl = null;
 
 function renderPreview(){
   const m = metrics();
   grid.innerHTML = '';
-  const pw = v => (v/m.W*100) + '%';
-  const ph = v => (v/m.H*100) + '%';
-  const cq = v => (v/m.W*100) + 'cqw';
 
   // 上のバー
-  const bar = document.createElement('div');
-  bar.className = 'topbar';
-  bar.style.height = ph(m.barH);
-  bar.style.paddingLeft = cq(m.outer);
-  bar.style.paddingRight = cq(m.outer);
-  bar.style.gap = cq(m.barFont*0.4);
-  bar.style.fontSize = cq(m.barFont);
-  if(m.who.avatar){
-    const a = document.createElement('img');
-    a.src = m.who.avatar.src;
-    a.draggable = false;
-    a.style.width = cq(m.avatarD); a.style.height = cq(m.avatarD);
-    bar.appendChild(a);
-  } else {
-    const a = document.createElement('span');
-    a.className = 'blank-av';
-    a.innerHTML = AVATAR_BLANK;
-    a.style.width = cq(m.avatarD); a.style.height = cq(m.avatarD);
-    bar.appendChild(a);
-  }
-  if(m.who.name){
-    const n = document.createElement('span'); n.className = 'nm'; n.textContent = m.who.name;
-    n.style.fontSize = cq(m.whoFont);
-    bar.appendChild(n);
-  }
-  if(m.who.xid){
-    const d = document.createElement('span'); d.className = 'id'; d.textContent = '@' + m.who.xid;
-    d.style.fontSize = cq(m.whoFont);
-    bar.appendChild(d);
-  }
-  if(BRAND){
-    const b = document.createElement('span'); b.className = 'hash'; b.textContent = BRAND;
-    b.style.fontSize = cq(m.barFont);
-    bar.appendChild(b);
-  }
-  grid.appendChild(bar);
+  grid.appendChild(buildBar(m));
 
   // 写真
   for(let i=0; i<m.count; i++){
@@ -750,8 +725,8 @@ function renderPreview(){
     const cell = document.createElement('div');
     cell.className = 'cell fit-' + m.fit;
     cell.dataset.i = i;
-    cell.style.left = pw(r.x); cell.style.top = ph(r.y);
-    cell.style.width = pw(r.w); cell.style.height = ph(r.h);
+    cell.style.left = pw(m, r.x); cell.style.top = ph(m, r.y);
+    cell.style.width = pw(m, r.w); cell.style.height = ph(m, r.h);
 
     if(img){
       cell.classList.add('has-img');
@@ -786,24 +761,13 @@ function renderPreview(){
   // ミシン目
   const perf = document.createElement('div');
   perf.className = 'perf';
-  perf.style.top = ph(m.perfY);
+  perf.style.top = ph(m, m.perfY);
   perf.style.left = '0'; perf.style.right = '0';
   perf.style.borderTopWidth = '2px';
   grid.appendChild(perf);
 
   // 本文
-  const band = document.createElement('div');
-  band.className = 'band';
-  band.style.left = pw(m.textX); band.style.top = ph(m.textY);
-  band.style.width = pw(m.textW); band.style.height = ph(m.textH);
-  band.style.fontSize = cq(m.textSize);
-  band.style.lineHeight = (m.lineH/m.textSize).toFixed(3);
-  m.lines.forEach(line=>{
-    const d = document.createElement('div');
-    d.textContent = line;
-    band.appendChild(d);
-  });
-  grid.appendChild(band);
+  grid.appendChild(buildBand(m));
 
   // 押印
   const st = document.createElement('img');
@@ -811,12 +775,87 @@ function renderPreview(){
   st.src = stampUrl();
   st.alt = '';
   st.draggable = false;
-  st.style.left = pw(m.stampX - m.stampR); st.style.top = ph(m.stampY - m.stampR);
-  st.style.width = pw(m.stampR*2); st.style.height = ph(m.stampR*2);
+  st.style.left = pw(m, m.stampX - m.stampR); st.style.top = ph(m, m.stampY - m.stampR);
+  st.style.width = pw(m, m.stampR*2); st.style.height = ph(m, m.stampR*2);
   grid.appendChild(st);
 
   updateStampState();
   updateHint();
+}
+
+// 字が変わったときだけ呼ぶ。写真・ミシン目・押印はそのまま置いておく。
+// 返す寸法は文字数カウンタが使い回す（同じ metrics() を2度回さないため）
+function renderText(){
+  const m = metrics();
+  fillBar(m);
+  fillBand(m);
+  updateStampState();
+  return m;
+}
+
+// 上のバー。名前とIDの枠は中身が空でも作っておき、打つたびの書き換えで済ませる。
+// 空のときは hidden にする（表示から外れるので、flex の隙間も出ない）
+function buildBar(m){
+  const bar = document.createElement('div');
+  bar.className = 'topbar';
+  bar.style.height = ph(m, m.barH);
+  bar.style.paddingLeft = cq(m, m.outer);
+  bar.style.paddingRight = cq(m, m.outer);
+  bar.style.gap = cq(m, m.barFont*0.4);
+  bar.style.fontSize = cq(m, m.barFont);
+  if(m.who.avatar){
+    const a = document.createElement('img');
+    a.src = m.who.avatar.src;
+    a.draggable = false;
+    a.style.width = cq(m, m.avatarD); a.style.height = cq(m, m.avatarD);
+    bar.appendChild(a);
+  } else {
+    const a = document.createElement('span');
+    a.className = 'blank-av';
+    a.innerHTML = AVATAR_BLANK;
+    a.style.width = cq(m, m.avatarD); a.style.height = cq(m, m.avatarD);
+    bar.appendChild(a);
+  }
+  barName = document.createElement('span'); barName.className = 'nm';
+  barId = document.createElement('span'); barId.className = 'id';
+  bar.appendChild(barName); bar.appendChild(barId);
+  if(BRAND){
+    const b = document.createElement('span'); b.className = 'hash'; b.textContent = BRAND;
+    b.style.fontSize = cq(m, m.barFont);
+    bar.appendChild(b);
+  }
+  fillBar(m);
+  return bar;
+}
+
+function fillBar(m){
+  barName.textContent = m.who.name;
+  barName.hidden = !m.who.name;
+  barName.style.fontSize = cq(m, m.whoFont);
+  barId.textContent = m.who.xid ? '@' + m.who.xid : '';
+  barId.hidden = !m.who.xid;
+  barId.style.fontSize = cq(m, m.whoFont);
+}
+
+// 本文。枠の位置と大きさは字の量では動かないので、作り直すのは中の行だけ
+function buildBand(m){
+  bandEl = document.createElement('div');
+  bandEl.className = 'band';
+  bandEl.style.left = pw(m, m.textX); bandEl.style.top = ph(m, m.textY);
+  bandEl.style.width = pw(m, m.textW); bandEl.style.height = ph(m, m.textH);
+  bandEl.style.fontSize = cq(m, m.textSize);
+  bandEl.style.lineHeight = (m.lineH/m.textSize).toFixed(3);
+  fillBand(m);
+  return bandEl;
+}
+
+function fillBand(m){
+  bandEl.textContent = '';
+  m.lines.forEach(line=>{
+    const d = document.createElement('div');
+    d.textContent = line;
+    bandEl.appendChild(d);
+  });
 }
 
 function cellButton(cls, html, label, onClick){
@@ -834,6 +873,7 @@ function cellButton(cls, html, label, onClick){
 
 // Xなどと同じく、消したぶんは後ろの写真が繰り上がる
 function removeImage(i){
+  releaseImage(state.images[i]);
   state.images.splice(i, 1); state.images.push(null);
   state.focal.splice(i, 1); state.focal.push({x:0.5, y:0.5});
   state.zoom.splice(i, 1); state.zoom.push(1);
@@ -1085,6 +1125,14 @@ function bindCell(cell, m){
 }
 
 // -- 画像の読み込み --------------------------------------------------------
+// 写真は Blob の URL（blob:…）で持つ。dataURL にすると1枚が数MBの文字列になり、
+// プレビューに貼るたび・トリミングに渡すたびに、その文字列を丸ごと扱うことになる。
+
+// 取り込む写真の長辺の上限。超えるぶんは縮めてから持つ。
+// 出力は2048pxで、一番細かく使うのは4枚並びのマス目（987px）を拡大3倍で切り出す
+// ときの2961px。ふつうのiPhoneの写真（12MP＝4032px）はそのまま通り、48MPで撮った
+// 8000px級だけが縮む。原寸のまま4枚持つと写真だけで数百MBを占め、端末が重くなる。
+const LOAD_MAX_PX = 4096;
 
 function loadFiles(files, startIndex){
   [...files].filter(f=>f.type.startsWith('image/'))
@@ -1093,18 +1141,48 @@ function loadFiles(files, startIndex){
 }
 
 function loadFile(file, index){
-  const reader = new FileReader();
-  reader.onload = ev=>{
-    const img = new Image();
-    img.onload = ()=>{
-      state.images[index] = img;
-      state.focal[index] = {x:0.5, y:0.5};
-      state.zoom[index] = 1;
-      renderPreview();
-    };
-    img.src = ev.target.result;
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  img.onload = ()=>{
+    const small = shrinkToLimit(img);
+    if(!small){ placeImage(index, img); return; }
+    // 縮めたものに持ち替える。canvas から Blob に戻せない端末では原寸のまま使う
+    small.toBlob(blob=>{
+      if(!blob){ placeImage(index, img); return; }
+      const shrunk = new Image(), shrunkUrl = URL.createObjectURL(blob);
+      shrunk.onload = ()=>{ URL.revokeObjectURL(url); placeImage(index, shrunk); };
+      shrunk.onerror = ()=>{ URL.revokeObjectURL(shrunkUrl); placeImage(index, img); };
+      shrunk.src = shrunkUrl;
+    }, 'image/jpeg', 0.92);
   };
-  reader.readAsDataURL(file);
+  img.onerror = ()=> URL.revokeObjectURL(url);
+  img.src = url;
+}
+
+// 長辺が上限を超えるなら、収まる大きさに縮めた canvas を返す。超えていなければ null
+function shrinkToLimit(img){
+  const s = LOAD_MAX_PX/Math.max(img.width, img.height);
+  if(s >= 1) return null;
+  const c = document.createElement('canvas');
+  c.width = Math.round(img.width*s);
+  c.height = Math.round(img.height*s);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  return c;
+}
+
+// 枠に写真を入れる。入れ直しなので、切り抜き位置と拡大率は初期値に戻す
+function placeImage(index, img){
+  releaseImage(state.images[index]);
+  state.images[index] = img;
+  state.focal[index] = {x:0.5, y:0.5};
+  state.zoom[index] = 1;
+  renderPreview();
+}
+
+// 使わなくなった写真の URL を返す。放っておくと、消したはずの写真が
+// ページを閉じるまで端末に残り続ける
+function releaseImage(img){
+  if(img && img.src.startsWith('blob:')) URL.revokeObjectURL(img.src);
 }
 
 fileInput.addEventListener('change', e=>{
@@ -1224,9 +1302,9 @@ function setState(key, value){
 document.querySelectorAll('.mode-btn').forEach(b=>
   b.addEventListener('click', ()=> setState('mode', b.dataset.mode)));
 
-function updateCounter(){
+// 寸法を渡せば、それを使う（打つたびに metrics() を2度回さないため）
+function updateCounter(m = metrics()){
   const raw = captionInput.value.trim();
-  const m = metrics();
   // 制約は文字数と行数の両方。1行が全角30文字を超えると自動で折り返されるので、
   // 文字数に余裕があっても行数で溢れる。上限より多めに折り返して本当の行数を出す。
   // 行数は画像に出る分（総量で切ったあと）で数える。
@@ -1240,8 +1318,12 @@ function updateCounter(){
       : overLines ? `　※ ${m.maxLines}行に収まらない分は画像に出ません` : '');
   counter.classList.toggle('over', overCap || overLines);
 }
-[captionInput, nameInput, xidInput].forEach(el=>
-  el.addEventListener('input', ()=>{ renderPreview(); updateCounter(); saveProfile(); }));
+// メモは本文と文字数に、名前とIDは上のバーと端末に覚える内容に効く。どちらも写真の
+// 並びは変えないので、プレビューは字のところだけ書き換える。
+// メモは端末に覚えないので、打つたびに saveProfile() まで呼ぶ必要もない。
+captionInput.addEventListener('input', ()=> updateCounter(renderText()));
+[nameInput, xidInput].forEach(el=>
+  el.addEventListener('input', ()=>{ renderText(); saveProfile(); }));
 
 // XのIDに使えるのは英数字とアンダースコアだけ（X公式のユーザー名規則）。
 // ＠は欄の外に出してあるので、打たれていたら余分。
@@ -1555,6 +1637,26 @@ function selftest(){
   const mz = metrics();
   console.assert(mz.lines.length === mz.maxLines,
     `全角で上限まで書いても${mz.maxLines}行に届かない`, mz.lines.length, mz.maxLines);
+
+  // 字を打ったときに作り直すのは字のところだけか。写真ごと作り直すと、
+  // 打つたびに写真の背景を貼り直すことになり、iPhone では入力が遅れる
+  captionInput.value = '';
+  renderPreview();
+  const keepCell = grid.querySelector('.cell'), keepStamp = grid.querySelector('.stamp-mark');
+  captionInput.value = 'ひとこと';
+  renderText();
+  console.assert(grid.querySelector('.cell') === keepCell && grid.querySelector('.stamp-mark') === keepStamp,
+    '字を打っただけで写真や押印まで作り直している');
+  console.assert([...grid.querySelectorAll('.band div')].map(d=>d.textContent).join('') === 'ひとこと',
+    '字を打っても本文に出ていない', grid.querySelector('.band').textContent);
+  nameInput.value = 'たびっち';
+  renderText();
+  console.assert(grid.querySelector('.topbar .nm').textContent === 'たびっち',
+    '名前を打っても上のバーに出ていない', grid.querySelector('.topbar .nm').textContent);
+  nameInput.value = '';
+  renderText();
+  console.assert(grid.querySelector('.topbar .nm').hidden,
+    '名前が空なのに上のバーの枠が残っている');
 
   // 名前とIDの上限。バーは字を小さくして収めるので、上限は「収まるか」ではなく
   // 「小さくなりすぎて読めなくならないか」で決まる。

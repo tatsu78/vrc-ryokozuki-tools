@@ -73,8 +73,16 @@
   }
   .list img{flex:none;width:64px;height:36px;object-fit:cover;background:#000;border-radius:3px;}
   .list .nm{flex:1;min-width:0;font-size:12px;color:var(--ui-mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-  /* 見つけたマス目の数。「写真1枚ずつ」で何コマになるかが、押す前に分かるようにする */
-  .list .nm b{display:block;font-weight:400;font-size:11px;color:var(--teal);}
+  /* 見つけたマス目の数と、その手直し。「写真1枚ずつ」で何コマになるかが押す前に分かり、
+     外していたらその場で正しいレイアウトに直せる */
+  .list .nm select{
+    display:block;margin-top:3px;max-width:100%;
+    background:var(--ui-bg);color:var(--teal);
+    border:1px solid var(--ui-line);border-radius:5px;padding:2px 4px;
+    font-family:inherit;font-size:11px;cursor:pointer;
+  }
+  .list .nm select.picked{color:var(--ui-text);border-color:var(--teal);}
+  .list .nm select.miss{color:#f0a08c;border-color:var(--stamp);}
   .list button{
     flex:none;width:30px;height:30px;padding:0;
     background:transparent;color:var(--ui-text);border:1px solid #4a4660;border-radius:6px;
@@ -172,7 +180,8 @@
     <ol>
       <li>画像を追加します。まとめて選べます（ドラッグ&amp;ドロップも可）</li>
       <li><b>▲▼</b> で順番を入れ替え、<b>✕</b> で外せます</li>
-      <li>1枚あたりの秒数と、写真の見せ方を選びます。<b>写真1枚ずつ</b>を選ぶと、1枚の画像に入っている写真を1枚ずつ大きく映します（何枚見つかったかは一覧に出ます）</li>
+      <li>1枚あたりの秒数と、写真の見せ方を選びます。<b>写真1枚ずつ</b>を選ぶと、1枚の画像に入っている写真を1枚ずつ大きく映します</li>
+      <li>写真の枚数は自動で読み取ります（一覧に出ます）。合っていなければ、その行で<b>レイアウトを選び直せます</b>。Xから保存し直した画像など、小さく縮んだものは読み取れないことがあります</li>
       <li><b>作成</b>を押すと録画が始まります。<b>動画の長さと同じだけ時間がかかるので、この画面を開いたまま待ってください</b></li>
       <li>できあがったら<b>共有</b>か<b>ダウンロード</b>で保存します</li>
     </ol>
@@ -251,6 +260,26 @@ const PHOTO_TOP = 167/2048, PHOTO_BOTTOM = 1596/2048;
 // 画像を見なくても決まる。写真1枚ずつのぶんは findCells() が画像から探す。
 const WHOLE = {x:0, y:0, w:1, h:1};
 const BAND  = {x:0, y:PHOTO_TOP, w:1, h:PHOTO_BOTTOM - PHOTO_TOP};
+
+// よんコマの4レイアウトのマス目。2048²の出力での実寸で、写真の番号の順に並べてある。
+// findCells() が外したときに手で選んでもらうための逃げ道で、検証でも同じ表を使う。
+// アルゴリズム（blockGeometry）は持ち込まず、答えだけを置いている。
+// index.html のレイアウトや余白を変えたら取り直すこと。index.html を開いて
+// ブラウザのコンソールで次を実行すると、この表がそのまま出る:
+//   LAYOUTS.map(L=>{ state.layout=L.id; const m=metrics();
+//     return [L.id, Array.from({length:L.count},(_,i)=>{const r=cellRect(m,i);
+//       return [r.x,r.y,r.w,r.h].map(v=>+v.toFixed(1));})]; })
+const LAYOUT_CELLS = {
+  '1枚':         [[35,218.7,1978,1318.7]],
+  '2枚 横並び':   [[120.2,202,901.3,1352],[1026.5,202,901.3,1352]],
+  '左1＋右2':     [[65.7,202,901.3,1352],[972,202,1010.3,673.5],[972,880.5,1010.3,673.5]],
+  '4枚 田の並び': [[35,217.8,986.5,657.7],[1026.5,217.8,986.5,657.7],
+                   [35,880.5,986.5,657.7],[1026.5,880.5,986.5,657.7]],
+};
+const layoutCells = name => LAYOUT_CELLS[name].map(([x,y,w,h])=>
+  ({x: x/2048, y: y/2048, w: w/2048, h: h/2048}));
+// 手で選ばれていればそちら、なければ画像から探した結果を使う
+const cellsOf = it => it.layout ? layoutCells(it.layout) : it.cells;
 
 // 見せ方。id は '+' 区切りで、画像1枚から出すコマをその順に並べたもの。
 // whole＝画像の全体、band＝写真の部分をまとめて1コマ、cells＝写真を1枚ずつ。
@@ -476,7 +505,9 @@ function addFiles(files){
     const url = URL.createObjectURL(file);
     const img = new Image();
     // マス目探しは画像1枚につき1回でいいので、入れたときに済ませて覚えておく
-    img.onload = ()=>{ state.items.push({img, url, name:file.name, cells:findCells(img)}); render(); };
+    // マス目探しは画像1枚につき1回でよいので、入れたときに済ませて覚えておく。
+    // layout は手で選ばれたレイアウト。null なら探した結果をそのまま使う
+    img.onload = ()=>{ state.items.push({img, url, name:file.name, cells:findCells(img), layout:null}); render(); };
     img.onerror = ()=> URL.revokeObjectURL(url);
     img.src = url;
   }
@@ -491,6 +522,14 @@ dropEl.addEventListener('drop', e=>{
   e.preventDefault();
   dropEl.classList.remove('dragover');
   addFiles(e.dataTransfer.files);
+});
+
+// マス目探しの手直し。空なら自動（探した結果）に戻す
+listEl.addEventListener('change', e=>{
+  const sel = e.target.closest('select');
+  if(!sel) return;
+  state.items[+sel.closest('li').dataset.i].layout = sel.value || null;
+  render();
 });
 
 // 並べ替えと削除。一覧は毎回作り直すので、押された行は index で覚える
@@ -527,7 +566,8 @@ function slides(){
     for(const part of parts){
       if(part === 'whole') out.push({img:it.img, rect:WHOLE});
       else if(part === 'band') out.push({img:it.img, rect:BAND});
-      else for(const rect of (it.cells.length ? it.cells : [BAND])) out.push({img:it.img, rect});
+      else { const cells = cellsOf(it);
+             for(const rect of (cells.length ? cells : [BAND])) out.push({img:it.img, rect}); }
     }
   }
   return out;
@@ -540,7 +580,14 @@ function render(){
     <li data-i="${i}">
       <span class="no">${i+1}</span>
       <img src="${it.url}" alt="">
-      <span class="nm">${escapeText(it.name)}<b>${it.cells.length ? `写真${it.cells.length}枚` : '写真の枠が見つからず'}</b></span>
+      <span class="nm">${escapeText(it.name)}
+        <select data-act="layout" aria-label="${escapeText(it.name)} のレイアウト"
+                class="${it.layout ? 'picked' : (it.cells.length ? '' : 'miss')}">
+          <option value=""${it.layout ? '' : ' selected'}>自動：${
+            it.cells.length ? `写真${it.cells.length}枚` : '枠が見つからず'}</option>
+          ${Object.keys(LAYOUT_CELLS).map(name=>
+            `<option value="${name}"${it.layout === name ? ' selected' : ''}>${name}</option>`).join('')}
+        </select></span>
       <button type="button" data-act="up" aria-label="上へ" ${i === 0 ? 'disabled' : ''}>▲</button>
       <button type="button" data-act="down" aria-label="下へ" ${i === state.items.length-1 ? 'disabled' : ''}>▼</button>
       <button type="button" data-act="del" class="del" aria-label="外す">✕</button>
@@ -681,9 +728,11 @@ if(new URLSearchParams(location.search).get('selftest') === '1'){
   if(pass !== null) ok(digest(pass) === PASS_HASH, '渡した合言葉で通る');
 
   // コマの並び。マス目は2枚見つかったことにして、画像2枚で組み合わせを見る
-  const cellsOf = n => Array.from({length:n}, (_,i)=> ({x:i/n, y:PHOTO_TOP, w:1/n, h:BAND.h}));
+  // 本体の cellsOf() と名前がぶつからないよう、こちらは作り物のマス目という名前にする
+  const 作り物 = n => Array.from({length:n}, (_,i)=> ({x:i/n, y:PHOTO_TOP, w:1/n, h:BAND.h}));
   const A = {naturalWidth:2048, naturalHeight:2048}, B = {naturalWidth:2048, naturalHeight:2048};
-  state.items = [{img:A, url:'', name:'A', cells:cellsOf(2)}, {img:B, url:'', name:'B', cells:cellsOf(2)}];
+  state.items = [{img:A, url:'', name:'A', cells:作り物(2), layout:null},
+                 {img:B, url:'', name:'B', cells:作り物(2), layout:null}];
   const is = (slide, img, rect)=> slide.img === img && slide.rect === rect;
 
   state.mode = 'whole';
@@ -711,12 +760,33 @@ if(new URLSearchParams(location.search).get('selftest') === '1'){
   ok(is(s[3], B, WHOLE), '全体→1枚ずつ：4コマ目からB');
 
   // マス目が見つからなかった画像は、帯まるごとに読み替えて出す（コマが消えない）
-  state.items = [{img:A, url:'', name:'A', cells:[]}];
+  state.items = [{img:A, url:'', name:'A', cells:[], layout:null}];
   state.mode = 'cells';
   ok(slides().length === 1 && slides()[0].rect === BAND, 'マス目が無いときは帯まるごとで出す');
   state.mode = 'whole+cells';
   s = slides();
   ok(s.length === 2 && s[0].rect === WHOLE && s[1].rect === BAND, 'マス目が無くても全体→写真の2コマは出る');
+
+  // 手で選び直したときは、探した結果を無視してそのレイアウトのマス目を使う
+  state.items = [{img:A, url:'', name:'A', cells:[], layout:'4枚 田の並び'}];
+  state.mode = 'cells';
+  s = slides();
+  ok(s.length === 4, '手で選んだとき：枠が見つかっていなくても4コマ出る');
+  ok(Math.round(s[0].rect.x*2048) === 35 && Math.round(s[0].rect.y*2048) === 218
+     && Math.round(s[1].rect.x*2048) === 1027,
+     '手で選んだとき：1コマ目が左上、2コマ目が右上');
+  state.items[0].cells = layoutCells('1枚');   // 探した結果があっても
+  ok(slides().length === 4, '手で選んだほうが、探した結果より優先される');
+  state.items[0].layout = null;
+  ok(slides().length === 1, '自動に戻すと、探した結果に戻る');
+
+  // 表そのものの形（index.html から取り直したときに崩れていないか）
+  for(const [name, rects] of Object.entries(LAYOUT_CELLS)){
+    const cells = layoutCells(name);
+    ok(cells.length === rects.length && cells.every(r=>
+         r.x >= 0 && r.y >= PHOTO_TOP - 0.01 && r.x + r.w <= 1.001 && r.y + r.h <= PHOTO_BOTTOM + 0.01),
+       `レイアウトの表：${name} が写真の帯に収まっている`);
+  }
 
   // 見せ方の id は '+' 区切りをそのまま順番として読むので、書けない綴りが無いか見ておく
   for(const m of MODES)
@@ -737,15 +807,9 @@ if(new URLSearchParams(location.search).get('selftest') === '1'){
   ok(PHOTO_BOTTOM - PHOTO_TOP > 0 && PHOTO_BOTTOM - PHOTO_TOP < 1, '切り出す高さが元より小さい');
 
   // マス目探し。よんコマの出力に見立てた絵を描いて、実際に見つけられるか試す。
-  // 座標は index.html の cellRect() が返す実寸そのもの（2048²のとき）。
-  const LAYOUT_RECTS = {
-    '1枚':        [[35,218.7,1978,1318.7]],
-    '2枚 横並び':  [[120.2,202,901.3,1352],[1026.5,202,901.3,1352]],
-    '左1＋右2':    [[65.7,202,901.3,1352],[972,202,1010.3,673.5],[972,880.5,1010.3,673.5]],
-    '4枚 田の並び':[[35,217.8,986.5,657.7],[1026.5,217.8,986.5,657.7],
-                    [35,880.5,986.5,657.7],[1026.5,880.5,986.5,657.7]],
-  };
-  for(const [name, rects] of Object.entries(LAYOUT_RECTS)){
+  // 使うのは手で選ぶときと同じ LAYOUT_CELLS なので、その表が index.html とずれていれば
+  // ここで落ちる（絵をその表で描き、探した結果が同じ位置に戻るかを見ている）。
+  for(const [name, rects] of Object.entries(LAYOUT_CELLS)){
     const c = document.createElement('canvas'); c.width = c.height = 2048;
     const x = c.getContext('2d');
     x.fillStyle = '#f2ece1'; x.fillRect(0,0,2048,2048);       // 紙
@@ -791,12 +855,20 @@ if(new URLSearchParams(location.search).get('selftest') === '1'){
     const x = c.getContext('2d');
     x.fillStyle = '#f2ece1'; x.fillRect(0,0,2048,2048);
     x.fillStyle = '#1a7ff0'; x.fillRect(0,0,2048,167);
-    // 写真は粒を混ぜておく。のっぺりした面だと、実物より隙間が見つけやすくなってしまう
-    LAYOUT_RECTS['4枚 田の並び'].forEach((r, i)=>{
+    // 写真は粒を混ぜておく。のっぺりした面だと、実物より隙間が見つけやすくなってしまう。
+    // 粒は種を固定した乱数で置く（Math.random だと結果が毎回変わって、通ったり落ちたりする）。
+    // 描く前にマス目で切り抜く。はみ出すと粒が隙間を塗ってしまい、これも結果が揺れる原因になる
+    let seed = 20260827;
+    const rnd = ()=>{ seed = (seed*1103515245 + 12345) & 0x7fffffff; return seed/0x7fffffff; };
+    LAYOUT_CELLS['4枚 田の並び'].forEach((r, i)=>{
+      x.save();
+      x.beginPath(); x.rect(...r); x.clip();
       x.fillStyle = ['#2d4a6b','#6b3d2a','#2f5a3a','#5a2f4a'][i];
       x.fillRect(...r);
+      x.fillStyle = ['#4a6b8c','#8c5a44','#4a7a55','#7a4a6b'][i];
       for(let k=0; k<400; k++)
-        x.fillRect(r[0] + Math.random()*r[2], r[1] + Math.random()*r[3], 12, 12);
+        x.fillRect(r[0] + rnd()*r[2], r[1] + rnd()*r[3], 12, 12);
+      x.restore();
     });
     const load = src => new Promise(r=>{ const i = new Image(); i.onload = ()=> r(i); i.src = src; });
     const orig = await load(c.toDataURL('image/jpeg', 0.92));

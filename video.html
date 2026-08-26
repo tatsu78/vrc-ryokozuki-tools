@@ -1,0 +1,938 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>旅行好き写真 動画作成ツール</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700;900&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  /* 色は index.html と同じ（操作画面側の色だけ使う） */
+  :root{
+    --ui-bg:#15131c;
+    --ui-card:#211f2c;
+    --ui-line:#38354a;
+    --ui-text:#f1ede1;
+    --ui-mut:#a29c8c;
+    --teal:#3e7c74;
+    --stamp:#c1442d;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:
+      radial-gradient(circle, rgba(241,237,225,0.05) 1px, transparent 1px) 0 0/16px 16px,
+      var(--ui-bg);
+    color:var(--ui-text);
+    font-family:'Zen Kaku Gothic New', sans-serif;
+    min-height:100vh;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    padding:32px 16px 64px;
+  }
+  header{max-width:640px;text-align:center;margin-bottom:24px;}
+  h1{font-weight:900;font-size:clamp(26px,5.5vw,36px);letter-spacing:0.02em;margin:0 0 8px;}
+  h1 span{color:var(--stamp);display:inline-block;}
+  header p{color:var(--ui-mut);font-size:14px;line-height:1.7;margin:0;}
+  main{width:100%;max-width:560px;}
+
+  .howto{
+    background:var(--ui-card);border:1px solid var(--ui-line);border-radius:10px;
+    margin-bottom:14px;font-size:13px;
+  }
+  .howto summary{padding:11px 14px;cursor:pointer;font-weight:700;list-style:none;}
+  .howto summary::-webkit-details-marker{display:none;}
+  .howto summary::before{content:'▸ ';color:var(--teal);}
+  .howto[open] summary::before{content:'▾ ';}
+  .howto ol{margin:0;padding:0 16px 12px 34px;color:var(--ui-mut);line-height:1.9;}
+  .howto b{color:var(--ui-text);}
+
+  /* プレビューは出力そのままの16:9。余白の黒も出力と同じに見える */
+  .panel-frame{
+    background:var(--ui-card);border:1px solid var(--ui-line);border-radius:10px;
+    padding:12px;box-shadow:0 20px 40px -12px rgba(0,0,0,0.6);
+  }
+  #stage{width:100%;aspect-ratio:16/9;display:block;background:#000;border-radius:2px;}
+  .stage-note{color:var(--ui-mut);font-size:11px;text-align:center;margin:8px 0 0;line-height:1.6;}
+  /* コマ送り。数字は桁が増えても位置が動かないよう、等幅の書体で真ん中に置く */
+  .stage-nav:not([hidden]){display:flex;align-items:center;justify-content:center;gap:14px;margin-top:10px;}
+  .stage-nav button{
+    width:34px;height:34px;padding:0;
+    background:transparent;color:var(--ui-text);border:1px solid #4a4660;border-radius:50%;
+    font-family:inherit;font-size:12px;line-height:1;cursor:pointer;
+  }
+  .stage-nav button:active{background:var(--teal);border-color:var(--teal);}
+  .stage-nav span{
+    min-width:64px;text-align:center;
+    font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:13px;color:var(--ui-text);
+  }
+
+  /* 追加した画像の一覧。並び順がそのまま動画の順番 */
+  .drop{
+    margin-top:14px;border:1px dashed #4a4660;border-radius:10px;
+    padding:16px;text-align:center;color:var(--ui-mut);font-size:13px;line-height:1.8;
+  }
+  .drop.dragover{border-color:var(--teal);border-style:solid;color:var(--ui-text);}
+  .list{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-direction:column;gap:8px;}
+  .list li{
+    display:flex;align-items:center;gap:10px;
+    background:var(--ui-card);border:1px solid var(--ui-line);border-radius:8px;padding:8px;
+  }
+  .list .no{
+    flex:none;width:22px;text-align:center;
+    font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:13px;color:var(--ui-mut);
+  }
+  /* サムネイルは中身が見分けられる大きさにする。出力は正方形なので枠も正方形。
+     正方形でない画像を入れられても切らずに収める（contain） */
+  .list img{flex:none;width:76px;height:76px;object-fit:contain;background:#000;border-radius:3px;}
+  .list .nm{flex:1;min-width:0;font-size:12px;color:var(--ui-mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  /* 見つけたマス目の数と、その手直し。「写真1枚ずつ」で何コマになるかが押す前に分かり、
+     外していたらその場で正しいレイアウトに直せる */
+  .list .nm select{
+    display:block;margin-top:3px;max-width:100%;
+    background:var(--ui-bg);color:var(--teal);
+    border:1px solid var(--ui-line);border-radius:5px;padding:2px 4px;
+    font-family:inherit;font-size:11px;cursor:pointer;
+  }
+  .list .nm select.picked{color:var(--ui-text);border-color:var(--teal);}
+  .list .nm select.miss{color:#f0a08c;border-color:var(--stamp);}
+  .list button{
+    flex:none;width:30px;height:30px;padding:0;
+    background:transparent;color:var(--ui-text);border:1px solid #4a4660;border-radius:6px;
+    font-family:inherit;font-size:13px;line-height:1;cursor:pointer;
+  }
+  .list button:disabled{opacity:0.3;cursor:default;}
+  .list .del{color:var(--stamp);border-color:var(--stamp);}
+
+  .controls{margin-top:10px;display:flex;flex-wrap:wrap;gap:10px;justify-content:center;}
+  .controls button{
+    background:var(--ui-card);color:var(--ui-text);
+    border:1px solid var(--ui-line);border-radius:20px;
+    padding:8px 16px;font-family:inherit;font-size:13px;cursor:pointer;
+  }
+  .controls button.active{background:var(--teal);border-color:var(--teal);color:#f1ede1;}
+  .controls-label{text-align:center;color:var(--ui-mut);font-size:11px;letter-spacing:0.08em;margin:18px 0 -4px;}
+
+  .stamp-btn{
+    margin:28px auto 0;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    width:112px;height:112px;border-radius:50%;
+    border:3px solid var(--stamp);color:var(--stamp);background:transparent;
+    font-family:inherit;font-weight:900;font-size:15px;
+    letter-spacing:0.1em;transform:rotate(-8deg);cursor:pointer;
+    transition:transform 0.12s ease, background 0.12s ease, color 0.12s ease;
+  }
+  .stamp-btn small{font-weight:500;font-size:10px;letter-spacing:0.05em;margin-top:2px;}
+  .stamp-btn:active{transform:rotate(-8deg) scale(0.94);}
+  .stamp-btn.ready{background:var(--stamp);color:#f2ece1;}
+  .stamp-btn:disabled{opacity:0.5;cursor:default;}
+  .hint{text-align:center;color:var(--ui-mut);font-size:12px;margin-top:10px;line-height:1.7;}
+  .hint.bad{color:#f0a08c;}
+
+  footer{margin-top:40px;color:#5c5848;font-size:11px;text-align:center;max-width:480px;line-height:1.6;}
+  footer a{color:inherit;}
+  input[type=file]{display:none;}
+
+  .overlay{
+    position:fixed;inset:0;background:rgba(21,19,28,0.92);
+    display:none;align-items:center;justify-content:center;flex-direction:column;
+    padding:24px;z-index:50;
+  }
+  .overlay.open{display:flex;}
+  .overlay-card{background:var(--ui-card);border-radius:8px;padding:16px;max-width:460px;width:100%;text-align:center;}
+  .overlay-card video{width:100%;border-radius:4px;display:block;background:#000;}
+  .overlay-card p{font-size:13px;line-height:1.6;margin:14px 0 4px;}
+  .overlay-actions{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:14px;}
+  .overlay-actions a,.overlay-actions button{
+    font-family:inherit;font-size:13px;line-height:19px;
+    border-radius:20px;padding:9px 18px;text-decoration:none;border:1px solid transparent;cursor:pointer;
+  }
+  .overlay-actions a{background:var(--teal);color:#f1ede1;}
+  .overlay-actions button,.overlay-actions .ghost{background:transparent;color:var(--ui-text);border:1px solid #4a4660;}
+  #resultShare{display:inline-flex;align-items:center;gap:7px;}
+  #resultShare svg{width:15px;height:15px;flex:none;}
+  .share-error{color:#f0a08c;font-size:12px;margin:10px 0 0;}
+  .share-error:empty{display:none;}
+
+  /* 合言葉。通るまで本体は出さない */
+  .gate .overlay-card{max-width:340px;}
+  .gate input{
+    width:100%;margin-top:12px;padding:10px 12px;
+    background:var(--ui-bg);color:var(--ui-text);
+    border:1px solid var(--ui-line);border-radius:6px;
+    font-family:inherit;font-size:16px;text-align:center;
+  }
+  .gate input:focus{outline:none;border-color:var(--teal);}
+  .gate input.bad{border-color:var(--stamp);}
+</style>
+</head>
+<body>
+
+<div class="overlay gate open" id="gate">
+  <form class="overlay-card" id="gateForm">
+    <p>この動画作成ツールは合言葉が要ります。</p>
+    <input type="password" id="gateInput" placeholder="合言葉" autocomplete="current-password"
+           autocapitalize="off" autocorrect="off" spellcheck="false">
+    <p class="share-error" id="gateError" role="alert"></p>
+    <div class="overlay-actions">
+      <button type="submit" class="ghost">開く</button>
+      <a href="index.html">画像ツールへ戻る</a>
+    </div>
+  </form>
+</div>
+
+<div id="app" hidden>
+<header>
+  <h1>旅行好き写真<span>動画作成ツール</span></h1>
+  <p>「旅行好き写真画像作成ツール」で作った画像を、<br>1本のスライドショー動画にまとめます。<br>データはローカルで処理され、外部に送信されません。</p>
+</header>
+
+<main>
+  <details class="howto">
+    <summary>使い方</summary>
+    <ol>
+      <li>画像を追加します。まとめて選べます（ドラッグ&amp;ドロップも可）</li>
+      <li><b>▲▼</b> で順番を入れ替え、<b>✕</b> で外せます</li>
+      <li>1枚あたりの秒数と、写真の見せ方を選びます。<b>写真1枚ずつ</b>を選ぶと、1枚の画像に入っている写真を1枚ずつ大きく映します</li>
+      <li>写真の枚数は自動で読み取ります（一覧に出ます）。合っていなければ、その行で<b>レイアウトを選び直せます</b>。Xから保存し直した画像など、小さく縮んだものは読み取れないことがあります</li>
+      <li><b>作成</b>を押すと録画が始まります。<b>動画の長さと同じだけ時間がかかるので、この画面を開いたまま待ってください</b></li>
+      <li>できあがったら<b>共有</b>か<b>ダウンロード</b>で保存します</li>
+    </ol>
+  </details>
+
+  <div class="panel-frame">
+    <canvas id="stage" width="1920" height="1080"></canvas>
+    <!-- 作る前に1コマずつ見て回れるようにする。矢印キーでも送れる -->
+    <div class="stage-nav" id="stageNav" hidden>
+      <button type="button" id="framePrev" aria-label="前のコマ">◀</button>
+      <span id="frameCount" aria-live="polite"></span>
+      <button type="button" id="frameNext" aria-label="次のコマ">▶</button>
+    </div>
+    <p class="stage-note" id="stageNote"></p>
+  </div>
+
+  <div class="drop" id="drop">
+    ここに画像をドラッグ&amp;ドロップ、または
+    <div class="controls"><button type="button" id="addBtn">画像を追加</button></div>
+  </div>
+
+  <ul class="list" id="list"></ul>
+
+  <p class="controls-label">1枚あたりの秒数</p>
+  <div class="controls" id="secRow"></div>
+
+  <p class="controls-label">写真の見せ方</p>
+  <div class="controls" id="modeRow"></div>
+
+  <button class="stamp-btn" id="createBtn">
+    作成
+    <small>CREATE</small>
+  </button>
+  <p class="hint" id="hint"></p>
+</main>
+
+<footer>
+  出力は1920×1080。余白は黒で埋めます。
+</footer>
+</div>
+
+<input type="file" id="fileInput" accept="image/*" multiple>
+
+<div class="overlay" id="resultOverlay">
+  <div class="overlay-card">
+    <video id="resultVideo" controls playsinline></video>
+    <p id="saveNote" hidden>「ダウンロード」では写真アプリに入りません。<b>共有</b>から「ビデオを保存」を選んでください。</p>
+    <div class="overlay-actions">
+      <button type="button" id="resultShare" hidden><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3"/><path d="m8 7 4-4 4 4"/><path d="M5 12v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7"/></svg>共有</button>
+      <a id="resultDownload">ダウンロード</a>
+      <button type="button" id="resultClose">閉じる</button>
+    </div>
+    <p class="share-error" id="shareError" role="alert"></p>
+  </div>
+</div>
+
+<script>
+// 合言葉。ページの中身はブラウザまで届くので、これは鍵ではなく目隠しです。
+// 「URLを踏んだだけの人には使えない」くらいの効き目だと思ってください。
+// 合言葉そのものは置かず、下の digest() で潰した値とだけ突き合わせます。
+// 変えるときは、このページを開いてブラウザのコンソールで digest('新しい合言葉') を実行し、
+// 出た値をここに入れます（合言葉の画面のままで実行できます）。
+// 目隠しでしかないので、他で使っている合言葉は使い回さないでください。
+//
+// ponytail: 照合がブラウザの中で終わるので、コンソールで unlock() と打てば抜けられます。
+// 合言葉やハッシュを強くしても、そこは変わりません。守るものが（サーバに何も送らないので）
+// 無いうちは、これで釣り合っていると判断しています。本当に閉じたくなったら、
+// Cloudflare Access（Zero Trust）を /video.html の手前に置きます。設定だけで済み、
+// そのときはこの合言葉の仕組みごと消せます。
+const PASS_HASH = '0000000000000000';
+
+// 出力サイズ。16:9のフルHD
+const OUT = {w:1920, h:1080};
+
+// 「旅行好き写真画像作成ツール」の出力（2048×2048）で、写真が入っている帯。
+// index.html の metrics() の barH（上のバーの下端）と perfY（ミシン目）を高さで割った値。
+// 写真の位置はレイアウトによらず固定してあるので、画像の中身を見なくてもこの範囲を
+// 切れば写真だけが残る。index.html の余白やバーの高さを変えたら、この2つも直すこと。
+const PHOTO_TOP = 167/2048, PHOTO_BOTTOM = 1596/2048;
+
+// 切り出す範囲は、画像の幅と高さを1とした割合で持つ。全体と、写真の帯まるごとの2つは
+// 画像を見なくても決まる。写真1枚ずつのぶんは findCells() が画像から探す。
+const WHOLE = {x:0, y:0, w:1, h:1};
+const BAND  = {x:0, y:PHOTO_TOP, w:1, h:PHOTO_BOTTOM - PHOTO_TOP};
+
+// よんコマの4レイアウトのマス目。2048²の出力での実寸で、写真の番号の順に並べてある。
+// findCells() が外したときに手で選んでもらうための逃げ道で、検証でも同じ表を使う。
+// アルゴリズム（blockGeometry）は持ち込まず、答えだけを置いている。
+// index.html のレイアウトや余白を変えたら取り直すこと。index.html を開いて
+// ブラウザのコンソールで次を実行すると、この表がそのまま出る:
+//   LAYOUTS.map(L=>{ state.layout=L.id; const m=metrics();
+//     return [L.id, Array.from({length:L.count},(_,i)=>{const r=cellRect(m,i);
+//       return [r.x,r.y,r.w,r.h].map(v=>+v.toFixed(1));})]; })
+const LAYOUT_CELLS = {
+  '1枚':         [[35,218.7,1978,1318.7]],
+  '2枚 横並び':   [[120.2,202,901.3,1352],[1026.5,202,901.3,1352]],
+  '左1＋右2':     [[65.7,202,901.3,1352],[972,202,1010.3,673.5],[972,880.5,1010.3,673.5]],
+  '4枚 田の並び': [[35,217.8,986.5,657.7],[1026.5,217.8,986.5,657.7],
+                   [35,880.5,986.5,657.7],[1026.5,880.5,986.5,657.7]],
+};
+const layoutCells = name => LAYOUT_CELLS[name].map(([x,y,w,h])=>
+  ({x: x/2048, y: y/2048, w: w/2048, h: h/2048}));
+// 手で選ばれていればそちら、なければ画像から探した結果を使う
+const cellsOf = it => it.layout ? layoutCells(it.layout) : it.cells;
+
+// 見せ方。id は '+' 区切りで、画像1枚から出すコマをその順に並べたもの。
+// whole＝画像の全体、band＝写真の部分をまとめて1コマ、cells＝写真を1枚ずつ。
+const MODES = [
+  {id:'whole',       label:'画像の全体'},
+  {id:'band',        label:'写真だけ'},
+  {id:'cells',       label:'写真1枚ずつ'},
+  {id:'whole+band',  label:'全体→写真だけ'},
+  {id:'whole+cells', label:'全体→1枚ずつ'},
+];
+const SECONDS = [1, 2, 3];
+
+// mp4 で録れるならそれを選ぶ。webm は端末によっては再生も投稿もできず、
+// ブラウザによっては長さの情報が入らない
+const MIME_TYPES = ['video/mp4;codecs=avc1.42E01E', 'video/mp4',
+                    'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
+
+// iOSのSafariはダウンロードしても写真アプリには入らない（index.html と同じ見分け方）
+const IS_IOS = /iP(hone|ad|od)/.test(navigator.userAgent)
+  || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+const state = { items: [], sec: 2, mode: 'whole', frame: 0 };
+
+const $ = id => document.getElementById(id);
+const stage = $('stage'), sctx = stage.getContext('2d');
+const listEl = $('list'), hintEl = $('hint'), createBtn = $('createBtn');
+const fileInput = $('fileInput'), dropEl = $('drop');
+
+// -- 合言葉 ----------------------------------------------------------------
+
+// 合言葉を潰して短い文字列にする。ブラウザの crypto.subtle（SHA-256）は使えません。
+// あれは安全な生成元でしか動かず、ファイルを直接開いたときやプレビューで見たときに
+// 消えてしまうためです。どのみち照合はブラウザの中で済んでしまう（＝鍵ではなく目隠し）ので、
+// 強さより「どこで開いても動く」を採っています。
+const digest = (s)=>{
+  let a = 0x811c9dc5, b = 0x01234567;
+  for(const x of new TextEncoder().encode(s)){
+    a = Math.imul(a ^ x, 0x01000193) >>> 0;
+    b = Math.imul(b + x + 0x9e3779b9, 0x85ebca6b) >>> 0;
+    b = (b ^ (b >>> 13)) >>> 0;
+  }
+  return a.toString(16).padStart(8,'0') + b.toString(16).padStart(8,'0');
+};
+
+// 合言葉を通ったことの控え。sessionStorage は端末の設定によっては触るだけで例外を投げるので、
+// 使えないときは毎回訊く（覚えないだけで、ツール自体は使える）
+function remember(v){
+  try{ return v === undefined ? sessionStorage.getItem('videoTool') : sessionStorage.setItem('videoTool', v); }
+  catch(e){ return null; }
+}
+
+function unlock(){
+  $('gate').classList.remove('open');
+  $('app').hidden = false;
+  render();
+}
+
+$('gateForm').addEventListener('submit', (e)=>{
+  e.preventDefault();
+  const input = $('gateInput');
+  if(digest(input.value.trim()) !== PASS_HASH){
+    input.classList.add('bad');
+    $('gateError').textContent = '合言葉が違います。';
+    return;
+  }
+  remember('1');   // 同じタブのあいだは訊き直さない
+  unlock();
+});
+$('gateInput').addEventListener('input', ()=>{
+  $('gateInput').classList.remove('bad');
+  $('gateError').textContent = '';
+});
+
+// -- 写真1枚ずつの切り出し --------------------------------------------------
+
+// どのレイアウトで作られた画像かは、画像そのものには書いてありません。そこでレイアウトを
+// 当てにいくのではなく、マス目の隙間（紙の色の筋）を探して分けます。よんコマは
+// 「左から順に列、列の中は上から積む」なので、先に縦の筋で列に分け、次に列ごとに横の筋で
+// 分ければマス目になります。あとでレイアウトが増えても、この探し方はそのまま通ります。
+// 色だけを頼りにすると、砂浜や白い壁のような紙に近い写真が自分の中で切れてしまいます
+// （実際に紙とほぼ同じ色の写真で試すと、4枚が5枚に割れました）。そこで**幅**も見ます。
+// マス目の隙間は index.html の gutter＝5px（2048²のとき）で決め打ちなので、
+// 中を割ってよいのは「細い筋」だけ。太い紙色の帯は、写真の中身が紙に近いだけとみなします。
+const PAPER = [242, 236, 225];   // index.html の C.paper
+const PAPER_TOL = 8;             // JPEG のあとでも隙間は±4程度に収まっていたので、その倍を見る
+const GAP_RATIO = 0.9;           // 筋とみなすのに必要な、紙の色である割合
+const SCAN_STEP = 8;             // 何画素おきに見るか（隙間は5px幅なので、走査の方向には刻まない）
+const MIN_CELL = 0.05;           // これより細いものはマス目とみなさない（画像の幅・高さに対する割合）
+const MAX_GUTTER = 0.004;        // 中を割ってよい筋の太さの上限（2048²で8px。隙間は5px）
+
+// 縮小された画像への備え。よんコマの出力は2048²ですが、Xのタイムラインから保存し直すと
+// 1200px などに縮んで戻ってきます。隙間は5px→3px以下に潰れ、両隣の写真と混ざって
+// 紙の色ではなくなります（実測：1024pxで紙との差が9〜11。原寸なら1〜3）。
+// ただし「まわりよりはっきり明るい細い筋」という形は残るので、そちらで拾い直します。
+// この緩い見方を使うのは縮小されている画像だけで、原寸のときの結果は一切変わりません。
+const FAINT_TOL = 45;            // 潰れた隙間として許す、紙からの離れ具合
+const RIDGE_MUL = 2, RIDGE_MIN = 25;   // まわりがこれだけ暗ければ「筋」とみなす
+const MAX_PHOTOS = 4;            // よんコマのレイアウトは最大4枚。緩い見方がこれを超えたら信じない
+
+// 帯の中を走査してマス目を探す。返すのは画像の幅・高さを1とした割合の矩形。
+// 見つからなければ空。呼ぶ側は帯まるごと（BAND）に読み替えます。
+//
+// ponytail: 隙間を紙の色で見分けているので、紙とほぼ同じ色（#f2ece1）で埋まった写真は
+// 見分けられません。実際に試すと、その手の写真では 0枚（＝帯まるごとに読み替え）になります。
+// 変な位置で割るのではなく見つからない側に倒れるので、実害は「1枚ずつにならない」だけです。
+// 確実にしたくなったら、よんコマ側が出力にレイアウトを埋める（EXIF やごく薄い印など）のが
+// 本筋で、そのときはこの走査ごと消せます。
+function findCells(img){
+  const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+  const top = Math.round(h*PHOTO_TOP), bandH = Math.round(h*PHOTO_BOTTOM) - top;
+  if(w < 8 || bandH < 8) return [];
+
+  // 帯の上端と下端は、すぐ隣にある上のバーとミシン目の色が JPEG で滲んできます。
+  // 紙のはずの行が紙でなくなり、余白を落とせなくなるので、その少しだけ内側から見ます。
+  // 写真の上下には必ず outer（35px）ぶんの紙が入るので、この幅を削っても写真は削れません。
+  const bleed = Math.max(2, Math.round(h*0.006));
+
+  const c = document.createElement('canvas');
+  c.width = w; c.height = bandH;
+  const cx = c.getContext('2d', {willReadFrequently:true});
+  cx.drawImage(img, 0, -top);
+  const d = cx.getImageData(0, 0, w, bandH).data;
+
+  // 一直線ぶんを測る。紙とみなせる割合・少し広めに見た割合・紙からの離れ具合の平均を1回で出す
+  const measure = (fixed, from, to, vertical)=>{
+    let n = 0, pure = 0, near = 0, sum = 0;
+    for(let v = from; v < to; v += SCAN_STEP){
+      const i = (vertical ? v*w + fixed : fixed*w + v)*4;
+      const dist = Math.max(Math.abs(d[i] - PAPER[0]), Math.abs(d[i+1] - PAPER[1]), Math.abs(d[i+2] - PAPER[2]));
+      n++; sum += dist;
+      if(dist <= PAPER_TOL) pure++;
+      if(dist <= FAINT_TOL) near++;
+    }
+    return n ? {pure: pure/n, near: near/n, dist: sum/n} : {pure:0, near:0, dist:255};
+  };
+  const profileOf = (len, from, to, vertical)=>
+    Array.from({length: len}, (_, i)=> measure(i, from, to, vertical));
+
+  const maxGutter = Math.max(2, Math.round((w + h)/2 * MAX_GUTTER));
+  const look = maxGutter + 1;   // 筋の外側（両隣の写真）を見る距離
+
+  // 隙間かどうか。原寸なら紙の色そのままなので、それだけで足りる。
+  // faint は縮小された画像のための緩い見方で、紙の色でなくなった隙間を
+  // 「まわりよりはっきり明るい、むらの無い細い筋」として拾う。
+  // むらを見るのが効いていて、写真の中の白い手すりや水平線のような
+  // 明暗のばらつく線は near が下がって落ちる。
+  const isGap = (prof, i, faint)=>{
+    const m = prof[i];
+    if(m.pure >= GAP_RATIO) return true;
+    if(!faint || m.near < GAP_RATIO || m.dist > FAINT_TOL) return false;
+    const a = prof[i - look], b = prof[i + look];
+    return !!a && !!b
+        && a.dist >= m.dist*RIDGE_MUL + RIDGE_MIN
+        && b.dist >= m.dist*RIDGE_MUL + RIDGE_MIN;
+  };
+  // 端の紙の余白を落として、中身が入っている範囲だけにする（外側の余白は太くてよい）。
+  // ここは緩い見方を使わない。外側は必ず広い紙で、潰れようが無いため
+  const trim = (prof, from, to)=>{
+    let a = from, b = to;
+    while(a < b && prof[a].pure >= GAP_RATIO) a++;
+    while(b > a && prof[b-1].pure >= GAP_RATIO) b--;
+    return [a, b];
+  };
+  // 中を細い筋のところで区切る。太い紙色の帯では区切らない（写真の中身とみなす）
+  const split = (prof, from, to, minLen, faint)=>{
+    const segs = [];
+    let start = from, gapFrom = null;
+    for(let i = from; i <= to; i++){
+      if(i < to && isGap(prof, i, faint)){ if(gapFrom === null) gapFrom = i; continue; }
+      if(gapFrom !== null){
+        if(i - gapFrom <= maxGutter && gapFrom > start){ segs.push([start, gapFrom]); start = i; }
+        gapFrom = null;
+      }
+    }
+    segs.push([start, to]);
+    return segs.filter(([a, b])=> b - a >= minLen);
+  };
+
+  const colProf = profileOf(w, bleed, bandH - bleed, true);
+  const [bx1, bx2] = trim(colProf, 0, w);
+  if(bx2 - bx1 < w*MIN_CELL) return [];
+  const [by1, by2] = trim(profileOf(bandH, bx1, bx2, false), bleed, bandH - bleed);
+  if(by2 - by1 < bandH*MIN_CELL) return [];
+
+  const scan = (faint)=>{
+    const found = [];
+    for(const [x1, x2] of split(colProf, bx1, bx2, w*MIN_CELL, faint)){
+      // 上下の端は列ごとではなく全体で決める。写真の上の方が紙に近い色（空など）のとき、
+      // その列だけ上端が下がってしまうのを防ぐため
+      const rowProf = profileOf(bandH, x1, x2, false);
+      for(const [y1, y2] of split(rowProf, by1, by2, bandH*MIN_CELL, faint)){
+        found.push({x: x1/w, y: (top + y1)/h, w: (x2-x1)/w, h: (y2-y1)/h});
+      }
+    }
+    return found;
+  };
+
+  // まず厳しい見方で探し、まだ4枚に届いていなければ緩い見方も試す。
+  // 隙間は一部だけ潰れることがあるので（4枚のうち3枚しか割れない、など）、
+  // 「何も割れなかったとき」ではなく「まだ増える余地があるとき」に切り替える。
+  // 原寸なら要らないだろうと大きさで区切っていた時期があるが、粒の粗い写真だと
+  // 原寸でも隙間が紙の色から外れる（実測：2048px・品質85%で1枚に潰れた）ので、
+  // 大きさでは区切らない。採るのは厳しい見方より多く見つかったときだけで、
+  // かつレイアウトの最大枚数まで。増えなければ厳しい見方の結果がそのまま残る
+  let cells = scan(false);
+  if(cells.length < MAX_PHOTOS){
+    const relaxed = scan(true);
+    if(relaxed.length > cells.length && relaxed.length <= MAX_PHOTOS) cells = relaxed;
+  }
+  if(!cells.length) return [];
+
+  // 写真の番号と同じ並び（上の段から、段の中は左から）に直す。列ごとに拾っているので、
+  // 4枚の田の並びだと 左上→左下→右上→右下 の順で溜まっているため
+  const near = Math.min(...cells.map(r=> r.h))/2;
+  cells.sort((a, b)=> Math.abs(a.y - b.y) > near ? a.y - b.y : a.x - b.x);
+  return cells;
+}
+
+// -- 画像の出し入れ --------------------------------------------------------
+
+function addFiles(files){
+  for(const file of [...files].filter(f=> f.type.startsWith('image/'))){
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    // マス目探しは画像1枚につき1回でいいので、入れたときに済ませて覚えておく
+    // マス目探しは画像1枚につき1回でよいので、入れたときに済ませて覚えておく。
+    // layout は手で選ばれたレイアウト。null なら探した結果をそのまま使う
+    img.onload = ()=>{ state.items.push({img, url, name:file.name, cells:findCells(img), layout:null}); render(); };
+    img.onerror = ()=> URL.revokeObjectURL(url);
+    img.src = url;
+  }
+}
+
+$('addBtn').addEventListener('click', ()=> fileInput.click());
+fileInput.addEventListener('change', ()=>{ addFiles(fileInput.files); fileInput.value = ''; });
+
+dropEl.addEventListener('dragover', e=>{ e.preventDefault(); dropEl.classList.add('dragover'); });
+dropEl.addEventListener('dragleave', ()=> dropEl.classList.remove('dragover'));
+dropEl.addEventListener('drop', e=>{
+  e.preventDefault();
+  dropEl.classList.remove('dragover');
+  addFiles(e.dataTransfer.files);
+});
+
+// マス目探しの手直し。空なら自動（探した結果）に戻す
+listEl.addEventListener('change', e=>{
+  const sel = e.target.closest('select');
+  if(!sel) return;
+  state.items[+sel.closest('li').dataset.i].layout = sel.value || null;
+  render();
+});
+
+// 並べ替えと削除。一覧は毎回作り直すので、押された行は index で覚える
+listEl.addEventListener('click', e=>{
+  const btn = e.target.closest('button');
+  if(!btn) return;
+  const i = +btn.closest('li').dataset.i;
+  const items = state.items;
+  if(btn.dataset.act === 'up' && i > 0) [items[i-1], items[i]] = [items[i], items[i-1]];
+  if(btn.dataset.act === 'down' && i < items.length-1) [items[i+1], items[i]] = [items[i], items[i+1]];
+  if(btn.dataset.act === 'del') URL.revokeObjectURL(items.splice(i,1)[0].url);
+  render();
+});
+
+// -- 描画 ------------------------------------------------------------------
+
+// 1コマ分。切り出した範囲を16:9に収めて、余った側は黒で埋める
+function drawSlide(ctx, img, rect){
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, OUT.w, OUT.h);
+  const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+  const sx = iw*rect.x, sy = ih*rect.y, sw = iw*rect.w, sh = ih*rect.h;
+  const scale = Math.min(OUT.w/sw, OUT.h/sh);
+  const w = sw*scale, h = sh*scale;
+  ctx.drawImage(img, sx, sy, sw, sh, (OUT.w-w)/2, (OUT.h-h)/2, w, h);
+}
+
+// 動画のコマ順。見せ方の id をそのまま順番として読む（'whole+cells' なら
+// 1枚につき 全体→写真1枚目→写真2枚目… ）。マス目が見つからなかった画像は帯まるごとで出す
+function slides(){
+  const parts = state.mode.split('+');
+  const out = [];
+  for(const it of state.items){
+    // what はコマ送りで「今どれを見ているか」を出すためのもの。動画には出ない
+    const add = (rect, what)=> out.push({img:it.img, rect, name:it.name, what});
+    for(const part of parts){
+      if(part === 'whole') add(WHOLE, '画像の全体');
+      else if(part === 'band') add(BAND, '写真だけ');
+      else {
+        const cells = cellsOf(it);
+        if(!cells.length) add(BAND, '写真だけ（枠が見つからず）');
+        else cells.forEach((rect, k)=> add(rect, `写真${k+1}枚目`));
+      }
+    }
+  }
+  return out;
+}
+
+const escapeText = s => s.replace(/[<&"]/g, c=> ({'<':'&lt;','&':'&amp;','"':'&quot;'})[c]);
+
+function render(){
+  listEl.innerHTML = state.items.map((it, i)=> `
+    <li data-i="${i}">
+      <span class="no">${i+1}</span>
+      <img src="${it.url}" alt="">
+      <span class="nm">${escapeText(it.name)}
+        <select data-act="layout" aria-label="${escapeText(it.name)} のレイアウト"
+                class="${it.layout ? 'picked' : (it.cells.length ? '' : 'miss')}">
+          <option value=""${it.layout ? '' : ' selected'}>自動：${
+            it.cells.length ? `写真${it.cells.length}枚` : '枠が見つからず'}</option>
+          ${Object.keys(LAYOUT_CELLS).map(name=>
+            `<option value="${name}"${it.layout === name ? ' selected' : ''}>${name}</option>`).join('')}
+        </select></span>
+      <button type="button" data-act="up" aria-label="上へ" ${i === 0 ? 'disabled' : ''}>▲</button>
+      <button type="button" data-act="down" aria-label="下へ" ${i === state.items.length-1 ? 'disabled' : ''}>▼</button>
+      <button type="button" data-act="del" class="del" aria-label="外す">✕</button>
+    </li>`).join('');
+
+  $('secRow').innerHTML = SECONDS.map(n=>
+    `<button type="button" data-key="sec" data-val="${n}" class="${state.sec === n ? 'active' : ''}">${n}秒</button>`).join('');
+  $('modeRow').innerHTML = MODES.map(m=>
+    `<button type="button" data-key="mode" data-val="${m.id}" class="${state.mode === m.id ? 'active' : ''}">${m.label}</button>`).join('');
+
+  const list = slides();
+  // 見せ方や並びを変えるとコマ数が変わるので、見ている位置を範囲内に収め直す
+  state.frame = list.length ? Math.min(state.frame, list.length - 1) : 0;
+  const now = list[state.frame];
+  if(now) drawSlide(sctx, now.img, now.rect);
+  else sctx.clearRect(0, 0, OUT.w, OUT.h);
+
+  $('stageNav').hidden = list.length < 2;
+  $('frameCount').textContent = `${state.frame + 1} / ${list.length}`;
+  $('stageNote').textContent = now
+    ? `${now.name}：${now.what}　／　全体で${list.length}コマ・${list.length*state.sec}秒`
+    : '画像を追加すると、ここに1コマ目が出ます';
+  createBtn.classList.toggle('ready', list.length > 0);
+}
+
+// コマ送り。端では反対の端へ回る（何度も見返すときに行き止まらないように）
+function step(delta){
+  const n = slides().length;
+  if(!n) return;
+  state.frame = (state.frame + delta + n) % n;
+  render();
+}
+$('framePrev').addEventListener('click', ()=> step(-1));
+$('frameNext').addEventListener('click', ()=> step(1));
+// 矢印キーでも送れるようにする。文字を打っている最中や選択欄の操作は邪魔しない
+addEventListener('keydown', e=>{
+  if($('app').hidden || $('resultOverlay').classList.contains('open')) return;
+  // closest? としているのは、どこも触っていないときの相手が window や document になり、
+  // その2つは要素ではないので closest を持っていないため
+  if(e.target.closest?.('input, select, textarea')) return;
+  if(e.key === 'ArrowLeft') step(-1);
+  else if(e.key === 'ArrowRight') step(1);
+});
+
+document.addEventListener('click', e=>{
+  const btn = e.target.closest('[data-key]');
+  if(!btn) return;
+  state[btn.dataset.key] = btn.dataset.key === 'sec' ? +btn.dataset.val : btn.dataset.val;
+  render();
+});
+
+// -- 録画 ------------------------------------------------------------------
+
+// canvas をそのまま録る。ブラウザに載っている機能だけで済むかわりに、
+// 動画の長さと同じ時間だけ実際に待つことになる。
+// ponytail: 実時間録画。待たずに書き出したくなったら WebCodecs 版に差し替える
+async function record(list, onProgress){
+  const mimeType = MIME_TYPES.find(t=> MediaRecorder.isTypeSupported(t));
+  if(!mimeType) throw new Error('このブラウザでは動画を作れません。Chrome か Safari の最新版でお試しください。');
+
+  const stream = stage.captureStream(30);
+  const rec = new MediaRecorder(stream, {mimeType, videoBitsPerSecond: 8000000});
+  const chunks = [];
+  rec.ondataavailable = e=> e.data.size && chunks.push(e.data);
+  const stopped = new Promise(r=> rec.onstop = r);
+
+  drawSlide(sctx, list[0].img, list[0].rect);
+  // start() を呼んだ瞬間から録れているとは限らないので、始まった合図を待ってから数える
+  await new Promise(r=>{ rec.onstart = r; rec.start(); });
+
+  const per = state.sec*1000, total = per*list.length, t0 = performance.now();
+  await new Promise(done=>{
+    (function tick(){
+      const t = performance.now() - t0;
+      const i = Math.floor(t/per);
+      if(i >= list.length){ done(); return; }
+      // captureStream は canvas の中身を定期的に拾うので、絵が変わらなくても描き続ける
+      drawSlide(sctx, list[i].img, list[i].rect);
+      onProgress(t/total);
+      // requestAnimationFrame ではなくタイマーで回す。裏に隠れたタブでは rAF が止まり、
+      // 録画だけが進んで終わらなくなるため（タイマーも遅くはなるが止まりはしない）
+      setTimeout(tick, 33);
+    })();
+  });
+
+  rec.stop();
+  await stopped;
+  stream.getTracks().forEach(t=> t.stop());
+  return new Blob(chunks, {type: mimeType});
+}
+
+let resultUrl = null, resultFile = null;
+
+createBtn.addEventListener('click', async ()=>{
+  const list = slides();
+  hintEl.classList.remove('bad');
+  if(!list.length){
+    hintEl.classList.add('bad');
+    hintEl.textContent = '⚠ 画像がありません。まず追加してください。';
+    return;
+  }
+  createBtn.disabled = true;
+  try{
+    const blob = await record(list, p=>{
+      hintEl.textContent = `録画中… ${Math.round(p*100)}%　この画面を開いたままにしてください`;
+    });
+    const name = `ryokozuki.${blob.type.includes('mp4') ? 'mp4' : 'webm'}`;
+    if(resultUrl) URL.revokeObjectURL(resultUrl);
+    resultUrl = URL.createObjectURL(blob);
+    resultFile = new File([blob], name, {type: blob.type});
+    $('resultVideo').src = resultUrl;
+    $('resultDownload').href = resultUrl;
+    $('resultDownload').download = name;
+    // 動画を共有できるかは端末で違うので、File ごと訊く
+    const canShare = !!(navigator.canShare && navigator.canShare({files:[resultFile]}));
+    $('resultShare').hidden = !canShare;
+    $('resultDownload').classList.toggle('ghost', canShare);
+    $('saveNote').hidden = !(IS_IOS && canShare);
+    $('shareError').textContent = '';
+    hintEl.textContent = '';
+    $('resultOverlay').classList.add('open');
+  }catch(err){
+    hintEl.classList.add('bad');
+    hintEl.textContent = '⚠ ' + (err.message || '動画を作れませんでした。');
+  }finally{
+    createBtn.disabled = false;
+    render();   // 録画で最後のコマが残っているので、見ていたコマに戻す
+  }
+});
+
+$('resultShare').addEventListener('click', async ()=>{
+  if(!resultFile) return;
+  $('shareError').textContent = '';
+  try{
+    await navigator.share({files:[resultFile]});
+  }catch(err){
+    if(err && err.name === 'AbortError') return;   // 共有シートを閉じただけ
+    $('shareError').textContent = '共有できませんでした。ダウンロードから保存してください。';
+  }
+});
+$('resultClose').addEventListener('click', ()=>{
+  $('resultOverlay').classList.remove('open');
+  $('resultVideo').pause();
+});
+
+if(remember() === '1') unlock();
+else $('gateInput').focus();
+
+// -- 検証（?selftest=1） ---------------------------------------------------
+// 見ただけでは気づけない3つを見る。合言葉の照合と、コマの並びと、切り出す範囲。
+if(new URLSearchParams(location.search).get('selftest') === '1'){
+  const ok = (cond, msg)=> console[cond ? 'log' : 'error'](`${cond ? 'OK ' : 'NG '} ${msg}`);
+  const saved = {items: state.items, sec: state.sec, mode: state.mode};
+
+  // 合言葉。ここに合言葉そのものは書かない（このページはそのまま配信されるため）。
+  // digest() が変わってしまうと PASS_HASH が全部合わなくなるので、答えの分かっている
+  // 入力で固めておく。今の合言葉で本当に通るかは ?selftest=1&pass=... で確かめる。
+  ok(digest('') === '811c9dc501234567' && digest('a') === 'e40c292c0674e74d',
+     'digest() の出す値が変わっていない');
+  ok(/^[0-9a-f]{16}$/.test(PASS_HASH), 'PASS_HASH が digest() と同じ形（16桁の16進）');
+  ok(digest('あいうえお') !== digest('かきくけこ'), '違う合言葉は違う値になる（日本語でも）');
+  ok(digest('abc') !== digest('acb'), '文字の順番が違えば違う値になる');
+  const pass = new URLSearchParams(location.search).get('pass');
+  if(pass !== null) ok(digest(pass) === PASS_HASH, '渡した合言葉で通る');
+
+  // コマの並び。マス目は2枚見つかったことにして、画像2枚で組み合わせを見る
+  // 本体の cellsOf() と名前がぶつからないよう、こちらは作り物のマス目という名前にする
+  const 作り物 = n => Array.from({length:n}, (_,i)=> ({x:i/n, y:PHOTO_TOP, w:1/n, h:BAND.h}));
+  const A = {naturalWidth:2048, naturalHeight:2048}, B = {naturalWidth:2048, naturalHeight:2048};
+  state.items = [{img:A, url:'', name:'A', cells:作り物(2), layout:null},
+                 {img:B, url:'', name:'B', cells:作り物(2), layout:null}];
+  const is = (slide, img, rect)=> slide.img === img && slide.rect === rect;
+
+  state.mode = 'whole';
+  ok(slides().length === 2 && slides().every(s=> s.rect === WHOLE), '全体：1枚につき1コマ');
+  state.mode = 'band';
+  ok(slides().length === 2 && slides().every(s=> s.rect === BAND), '写真だけ：1枚につき1コマ');
+
+  state.mode = 'cells';
+  let s = slides();
+  ok(s.length === 4, '写真1枚ずつ：マス目の数だけコマが出る');
+  ok(is(s[0], A, state.items[0].cells[0]) && is(s[1], A, state.items[0].cells[1]),
+     '写真1枚ずつ：Aのマス目を順に出す');
+  ok(s[2].img === B && s[3].img === B, '写真1枚ずつ：3コマ目からB');
+
+  state.mode = 'whole+band';
+  s = slides();
+  ok(s.length === 4, '全体→写真だけ：1枚につき2コマ');
+  ok(is(s[0], A, WHOLE) && is(s[1], A, BAND) && is(s[2], B, WHOLE), '全体→写真だけ：A全体→A写真→B全体の順');
+
+  state.mode = 'whole+cells';
+  s = slides();
+  ok(s.length === 6, '全体→1枚ずつ：1枚につき 全体＋マス目の数');
+  ok(is(s[0], A, WHOLE) && is(s[1], A, state.items[0].cells[0]) && is(s[2], A, state.items[0].cells[1]),
+     '全体→1枚ずつ：A全体→A写真1→A写真2の順');
+  ok(is(s[3], B, WHOLE), '全体→1枚ずつ：4コマ目からB');
+
+  // マス目が見つからなかった画像は、帯まるごとに読み替えて出す（コマが消えない）
+  state.items = [{img:A, url:'', name:'A', cells:[], layout:null}];
+  state.mode = 'cells';
+  ok(slides().length === 1 && slides()[0].rect === BAND, 'マス目が無いときは帯まるごとで出す');
+  state.mode = 'whole+cells';
+  s = slides();
+  ok(s.length === 2 && s[0].rect === WHOLE && s[1].rect === BAND, 'マス目が無くても全体→写真の2コマは出る');
+
+  // 手で選び直したときは、探した結果を無視してそのレイアウトのマス目を使う
+  state.items = [{img:A, url:'', name:'A', cells:[], layout:'4枚 田の並び'}];
+  state.mode = 'cells';
+  s = slides();
+  ok(s.length === 4, '手で選んだとき：枠が見つかっていなくても4コマ出る');
+  ok(Math.round(s[0].rect.x*2048) === 35 && Math.round(s[0].rect.y*2048) === 218
+     && Math.round(s[1].rect.x*2048) === 1027,
+     '手で選んだとき：1コマ目が左上、2コマ目が右上');
+  state.items[0].cells = layoutCells('1枚');   // 探した結果があっても
+  ok(slides().length === 4, '手で選んだほうが、探した結果より優先される');
+  state.items[0].layout = null;
+  ok(slides().length === 1, '自動に戻すと、探した結果に戻る');
+
+  // 表そのものの形（index.html から取り直したときに崩れていないか）
+  for(const [name, rects] of Object.entries(LAYOUT_CELLS)){
+    const cells = layoutCells(name);
+    ok(cells.length === rects.length && cells.every(r=>
+         r.x >= 0 && r.y >= PHOTO_TOP - 0.01 && r.x + r.w <= 1.001 && r.y + r.h <= PHOTO_BOTTOM + 0.01),
+       `レイアウトの表：${name} が写真の帯に収まっている`);
+  }
+
+  // 見せ方の id は '+' 区切りをそのまま順番として読むので、書けない綴りが無いか見ておく
+  for(const m of MODES)
+    ok(m.id.split('+').every(p=> ['whole','band','cells'].includes(p)), `見せ方 ${m.id} が読める綴り`);
+
+  // 切り出す範囲が index.html の metrics()（2048²での実寸）と合っているか
+  ok(Math.round(PHOTO_TOP*2048) === 167, '切り出しの上端＝上のバーの下端（167px）');
+  ok(Math.round(PHOTO_BOTTOM*2048) === 1596, '切り出しの下端＝ミシン目（1596px）');
+
+  // 16:9に収めた結果がはみ出さず、かつ必ずどちらかの辺に接すること（＝一番大きく置けている）
+  for(const [w,h] of [[2048,1429],[2048,2048],[4000,1000],[500,3000]]){
+    const k = Math.min(OUT.w/w, OUT.h/h), rw = w*k, rh = h*k;
+    ok(rw <= OUT.w+0.01 && rh <= OUT.h+0.01 && (Math.abs(rw-OUT.w) < 0.01 || Math.abs(rh-OUT.h) < 0.01),
+       `${w}×${h} が16:9に収まり、片側は端に接する`);
+  }
+
+  // 「写真だけ」で切り出す高さが、全体より確実に小さい（＝寄って見える）こと
+  ok(PHOTO_BOTTOM - PHOTO_TOP > 0 && PHOTO_BOTTOM - PHOTO_TOP < 1, '切り出す高さが元より小さい');
+
+  // マス目探し。よんコマの出力に見立てた絵を描いて、実際に見つけられるか試す。
+  // 使うのは手で選ぶときと同じ LAYOUT_CELLS なので、その表が index.html とずれていれば
+  // ここで落ちる（絵をその表で描き、探した結果が同じ位置に戻るかを見ている）。
+  for(const [name, rects] of Object.entries(LAYOUT_CELLS)){
+    const c = document.createElement('canvas'); c.width = c.height = 2048;
+    const x = c.getContext('2d');
+    x.fillStyle = '#f2ece1'; x.fillRect(0,0,2048,2048);       // 紙
+    x.fillStyle = '#1a7ff0'; x.fillRect(0,0,2048,167);        // 上のバー
+    rects.forEach((r,i)=>{ x.fillStyle = ['#123','#312','#231','#321'][i]; x.fillRect(...r); });
+    const found = findCells(c);
+    ok(found.length === rects.length, `マス目探し：${name} で${rects.length}枚見つかる（${found.length}枚）`);
+    // 番号どおりの並び（上の段から、段の中は左から）で、位置も元のマス目と合っていること
+    const ズレ = found.map((f,i)=> Math.max(Math.abs(f.x*2048 - rects[i][0]), Math.abs(f.y*2048 - rects[i][1]),
+                                            Math.abs(f.w*2048 - rects[i][2]), Math.abs(f.h*2048 - rects[i][3])));
+    ok(found.length === rects.length && Math.max(...ズレ) <= 3,
+       `マス目探し：${name} の位置と並びが合う（最大ズレ ${Math.max(...ズレ).toFixed(1)}px）`);
+  }
+  // よんコマ以外の写真（隙間の無い1枚絵）でも、帯まるごとの1枚として返ること
+  const plain = document.createElement('canvas'); plain.width = plain.height = 2048;
+  const px = plain.getContext('2d'); px.fillStyle = '#246'; px.fillRect(0,0,2048,2048);
+  ok(findCells(plain).length <= 1, 'マス目探し：ただの写真では分割しない');
+
+  // 苦手な絵でも、変な位置で割らずに「見つからない」側へ倒れること。
+  // 紙と同じ色で埋まった写真と、隙間そっくりの細い紙色の縞を入れた写真の2つで見る。
+  for(const [name, draw] of [
+    ['紙と同じ色の写真', x=>{ x.fillStyle = '#f2ece1'; x.fillRect(35,202,1978,1352); }],
+    ['隙間そっくりの縞', x=>{ x.fillStyle = '#333'; x.fillRect(35,202,1978,1352);
+        x.fillStyle = '#f2ece1'; for(let y=202; y<1554; y+=40) x.fillRect(35,y,1978,6); }],
+  ]){
+    const c = document.createElement('canvas'); c.width = c.height = 2048;
+    const x = c.getContext('2d');
+    x.fillStyle = '#f2ece1'; x.fillRect(0,0,2048,2048);
+    x.fillStyle = '#1a7ff0'; x.fillRect(0,0,2048,167);
+    draw(x);
+    const n = findCells(c).length;
+    ok(n === 0 || n === 1, `マス目探し：${name} でも変な位置で割らない（${n}枚）`);
+  }
+
+  Object.assign(state, saved);
+  render();
+
+  // 縮小＋再圧縮された画像。Xのタイムラインから保存し直すとこうなる。
+  // 隙間が紙の色でなくなるので、緩い見方が効いているかはここでしか分からない。
+  // 画像の読み込みを待つので、この検証だけ非同期で最後に出る。
+  (async ()=>{
+    const c = document.createElement('canvas'); c.width = c.height = 2048;
+    const x = c.getContext('2d');
+    x.fillStyle = '#f2ece1'; x.fillRect(0,0,2048,2048);
+    x.fillStyle = '#1a7ff0'; x.fillRect(0,0,2048,167);
+    // 写真は粒を混ぜておく。のっぺりした面だと、実物より隙間が見つけやすくなってしまう。
+    // 粒は種を固定した乱数で置く（Math.random だと結果が毎回変わって、通ったり落ちたりする）。
+    // 描く前にマス目で切り抜く。はみ出すと粒が隙間を塗ってしまい、これも結果が揺れる原因になる
+    let seed = 20260827;
+    const rnd = ()=>{ seed = (seed*1103515245 + 12345) & 0x7fffffff; return seed/0x7fffffff; };
+    LAYOUT_CELLS['4枚 田の並び'].forEach((r, i)=>{
+      x.save();
+      x.beginPath(); x.rect(...r); x.clip();
+      x.fillStyle = ['#2d4a6b','#6b3d2a','#2f5a3a','#5a2f4a'][i];
+      x.fillRect(...r);
+      x.fillStyle = ['#4a6b8c','#8c5a44','#4a7a55','#7a4a6b'][i];
+      for(let k=0; k<400; k++)
+        x.fillRect(r[0] + rnd()*r[2], r[1] + rnd()*r[3], 12, 12);
+      x.restore();
+    });
+    const load = src => new Promise(r=>{ const i = new Image(); i.onload = ()=> r(i); i.src = src; });
+    const orig = await load(c.toDataURL('image/jpeg', 0.92));
+    for(const [size, 最低] of [[1280, 4], [1024, 4], [800, 4], [512, 0]]){
+      const s = document.createElement('canvas'); s.width = s.height = size;
+      s.getContext('2d').drawImage(orig, 0, 0, size, size);
+      const n = findCells(await load(s.toDataURL('image/jpeg', 0.85))).length;
+      // 小さいほど隙間は潰れる。見つからなくなるのは構わないが、割れすぎるのは駄目
+      ok(n >= 最低 && n <= MAX_PHOTOS,
+         `縮小した画像：${size}px で ${最低 ? 最低+'枚見つかる' : '割れすぎない'}（${n}枚）`);
+    }
+  })();
+}
+</script>
+</body>
+</html>

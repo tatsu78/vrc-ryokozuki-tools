@@ -341,6 +341,15 @@ const SCAN_STEP = 8;             // 何画素おきに見るか（隙間は5px�
 const MIN_CELL = 0.05;           // これより細いものはマス目とみなさない（画像の幅・高さに対する割合）
 const MAX_GUTTER = 0.004;        // 中を割ってよい筋の太さの上限（2048²で8px。隙間は5px）
 
+// 縮小された画像への備え。よんコマの出力は2048²ですが、Xのタイムラインから保存し直すと
+// 1200px などに縮んで戻ってきます。隙間は5px→3px以下に潰れ、両隣の写真と混ざって
+// 紙の色ではなくなります（実測：1024pxで紙との差が9〜11。原寸なら1〜3）。
+// ただし「まわりよりはっきり明るい細い筋」という形は残るので、そちらで拾い直します。
+// この緩い見方を使うのは縮小されている画像だけで、原寸のときの結果は一切変わりません。
+const FAINT_TOL = 45;            // 潰れた隙間として許す、紙からの離れ具合
+const RIDGE_MUL = 2, RIDGE_MIN = 25;   // まわりがこれだけ暗ければ「筋」とみなす
+const MAX_PHOTOS = 4;            // よんコマのレイアウトは最大4枚。緩い見方がこれを超えたら信じない
+
 // 帯の中を走査してマス目を探す。返すのは画像の幅・高さを1とした割合の矩形。
 // 見つからなければ空。呼ぶ側は帯まるごと（BAND）に読み替えます。
 //
@@ -365,35 +374,52 @@ function findCells(img){
   cx.drawImage(img, 0, -top);
   const d = cx.getImageData(0, 0, w, bandH).data;
 
-  const isPaper = (x, y)=>{
-    const i = (y*w + x)*4;
-    return Math.abs(d[i] - PAPER[0]) <= PAPER_TOL
-        && Math.abs(d[i+1] - PAPER[1]) <= PAPER_TOL
-        && Math.abs(d[i+2] - PAPER[2]) <= PAPER_TOL;
-  };
-  // 一直線ぶんを見て、紙の色ばかりなら隙間（写真が無い筋）とみなす
-  const isGap = (fixed, from, to, vertical)=>{
-    let n = 0, paper = 0;
+  // 一直線ぶんを測る。紙とみなせる割合・少し広めに見た割合・紙からの離れ具合の平均を1回で出す
+  const measure = (fixed, from, to, vertical)=>{
+    let n = 0, pure = 0, near = 0, sum = 0;
     for(let v = from; v < to; v += SCAN_STEP){
-      n++;
-      if(vertical ? isPaper(fixed, v) : isPaper(v, fixed)) paper++;
+      const i = (vertical ? v*w + fixed : fixed*w + v)*4;
+      const dist = Math.max(Math.abs(d[i] - PAPER[0]), Math.abs(d[i+1] - PAPER[1]), Math.abs(d[i+2] - PAPER[2]));
+      n++; sum += dist;
+      if(dist <= PAPER_TOL) pure++;
+      if(dist <= FAINT_TOL) near++;
     }
-    return n > 0 && paper >= n*GAP_RATIO;
+    return n ? {pure: pure/n, near: near/n, dist: sum/n} : {pure:0, near:0, dist:255};
   };
-  // 端の紙の余白を落として、中身が入っている範囲だけにする（外側の余白は太くてよい）
-  const trim = (from, to, gapAt)=>{
+  const profileOf = (len, from, to, vertical)=>
+    Array.from({length: len}, (_, i)=> measure(i, from, to, vertical));
+
+  const maxGutter = Math.max(2, Math.round((w + h)/2 * MAX_GUTTER));
+  const look = maxGutter + 1;   // 筋の外側（両隣の写真）を見る距離
+
+  // 隙間かどうか。原寸なら紙の色そのままなので、それだけで足りる。
+  // faint は縮小された画像のための緩い見方で、紙の色でなくなった隙間を
+  // 「まわりよりはっきり明るい、むらの無い細い筋」として拾う。
+  // むらを見るのが効いていて、写真の中の白い手すりや水平線のような
+  // 明暗のばらつく線は near が下がって落ちる。
+  const isGap = (prof, i, faint)=>{
+    const m = prof[i];
+    if(m.pure >= GAP_RATIO) return true;
+    if(!faint || m.near < GAP_RATIO || m.dist > FAINT_TOL) return false;
+    const a = prof[i - look], b = prof[i + look];
+    return !!a && !!b
+        && a.dist >= m.dist*RIDGE_MUL + RIDGE_MIN
+        && b.dist >= m.dist*RIDGE_MUL + RIDGE_MIN;
+  };
+  // 端の紙の余白を落として、中身が入っている範囲だけにする（外側の余白は太くてよい）。
+  // ここは緩い見方を使わない。外側は必ず広い紙で、潰れようが無いため
+  const trim = (prof, from, to)=>{
     let a = from, b = to;
-    while(a < b && gapAt(a)) a++;
-    while(b > a && gapAt(b-1)) b--;
+    while(a < b && prof[a].pure >= GAP_RATIO) a++;
+    while(b > a && prof[b-1].pure >= GAP_RATIO) b--;
     return [a, b];
   };
   // 中を細い筋のところで区切る。太い紙色の帯では区切らない（写真の中身とみなす）
-  const maxGutter = Math.max(2, Math.round((w + h)/2 * MAX_GUTTER));
-  const split = (from, to, minLen, gapAt)=>{
+  const split = (prof, from, to, minLen, faint)=>{
     const segs = [];
     let start = from, gapFrom = null;
     for(let i = from; i <= to; i++){
-      if(i < to && gapAt(i)){ if(gapFrom === null) gapFrom = i; continue; }
+      if(i < to && isGap(prof, i, faint)){ if(gapFrom === null) gapFrom = i; continue; }
       if(gapFrom !== null){
         if(i - gapFrom <= maxGutter && gapFrom > start){ segs.push([start, gapFrom]); start = i; }
         gapFrom = null;
@@ -403,20 +429,39 @@ function findCells(img){
     return segs.filter(([a, b])=> b - a >= minLen);
   };
 
-  const isGapCol = x => isGap(x, bleed, bandH - bleed, true);
-  const [bx1, bx2] = trim(0, w, isGapCol);
+  const colProf = profileOf(w, bleed, bandH - bleed, true);
+  const [bx1, bx2] = trim(colProf, 0, w);
   if(bx2 - bx1 < w*MIN_CELL) return [];
-  const [by1, by2] = trim(bleed, bandH - bleed, y=> isGap(y, bx1, bx2, false));
+  const [by1, by2] = trim(profileOf(bandH, bx1, bx2, false), bleed, bandH - bleed);
   if(by2 - by1 < bandH*MIN_CELL) return [];
 
-  const cells = [];
-  for(const [x1, x2] of split(bx1, bx2, w*MIN_CELL, isGapCol)){
-    // 上下の端は列ごとではなく全体で決める。写真の上の方が紙に近い色（空など）のとき、
-    // その列だけ上端が下がってしまうのを防ぐため
-    for(const [y1, y2] of split(by1, by2, bandH*MIN_CELL, y=> isGap(y, x1, x2, false))){
-      cells.push({x: x1/w, y: (top + y1)/h, w: (x2-x1)/w, h: (y2-y1)/h});
+  const scan = (faint)=>{
+    const found = [];
+    for(const [x1, x2] of split(colProf, bx1, bx2, w*MIN_CELL, faint)){
+      // 上下の端は列ごとではなく全体で決める。写真の上の方が紙に近い色（空など）のとき、
+      // その列だけ上端が下がってしまうのを防ぐため
+      const rowProf = profileOf(bandH, x1, x2, false);
+      for(const [y1, y2] of split(rowProf, by1, by2, bandH*MIN_CELL, faint)){
+        found.push({x: x1/w, y: (top + y1)/h, w: (x2-x1)/w, h: (y2-y1)/h});
+      }
     }
+    return found;
+  };
+
+  // まず厳しい見方で探し、まだ4枚に届いていなければ緩い見方も試す。
+  // 隙間は一部だけ潰れることがあるので（4枚のうち3枚しか割れない、など）、
+  // 「何も割れなかったとき」ではなく「まだ増える余地があるとき」に切り替える。
+  // 原寸なら要らないだろうと大きさで区切っていた時期があるが、粒の粗い写真だと
+  // 原寸でも隙間が紙の色から外れる（実測：2048px・品質85%で1枚に潰れた）ので、
+  // 大きさでは区切らない。採るのは厳しい見方より多く見つかったときだけで、
+  // かつレイアウトの最大枚数まで。増えなければ厳しい見方の結果がそのまま残る
+  let cells = scan(false);
+  if(cells.length < MAX_PHOTOS){
+    const relaxed = scan(true);
+    if(relaxed.length > cells.length && relaxed.length <= MAX_PHOTOS) cells = relaxed;
   }
+  if(!cells.length) return [];
+
   // 写真の番号と同じ並び（上の段から、段の中は左から）に直す。列ごとに拾っているので、
   // 4枚の田の並びだと 左上→左下→右上→右下 の順で溜まっているため
   const near = Math.min(...cells.map(r=> r.h))/2;
@@ -737,6 +782,33 @@ if(new URLSearchParams(location.search).get('selftest') === '1'){
 
   Object.assign(state, saved);
   render();
+
+  // 縮小＋再圧縮された画像。Xのタイムラインから保存し直すとこうなる。
+  // 隙間が紙の色でなくなるので、緩い見方が効いているかはここでしか分からない。
+  // 画像の読み込みを待つので、この検証だけ非同期で最後に出る。
+  (async ()=>{
+    const c = document.createElement('canvas'); c.width = c.height = 2048;
+    const x = c.getContext('2d');
+    x.fillStyle = '#f2ece1'; x.fillRect(0,0,2048,2048);
+    x.fillStyle = '#1a7ff0'; x.fillRect(0,0,2048,167);
+    // 写真は粒を混ぜておく。のっぺりした面だと、実物より隙間が見つけやすくなってしまう
+    LAYOUT_RECTS['4枚 田の並び'].forEach((r, i)=>{
+      x.fillStyle = ['#2d4a6b','#6b3d2a','#2f5a3a','#5a2f4a'][i];
+      x.fillRect(...r);
+      for(let k=0; k<400; k++)
+        x.fillRect(r[0] + Math.random()*r[2], r[1] + Math.random()*r[3], 12, 12);
+    });
+    const load = src => new Promise(r=>{ const i = new Image(); i.onload = ()=> r(i); i.src = src; });
+    const orig = await load(c.toDataURL('image/jpeg', 0.92));
+    for(const [size, 最低] of [[1280, 4], [1024, 4], [800, 4], [512, 0]]){
+      const s = document.createElement('canvas'); s.width = s.height = size;
+      s.getContext('2d').drawImage(orig, 0, 0, size, size);
+      const n = findCells(await load(s.toDataURL('image/jpeg', 0.85))).length;
+      // 小さいほど隙間は潰れる。見つからなくなるのは構わないが、割れすぎるのは駄目
+      ok(n >= 最低 && n <= MAX_PHOTOS,
+         `縮小した画像：${size}px で ${最低 ? 最低+'枚見つかる' : '割れすぎない'}（${n}枚）`);
+    }
+  })();
 }
 </script>
 </body>

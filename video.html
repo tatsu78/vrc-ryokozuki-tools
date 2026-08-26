@@ -73,6 +73,8 @@
   }
   .list img{flex:none;width:64px;height:36px;object-fit:cover;background:#000;border-radius:3px;}
   .list .nm{flex:1;min-width:0;font-size:12px;color:var(--ui-mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  /* 見つけたマス目の数。「写真1枚ずつ」で何コマになるかが、押す前に分かるようにする */
+  .list .nm b{display:block;font-weight:400;font-size:11px;color:var(--teal);}
   .list button{
     flex:none;width:30px;height:30px;padding:0;
     background:transparent;color:var(--ui-text);border:1px solid #4a4660;border-radius:6px;
@@ -170,7 +172,7 @@
     <ol>
       <li>画像を追加します。まとめて選べます（ドラッグ&amp;ドロップも可）</li>
       <li><b>▲▼</b> で順番を入れ替え、<b>✕</b> で外せます</li>
-      <li>1枚あたりの秒数と、写真の見せ方を選びます</li>
+      <li>1枚あたりの秒数と、写真の見せ方を選びます。<b>写真1枚ずつ</b>を選ぶと、1枚の画像に入っている写真を1枚ずつ大きく映します（何枚見つかったかは一覧に出ます）</li>
       <li><b>作成</b>を押すと録画が始まります。<b>動画の長さと同じだけ時間がかかるので、この画面を開いたまま待ってください</b></li>
       <li>できあがったら<b>共有</b>か<b>ダウンロード</b>で保存します</li>
     </ol>
@@ -245,11 +247,19 @@ const OUT = {w:1920, h:1080};
 // 切れば写真だけが残る。index.html の余白やバーの高さを変えたら、この2つも直すこと。
 const PHOTO_TOP = 167/2048, PHOTO_BOTTOM = 1596/2048;
 
-// 見せ方。cropped は「写真だけ」、both は同じ画像を全体→写真だけの順に2コマ出す
+// 切り出す範囲は、画像の幅と高さを1とした割合で持つ。全体と、写真の帯まるごとの2つは
+// 画像を見なくても決まる。写真1枚ずつのぶんは findCells() が画像から探す。
+const WHOLE = {x:0, y:0, w:1, h:1};
+const BAND  = {x:0, y:PHOTO_TOP, w:1, h:PHOTO_BOTTOM - PHOTO_TOP};
+
+// 見せ方。id は '+' 区切りで、画像1枚から出すコマをその順に並べたもの。
+// whole＝画像の全体、band＝写真の部分をまとめて1コマ、cells＝写真を1枚ずつ。
 const MODES = [
-  {id:'whole',   label:'画像の全体'},
-  {id:'cropped', label:'写真だけ'},
-  {id:'both',    label:'全体→写真だけ'},
+  {id:'whole',       label:'画像の全体'},
+  {id:'band',        label:'写真だけ'},
+  {id:'cells',       label:'写真1枚ずつ'},
+  {id:'whole+band',  label:'全体→写真だけ'},
+  {id:'whole+cells', label:'全体→1枚ずつ'},
 ];
 const SECONDS = [1, 2, 3];
 
@@ -314,13 +324,114 @@ $('gateInput').addEventListener('input', ()=>{
   $('gateError').textContent = '';
 });
 
+// -- 写真1枚ずつの切り出し --------------------------------------------------
+
+// どのレイアウトで作られた画像かは、画像そのものには書いてありません。そこでレイアウトを
+// 当てにいくのではなく、マス目の隙間（紙の色の筋）を探して分けます。よんコマは
+// 「左から順に列、列の中は上から積む」なので、先に縦の筋で列に分け、次に列ごとに横の筋で
+// 分ければマス目になります。あとでレイアウトが増えても、この探し方はそのまま通ります。
+// 色だけを頼りにすると、砂浜や白い壁のような紙に近い写真が自分の中で切れてしまいます
+// （実際に紙とほぼ同じ色の写真で試すと、4枚が5枚に割れました）。そこで**幅**も見ます。
+// マス目の隙間は index.html の gutter＝5px（2048²のとき）で決め打ちなので、
+// 中を割ってよいのは「細い筋」だけ。太い紙色の帯は、写真の中身が紙に近いだけとみなします。
+const PAPER = [242, 236, 225];   // index.html の C.paper
+const PAPER_TOL = 8;             // JPEG のあとでも隙間は±4程度に収まっていたので、その倍を見る
+const GAP_RATIO = 0.9;           // 筋とみなすのに必要な、紙の色である割合
+const SCAN_STEP = 8;             // 何画素おきに見るか（隙間は5px幅なので、走査の方向には刻まない）
+const MIN_CELL = 0.05;           // これより細いものはマス目とみなさない（画像の幅・高さに対する割合）
+const MAX_GUTTER = 0.004;        // 中を割ってよい筋の太さの上限（2048²で8px。隙間は5px）
+
+// 帯の中を走査してマス目を探す。返すのは画像の幅・高さを1とした割合の矩形。
+// 見つからなければ空。呼ぶ側は帯まるごと（BAND）に読み替えます。
+//
+// ponytail: 隙間を紙の色で見分けているので、紙とほぼ同じ色（#f2ece1）で埋まった写真は
+// 見分けられません。実際に試すと、その手の写真では 0枚（＝帯まるごとに読み替え）になります。
+// 変な位置で割るのではなく見つからない側に倒れるので、実害は「1枚ずつにならない」だけです。
+// 確実にしたくなったら、よんコマ側が出力にレイアウトを埋める（EXIF やごく薄い印など）のが
+// 本筋で、そのときはこの走査ごと消せます。
+function findCells(img){
+  const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+  const top = Math.round(h*PHOTO_TOP), bandH = Math.round(h*PHOTO_BOTTOM) - top;
+  if(w < 8 || bandH < 8) return [];
+
+  // 帯の上端と下端は、すぐ隣にある上のバーとミシン目の色が JPEG で滲んできます。
+  // 紙のはずの行が紙でなくなり、余白を落とせなくなるので、その少しだけ内側から見ます。
+  // 写真の上下には必ず outer（35px）ぶんの紙が入るので、この幅を削っても写真は削れません。
+  const bleed = Math.max(2, Math.round(h*0.006));
+
+  const c = document.createElement('canvas');
+  c.width = w; c.height = bandH;
+  const cx = c.getContext('2d', {willReadFrequently:true});
+  cx.drawImage(img, 0, -top);
+  const d = cx.getImageData(0, 0, w, bandH).data;
+
+  const isPaper = (x, y)=>{
+    const i = (y*w + x)*4;
+    return Math.abs(d[i] - PAPER[0]) <= PAPER_TOL
+        && Math.abs(d[i+1] - PAPER[1]) <= PAPER_TOL
+        && Math.abs(d[i+2] - PAPER[2]) <= PAPER_TOL;
+  };
+  // 一直線ぶんを見て、紙の色ばかりなら隙間（写真が無い筋）とみなす
+  const isGap = (fixed, from, to, vertical)=>{
+    let n = 0, paper = 0;
+    for(let v = from; v < to; v += SCAN_STEP){
+      n++;
+      if(vertical ? isPaper(fixed, v) : isPaper(v, fixed)) paper++;
+    }
+    return n > 0 && paper >= n*GAP_RATIO;
+  };
+  // 端の紙の余白を落として、中身が入っている範囲だけにする（外側の余白は太くてよい）
+  const trim = (from, to, gapAt)=>{
+    let a = from, b = to;
+    while(a < b && gapAt(a)) a++;
+    while(b > a && gapAt(b-1)) b--;
+    return [a, b];
+  };
+  // 中を細い筋のところで区切る。太い紙色の帯では区切らない（写真の中身とみなす）
+  const maxGutter = Math.max(2, Math.round((w + h)/2 * MAX_GUTTER));
+  const split = (from, to, minLen, gapAt)=>{
+    const segs = [];
+    let start = from, gapFrom = null;
+    for(let i = from; i <= to; i++){
+      if(i < to && gapAt(i)){ if(gapFrom === null) gapFrom = i; continue; }
+      if(gapFrom !== null){
+        if(i - gapFrom <= maxGutter && gapFrom > start){ segs.push([start, gapFrom]); start = i; }
+        gapFrom = null;
+      }
+    }
+    segs.push([start, to]);
+    return segs.filter(([a, b])=> b - a >= minLen);
+  };
+
+  const isGapCol = x => isGap(x, bleed, bandH - bleed, true);
+  const [bx1, bx2] = trim(0, w, isGapCol);
+  if(bx2 - bx1 < w*MIN_CELL) return [];
+  const [by1, by2] = trim(bleed, bandH - bleed, y=> isGap(y, bx1, bx2, false));
+  if(by2 - by1 < bandH*MIN_CELL) return [];
+
+  const cells = [];
+  for(const [x1, x2] of split(bx1, bx2, w*MIN_CELL, isGapCol)){
+    // 上下の端は列ごとではなく全体で決める。写真の上の方が紙に近い色（空など）のとき、
+    // その列だけ上端が下がってしまうのを防ぐため
+    for(const [y1, y2] of split(by1, by2, bandH*MIN_CELL, y=> isGap(y, x1, x2, false))){
+      cells.push({x: x1/w, y: (top + y1)/h, w: (x2-x1)/w, h: (y2-y1)/h});
+    }
+  }
+  // 写真の番号と同じ並び（上の段から、段の中は左から）に直す。列ごとに拾っているので、
+  // 4枚の田の並びだと 左上→左下→右上→右下 の順で溜まっているため
+  const near = Math.min(...cells.map(r=> r.h))/2;
+  cells.sort((a, b)=> Math.abs(a.y - b.y) > near ? a.y - b.y : a.x - b.x);
+  return cells;
+}
+
 // -- 画像の出し入れ --------------------------------------------------------
 
 function addFiles(files){
   for(const file of [...files].filter(f=> f.type.startsWith('image/'))){
     const url = URL.createObjectURL(file);
     const img = new Image();
-    img.onload = ()=>{ state.items.push({img, url, name:file.name}); render(); };
+    // マス目探しは画像1枚につき1回でいいので、入れたときに済ませて覚えておく
+    img.onload = ()=>{ state.items.push({img, url, name:file.name, cells:findCells(img)}); render(); };
     img.onerror = ()=> URL.revokeObjectURL(url);
     img.src = url;
   }
@@ -351,24 +462,28 @@ listEl.addEventListener('click', e=>{
 
 // -- 描画 ------------------------------------------------------------------
 
-// 1コマ分。16:9に収めて、余った側は黒で埋める
-function drawSlide(ctx, img, cropped){
+// 1コマ分。切り出した範囲を16:9に収めて、余った側は黒で埋める
+function drawSlide(ctx, img, rect){
   ctx.fillStyle = '#000';
   ctx.fillRect(0, 0, OUT.w, OUT.h);
-  const sw = img.naturalWidth;
-  const sy = cropped ? img.naturalHeight*PHOTO_TOP : 0;
-  const sh = img.naturalHeight*(cropped ? PHOTO_BOTTOM - PHOTO_TOP : 1);
+  const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+  const sx = iw*rect.x, sy = ih*rect.y, sw = iw*rect.w, sh = ih*rect.h;
   const scale = Math.min(OUT.w/sw, OUT.h/sh);
   const w = sw*scale, h = sh*scale;
-  ctx.drawImage(img, 0, sy, sw, sh, (OUT.w-w)/2, (OUT.h-h)/2, w, h);
+  ctx.drawImage(img, sx, sy, sw, sh, (OUT.w-w)/2, (OUT.h-h)/2, w, h);
 }
 
-// 動画のコマ順。both は1枚につき全体→写真だけの2コマになる
+// 動画のコマ順。見せ方の id をそのまま順番として読む（'whole+cells' なら
+// 1枚につき 全体→写真1枚目→写真2枚目… ）。マス目が見つからなかった画像は帯まるごとで出す
 function slides(){
+  const parts = state.mode.split('+');
   const out = [];
   for(const it of state.items){
-    if(state.mode !== 'cropped') out.push({img:it.img, cropped:false});
-    if(state.mode !== 'whole')   out.push({img:it.img, cropped:true});
+    for(const part of parts){
+      if(part === 'whole') out.push({img:it.img, rect:WHOLE});
+      else if(part === 'band') out.push({img:it.img, rect:BAND});
+      else for(const rect of (it.cells.length ? it.cells : [BAND])) out.push({img:it.img, rect});
+    }
   }
   return out;
 }
@@ -380,7 +495,7 @@ function render(){
     <li data-i="${i}">
       <span class="no">${i+1}</span>
       <img src="${it.url}" alt="">
-      <span class="nm">${escapeText(it.name)}</span>
+      <span class="nm">${escapeText(it.name)}<b>${it.cells.length ? `写真${it.cells.length}枚` : '写真の枠が見つからず'}</b></span>
       <button type="button" data-act="up" aria-label="上へ" ${i === 0 ? 'disabled' : ''}>▲</button>
       <button type="button" data-act="down" aria-label="下へ" ${i === state.items.length-1 ? 'disabled' : ''}>▼</button>
       <button type="button" data-act="del" class="del" aria-label="外す">✕</button>
@@ -392,7 +507,7 @@ function render(){
     `<button type="button" data-key="mode" data-val="${m.id}" class="${state.mode === m.id ? 'active' : ''}">${m.label}</button>`).join('');
 
   const list = slides();
-  if(list.length) drawSlide(sctx, list[0].img, list[0].cropped);
+  if(list.length) drawSlide(sctx, list[0].img, list[0].rect);
   else sctx.clearRect(0, 0, OUT.w, OUT.h);
   $('stageNote').textContent = list.length
     ? `${list.length}コマ・${list.length*state.sec}秒の動画になります（1コマ目を表示中）`
@@ -422,7 +537,7 @@ async function record(list, onProgress){
   rec.ondataavailable = e=> e.data.size && chunks.push(e.data);
   const stopped = new Promise(r=> rec.onstop = r);
 
-  drawSlide(sctx, list[0].img, list[0].cropped);
+  drawSlide(sctx, list[0].img, list[0].rect);
   // start() を呼んだ瞬間から録れているとは限らないので、始まった合図を待ってから数える
   await new Promise(r=>{ rec.onstart = r; rec.start(); });
 
@@ -433,7 +548,7 @@ async function record(list, onProgress){
       const i = Math.floor(t/per);
       if(i >= list.length){ done(); return; }
       // captureStream は canvas の中身を定期的に拾うので、絵が変わらなくても描き続ける
-      drawSlide(sctx, list[i].img, list[i].cropped);
+      drawSlide(sctx, list[i].img, list[i].rect);
       onProgress(t/total);
       // requestAnimationFrame ではなくタイマーで回す。裏に隠れたタブでは rAF が止まり、
       // 録画だけが進んで終わらなくなるため（タイマーも遅くはなるが止まりはしない）
@@ -520,18 +635,47 @@ if(new URLSearchParams(location.search).get('selftest') === '1'){
   const pass = new URLSearchParams(location.search).get('pass');
   if(pass !== null) ok(digest(pass) === PASS_HASH, '渡した合言葉で通る');
 
+  // コマの並び。マス目は2枚見つかったことにして、画像2枚で組み合わせを見る
+  const cellsOf = n => Array.from({length:n}, (_,i)=> ({x:i/n, y:PHOTO_TOP, w:1/n, h:BAND.h}));
   const A = {naturalWidth:2048, naturalHeight:2048}, B = {naturalWidth:2048, naturalHeight:2048};
-  state.items = [{img:A, url:'', name:'A'}, {img:B, url:'', name:'B'}];
+  state.items = [{img:A, url:'', name:'A', cells:cellsOf(2)}, {img:B, url:'', name:'B', cells:cellsOf(2)}];
+  const is = (slide, img, rect)=> slide.img === img && slide.rect === rect;
 
   state.mode = 'whole';
-  ok(slides().length === 2 && slides().every(s=> !s.cropped), '全体：1枚につき1コマ');
-  state.mode = 'cropped';
-  ok(slides().length === 2 && slides().every(s=> s.cropped), '写真だけ：1枚につき1コマ');
-  state.mode = 'both';
-  const s = slides();
-  ok(s.length === 4, '交互：1枚につき2コマ');
-  ok(!s[0].cropped && s[1].cropped && s[0].img === A && s[1].img === A, '交互：A全体→Aトリミングの順');
-  ok(s[2].img === B && !s[2].cropped && s[3].cropped, '交互：3コマ目からB');
+  ok(slides().length === 2 && slides().every(s=> s.rect === WHOLE), '全体：1枚につき1コマ');
+  state.mode = 'band';
+  ok(slides().length === 2 && slides().every(s=> s.rect === BAND), '写真だけ：1枚につき1コマ');
+
+  state.mode = 'cells';
+  let s = slides();
+  ok(s.length === 4, '写真1枚ずつ：マス目の数だけコマが出る');
+  ok(is(s[0], A, state.items[0].cells[0]) && is(s[1], A, state.items[0].cells[1]),
+     '写真1枚ずつ：Aのマス目を順に出す');
+  ok(s[2].img === B && s[3].img === B, '写真1枚ずつ：3コマ目からB');
+
+  state.mode = 'whole+band';
+  s = slides();
+  ok(s.length === 4, '全体→写真だけ：1枚につき2コマ');
+  ok(is(s[0], A, WHOLE) && is(s[1], A, BAND) && is(s[2], B, WHOLE), '全体→写真だけ：A全体→A写真→B全体の順');
+
+  state.mode = 'whole+cells';
+  s = slides();
+  ok(s.length === 6, '全体→1枚ずつ：1枚につき 全体＋マス目の数');
+  ok(is(s[0], A, WHOLE) && is(s[1], A, state.items[0].cells[0]) && is(s[2], A, state.items[0].cells[1]),
+     '全体→1枚ずつ：A全体→A写真1→A写真2の順');
+  ok(is(s[3], B, WHOLE), '全体→1枚ずつ：4コマ目からB');
+
+  // マス目が見つからなかった画像は、帯まるごとに読み替えて出す（コマが消えない）
+  state.items = [{img:A, url:'', name:'A', cells:[]}];
+  state.mode = 'cells';
+  ok(slides().length === 1 && slides()[0].rect === BAND, 'マス目が無いときは帯まるごとで出す');
+  state.mode = 'whole+cells';
+  s = slides();
+  ok(s.length === 2 && s[0].rect === WHOLE && s[1].rect === BAND, 'マス目が無くても全体→写真の2コマは出る');
+
+  // 見せ方の id は '+' 区切りをそのまま順番として読むので、書けない綴りが無いか見ておく
+  for(const m of MODES)
+    ok(m.id.split('+').every(p=> ['whole','band','cells'].includes(p)), `見せ方 ${m.id} が読める綴り`);
 
   // 切り出す範囲が index.html の metrics()（2048²での実寸）と合っているか
   ok(Math.round(PHOTO_TOP*2048) === 167, '切り出しの上端＝上のバーの下端（167px）');
@@ -546,6 +690,50 @@ if(new URLSearchParams(location.search).get('selftest') === '1'){
 
   // 「写真だけ」で切り出す高さが、全体より確実に小さい（＝寄って見える）こと
   ok(PHOTO_BOTTOM - PHOTO_TOP > 0 && PHOTO_BOTTOM - PHOTO_TOP < 1, '切り出す高さが元より小さい');
+
+  // マス目探し。よんコマの出力に見立てた絵を描いて、実際に見つけられるか試す。
+  // 座標は index.html の cellRect() が返す実寸そのもの（2048²のとき）。
+  const LAYOUT_RECTS = {
+    '1枚':        [[35,218.7,1978,1318.7]],
+    '2枚 横並び':  [[120.2,202,901.3,1352],[1026.5,202,901.3,1352]],
+    '左1＋右2':    [[65.7,202,901.3,1352],[972,202,1010.3,673.5],[972,880.5,1010.3,673.5]],
+    '4枚 田の並び':[[35,217.8,986.5,657.7],[1026.5,217.8,986.5,657.7],
+                    [35,880.5,986.5,657.7],[1026.5,880.5,986.5,657.7]],
+  };
+  for(const [name, rects] of Object.entries(LAYOUT_RECTS)){
+    const c = document.createElement('canvas'); c.width = c.height = 2048;
+    const x = c.getContext('2d');
+    x.fillStyle = '#f2ece1'; x.fillRect(0,0,2048,2048);       // 紙
+    x.fillStyle = '#1a7ff0'; x.fillRect(0,0,2048,167);        // 上のバー
+    rects.forEach((r,i)=>{ x.fillStyle = ['#123','#312','#231','#321'][i]; x.fillRect(...r); });
+    const found = findCells(c);
+    ok(found.length === rects.length, `マス目探し：${name} で${rects.length}枚見つかる（${found.length}枚）`);
+    // 番号どおりの並び（上の段から、段の中は左から）で、位置も元のマス目と合っていること
+    const ズレ = found.map((f,i)=> Math.max(Math.abs(f.x*2048 - rects[i][0]), Math.abs(f.y*2048 - rects[i][1]),
+                                            Math.abs(f.w*2048 - rects[i][2]), Math.abs(f.h*2048 - rects[i][3])));
+    ok(found.length === rects.length && Math.max(...ズレ) <= 3,
+       `マス目探し：${name} の位置と並びが合う（最大ズレ ${Math.max(...ズレ).toFixed(1)}px）`);
+  }
+  // よんコマ以外の写真（隙間の無い1枚絵）でも、帯まるごとの1枚として返ること
+  const plain = document.createElement('canvas'); plain.width = plain.height = 2048;
+  const px = plain.getContext('2d'); px.fillStyle = '#246'; px.fillRect(0,0,2048,2048);
+  ok(findCells(plain).length <= 1, 'マス目探し：ただの写真では分割しない');
+
+  // 苦手な絵でも、変な位置で割らずに「見つからない」側へ倒れること。
+  // 紙と同じ色で埋まった写真と、隙間そっくりの細い紙色の縞を入れた写真の2つで見る。
+  for(const [name, draw] of [
+    ['紙と同じ色の写真', x=>{ x.fillStyle = '#f2ece1'; x.fillRect(35,202,1978,1352); }],
+    ['隙間そっくりの縞', x=>{ x.fillStyle = '#333'; x.fillRect(35,202,1978,1352);
+        x.fillStyle = '#f2ece1'; for(let y=202; y<1554; y+=40) x.fillRect(35,y,1978,6); }],
+  ]){
+    const c = document.createElement('canvas'); c.width = c.height = 2048;
+    const x = c.getContext('2d');
+    x.fillStyle = '#f2ece1'; x.fillRect(0,0,2048,2048);
+    x.fillStyle = '#1a7ff0'; x.fillRect(0,0,2048,167);
+    draw(x);
+    const n = findCells(c).length;
+    ok(n === 0 || n === 1, `マス目探し：${name} でも変な位置で割らない（${n}枚）`);
+  }
 
   Object.assign(state, saved);
   render();

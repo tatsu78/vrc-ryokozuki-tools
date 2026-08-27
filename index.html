@@ -335,7 +335,7 @@
       <li>枠をタップして写真を選びます。まとめて選べます</li>
       <li>写真の右下のボタンでトリミング、右上の <b>✕</b> で削除できます</li>
       <li>名前を入れます（必須）。アイコン・X の ID・メモは任意です</li>
-      <li><b>作成</b>を押すと画像ができます。<b>共有</b>でXやDiscordへ、<b>ダウンロード</b>で端末に保存できます</li>
+      <li><b>作成</b>を押すと画像ができます。スマホは<b>共有</b>から送信・保存、PCは<b>ダウンロード</b>で保存できます</li>
     </ol>
   </details>
 
@@ -410,7 +410,6 @@
 <div class="overlay" id="resultOverlay">
   <div class="overlay-card">
     <img id="resultImg" alt="合成した画像">
-    <p id="shareNote" hidden>「ダウンロード」では写真アプリに入りません。<b>共有</b>から「画像を保存」を選んでください。</p>
     <p id="saveNote" hidden>画像を<b>長押し</b>して「写真に追加」を選ぶと保存できます。</p>
     <div class="overlay-actions">
       <div class="share-group" id="shareGroup" hidden>
@@ -1409,7 +1408,6 @@ const resultOverlay = document.getElementById('resultOverlay');
 const resultImg = document.getElementById('resultImg');
 const resultDownload = document.getElementById('resultDownload');
 const resultShare = document.getElementById('resultShare');
-const shareNote = document.getElementById('shareNote');
 const saveNote = document.getElementById('saveNote');
 const shareError = document.getElementById('shareError');
 const shareCaption = document.getElementById('shareCaption');
@@ -1460,17 +1458,20 @@ const CAN_SHARE_FILES = (()=>{
   }catch(e){ return false; }
 })();
 
-// iOSのSafariはダウンロードしても写真アプリには入らない（ファイルアプリ行き）ので、
-// 共有から「画像を保存」を選ぶよう案内する。iPad は MacIntel を名乗るため触れる画面かで見分ける。
+// iOSのSafariはダウンロードしても写真アプリには入らない（ファイルアプリ行き）。
+// iPad は MacIntel を名乗るため触れる画面かで見分ける。
 const IS_IOS = /iP(hone|ad|od)/.test(navigator.userAgent)
   || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
-// 共有が使えるならそれが主役。使えないなら従来どおりダウンロードが主役。
-// 案内文は要る人にだけ出す（iOS以外はボタンを見れば分かるので何も書かない）。
+// 共有が使えるならそれが主役。使えないならダウンロードが主役（iOSを除く）。
 let resultFile = null;
 shareGroup.hidden = !CAN_SHARE_FILES;
+// iOSではダウンロードを出さない。ファイルアプリ行きで写真アプリには入らないうえ、
+// 古いiOSやアプリ内ブラウザでは押しても何も起きない。押しても目的に届かないため。
+// 共有が使えるならそれで保存でき、使えないなら画像の長押しで保存する（下の案内文）
+resultDownload.hidden = IS_IOS;
 resultDownload.classList.toggle('ghost', CAN_SHARE_FILES);
-shareNote.hidden = !(IS_IOS && CAN_SHARE_FILES);
+// 案内文は、押せるものが「閉じる」だけになるiOSの共有なしのときだけ出す
 saveNote.hidden = !(IS_IOS && !CAN_SHARE_FILES);
 
 resultShare.addEventListener('click', async ()=>{
@@ -1486,7 +1487,10 @@ resultShare.addEventListener('click', async ()=>{
   }catch(err){
     // 共有シートを閉じただけ（AbortError）は失敗ではないので何も出さない
     if(err && err.name === 'AbortError') return;
-    shareError.textContent = '共有できませんでした。ダウンロードから保存してください。';
+    // iOSにダウンロードは無いので、そちらには長押しの道を案内する
+    shareError.textContent = IS_IOS
+      ? '共有できませんでした。画像を長押しして「写真に追加」を選んでください。'
+      : '共有できませんでした。ダウンロードから保存してください。';
   }
 });
 
@@ -1774,20 +1778,29 @@ function selftest(){
   // 共有ボタンは、この端末で画像を共有できるときだけ出す
   console.assert(shareGroup.hidden === !CAN_SHARE_FILES,
     '共有ボタンの出し方が端末の対応と合っていない', shareGroup.hidden, CAN_SHARE_FILES);
+  // ダウンロードはiOSでは出さない（写真アプリに入らないうえ、押しても何も起きない端末がある）
+  console.assert(resultDownload.hidden === IS_IOS,
+    'ダウンロードの出し方がiOS判定と合っていない', resultDownload.hidden, IS_IOS);
   // 3つのボタンの高さは揃える。塗りつぶす側だけ枠を消すと2px低くなるので、そこを見張る。
-  // 隠れていると寸法が取れないので、測る間だけ開けて元に戻す
-  const wasOpen = resultOverlay.classList.contains('open'), wasHidden = shareGroup.hidden;
-  resultOverlay.classList.add('open'); shareGroup.hidden = false;
-  const btnH = [resultShare, resultDownload, document.getElementById('resultClose')]
+  // 隠れていると寸法が取れないので、測る間だけ開けて元に戻す（iOSではダウンロードも隠れている）
+  const resultClose = document.getElementById('resultClose');
+  const wasOpen = resultOverlay.classList.contains('open'),
+        wasHidden = shareGroup.hidden, wasDownload = resultDownload.hidden;
+  resultOverlay.classList.add('open'); shareGroup.hidden = false; resultDownload.hidden = false;
+  const btnH = [resultShare, resultDownload, resultClose]
     .map(el => Math.round(el.getBoundingClientRect().height));
-  shareGroup.hidden = wasHidden; if(!wasOpen) resultOverlay.classList.remove('open');
+  shareGroup.hidden = wasHidden; resultDownload.hidden = wasDownload;
+  if(!wasOpen) resultOverlay.classList.remove('open');
   console.assert(new Set(btnH).size === 1,
     '共有・ダウンロード・閉じるの高さが揃っていない', btnH);
-  // 案内文はiOSのときだけ、しかも共有の有無でどちらか片方だけ
-  console.assert(IS_IOS || (shareNote.hidden && saveNote.hidden),
-    'iOS以外にも案内文が出ている');
-  console.assert(!IS_IOS || (shareNote.hidden !== saveNote.hidden),
-    'iOSで案内文が両方出ている、または両方消えている', shareNote.hidden, saveNote.hidden);
+  // 案内文は、共有もダウンロードも無いiOSのときだけ出す
+  console.assert(saveNote.hidden === !(IS_IOS && !CAN_SHARE_FILES),
+    '長押しの案内が出る条件と合っていない', saveNote.hidden, IS_IOS, CAN_SHARE_FILES);
+  // その端末で長押しが唯一の保存手段になるので、長押しメニューを止めていないか見張る。
+  // この指定はWebKitにしか無いので、読めるブラウザでだけ確かめる
+  const callout = getComputedStyle(resultImg).webkitTouchCallout;
+  console.assert(callout === undefined || callout === 'default',
+    '画像の長押しメニューが止まっている（iOSで保存できなくなる）', callout);
 
   // 共有の文：画像に焼いた本文と同じで、Xの上限に収まるか。
   // Xは 0x10FF までを1、それ以外を2として数えて280まで（細かい例外は多めに見積もる側に倒す）
@@ -1814,8 +1827,8 @@ function selftest(){
   // 囲いのぶんの下げ幅。ここがずれると共有ボタンだけ他の2つより浮く
   const gs = getComputedStyle(shareGroup);
   const lift = parseFloat(gs.borderTopWidth) + parseFloat(gs.paddingTop);
-  console.assert(parseFloat(getComputedStyle(resultDownload).marginTop) === lift,
-    '囲いのぶんだけ下げる量がダウンロード側と合っていない', lift, getComputedStyle(resultDownload).marginTop);
+  console.assert(parseFloat(getComputedStyle(resultClose).marginTop) === lift,
+    '囲いのぶんだけ下げる量が閉じる側と合っていない', lift, getComputedStyle(resultClose).marginTop);
   console.assert(shareCaptionRow.parentElement === shareGroup,
     '「メモも共有する」が共有ボタンと同じ囲いに入っていない');
   captionInput.value = '';

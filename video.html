@@ -271,15 +271,29 @@ const PASS_HASH = '0000000000000000';
 const OUT = {w:1920, h:1080};
 
 // 「旅行好き写真画像作成ツール」の出力（2048×2048）で、写真が入っている帯。
-// index.html の metrics() の barH（上のバーの下端）と perfY（ミシン目）を高さで割った値。
 // 写真の位置はレイアウトによらず固定してあるので、画像の中身を見なくてもこの範囲を
-// 切れば写真だけが残る。index.html の余白やバーの高さを変えたら、この2つも直すこと。
-const PHOTO_TOP = 167/2048, PHOTO_BOTTOM = 1596/2048;
+// 切れば写真だけが残る。index.html の FRAME やバーの高さを変えたら、この2つも直すこと。
+//
+// 上端は metrics() の barH（＝紙のカードの上端。FRAME.top が 0 なので一致する）。
+// 下端はミシン目（perfY）そのものではなく、そこから notchR ぶん上げてある。
+// ミシン目の両端はカードを丸く抜いた切り欠きで、台紙の青が出ているため、
+// perfY で切ると帯の下の両隅に青が入る。perfY - notchR なら切り欠きにも穴にも掛からない。
+//   index.html のコンソールで: const m = metrics(); [m.barH, m.perfY - m.notchR]
+const PHOTO_TOP = 167/2048, PHOTO_BOTTOM = 1572/2048;
+
+// 左右もカードの内側に限る。よんコマは紙一色ではなく「青い台紙の上に紙のカード」なので、
+// 画像の左右の端は紙ではなく台紙の青。ここを入れたままにすると、
+//   ・「写真だけ」の両脇に青い筋が残る
+//   ・findCells() の外周削り（紙色を頼りに削る）が端で止まり、いちばん外の写真に
+//     青と紙の余白が付いたまま返る（実測で最大111px＝画像の5%ずれた）
+// 端が紙に戻るので、外周削りはこれまでどおり効く。
+//   index.html のコンソールで: const m = metrics(); [m.card.x, m.card.x + m.card.w]
+const PHOTO_LEFT = 16/2048, PHOTO_RIGHT = 2032/2048;
 
 // 切り出す範囲は、画像の幅と高さを1とした割合で持つ。全体と、写真の帯まるごとの2つは
 // 画像を見なくても決まる。写真1枚ずつのぶんは findCells() が画像から探す。
 const WHOLE = {x:0, y:0, w:1, h:1};
-const BAND  = {x:0, y:PHOTO_TOP, w:1, h:PHOTO_BOTTOM - PHOTO_TOP};
+const BAND  = {x:PHOTO_LEFT, y:PHOTO_TOP, w:PHOTO_RIGHT - PHOTO_LEFT, h:PHOTO_BOTTOM - PHOTO_TOP};
 
 // よんコマの4レイアウトのマス目。2048²の出力での実寸で、写真の番号の順に並べてある。
 // findCells() が外したときに手で選んでもらうための逃げ道で、検証でも同じ表を使う。
@@ -290,11 +304,11 @@ const BAND  = {x:0, y:PHOTO_TOP, w:1, h:PHOTO_BOTTOM - PHOTO_TOP};
 //     return [L.id, Array.from({length:L.count},(_,i)=>{const r=cellRect(m,i);
 //       return [r.x,r.y,r.w,r.h].map(v=>+v.toFixed(1));})]; })
 const LAYOUT_CELLS = {
-  '1枚':         [[35,218.7,1978,1318.7]],
-  '2枚 横並び':   [[120.2,202,901.3,1352],[1026.5,202,901.3,1352]],
-  '左1＋右2':     [[65.7,202,901.3,1352],[972,202,1010.3,673.5],[972,880.5,1010.3,673.5]],
-  '4枚 田の並び': [[35,217.8,986.5,657.7],[1026.5,217.8,986.5,657.7],
-                   [35,880.5,986.5,657.7],[1026.5,880.5,986.5,657.7]],
+  '1枚':         [[36,211.3,1976,1317.3]],
+  '2枚 横並び':   [[110.8,187,910.7,1366],[1026.5,187,910.7,1366]],
+  '左1＋右2':     [[55.8,187,910.7,1366],[971.5,187,1020.8,680.5],[971.5,872.5,1020.8,680.5]],
+  '4枚 田の並び': [[36,210.5,985.5,657],[1026.5,210.5,985.5,657],
+                   [36,872.5,985.5,657],[1026.5,872.5,985.5,657]],
 };
 const layoutCells = name => LAYOUT_CELLS[name].map(([x,y,w,h])=>
   ({x: x/2048, y: y/2048, w: w/2048, h: h/2048}));
@@ -414,7 +428,8 @@ function findCells(img){
 
   // 帯の上端と下端は、すぐ隣にある上のバーとミシン目の色が JPEG で滲んできます。
   // 紙のはずの行が紙でなくなり、余白を落とせなくなるので、その少しだけ内側から見ます。
-  // 写真の上下には必ず outer（35px）ぶんの紙が入るので、この幅を削っても写真は削れません。
+  // 写真の上には必ず FRAME.pad（20px）ぶんの紙が入るので、この幅を削っても写真は削れません
+  // （bleed は 2048² で12px。pad を12px より狭くすると写真を削り始めるので注意）。
   const bleed = Math.max(2, Math.round(h*0.006));
 
   const c = document.createElement('canvas');
@@ -478,8 +493,10 @@ function findCells(img){
     return segs.filter(([a, b])=> b - a >= minLen);
   };
 
+  // 外周削りはカードの内側から始める。画像の端は台紙の青で、紙ではないため
+  // 0 から始めると1歩も進めず、外の余白が付いたまま残る
   const colProf = profileOf(w, bleed, bandH - bleed, true);
-  const [bx1, bx2] = trim(colProf, 0, w);
+  const [bx1, bx2] = trim(colProf, Math.round(w*PHOTO_LEFT), Math.round(w*PHOTO_RIGHT));
   if(bx2 - bx1 < w*MIN_CELL) return [];
   const [by1, by2] = trim(profileOf(bandH, bx1, bx2, false), bleed, bandH - bleed);
   if(by2 - by1 < bandH*MIN_CELL) return [];
@@ -823,7 +840,7 @@ if(new URLSearchParams(location.search).get('selftest') === '1'){
   state.mode = 'cells';
   s = slides();
   ok(s.length === 4, '手で選んだとき：枠が見つかっていなくても4コマ出る');
-  ok(Math.round(s[0].rect.x*2048) === 35 && Math.round(s[0].rect.y*2048) === 218
+  ok(Math.round(s[0].rect.x*2048) === 36 && Math.round(s[0].rect.y*2048) === 211
      && Math.round(s[1].rect.x*2048) === 1027,
      '手で選んだとき：1コマ目が左上、2コマ目が右上');
   state.items[0].cells = layoutCells('1枚');   // 探した結果があっても
@@ -845,7 +862,9 @@ if(new URLSearchParams(location.search).get('selftest') === '1'){
 
   // 切り出す範囲が index.html の metrics()（2048²での実寸）と合っているか
   ok(Math.round(PHOTO_TOP*2048) === 167, '切り出しの上端＝上のバーの下端（167px）');
-  ok(Math.round(PHOTO_BOTTOM*2048) === 1596, '切り出しの下端＝ミシン目（1596px）');
+  ok(Math.round(PHOTO_BOTTOM*2048) === 1572, '切り出しの下端＝ミシン目から切り欠きぶん上（1572px）');
+  ok(Math.round(PHOTO_LEFT*2048) === 16 && Math.round(PHOTO_RIGHT*2048) === 2032,
+     '切り出しの左右＝紙のカードの端（16px / 2032px）');
 
   // 16:9に収めた結果がはみ出さず、かつ必ずどちらかの辺に接すること（＝一番大きく置けている）
   for(const [w,h] of [[2048,1429],[2048,2048],[4000,1000],[500,3000]]){
@@ -857,15 +876,41 @@ if(new URLSearchParams(location.search).get('selftest') === '1'){
   // 「写真だけ」で切り出す高さが、全体より確実に小さい（＝寄って見える）こと
   ok(PHOTO_BOTTOM - PHOTO_TOP > 0 && PHOTO_BOTTOM - PHOTO_TOP < 1, '切り出す高さが元より小さい');
 
+  // よんコマの出力に見立てた絵。紙一色ではなく、実物と同じ
+  // 「青い台紙＋角丸のカード＋穴の列＋両端の切り欠き」で描く。
+  // ここを実物と同じ構造にしておかないと、端が青いことで起きる不具合を取り逃がす
+  // （実際、外周削りが端で止まる不具合はこの絵にしてから初めて出た）。
+  // 数値は index.html の metrics() のもの: card {16,167,2016,1865} / cardR 15 /
+  // perfY 1595 / perfDot 9 / perfStep 29 / notchR 26
+  const よんコマ風 = (rects)=>{
+    const c = document.createElement('canvas'); c.width = c.height = 2048;
+    const x = c.getContext('2d');
+    const F = {x:16, y:167, w:2016, h:1865, r:15}, perfY = 1595, notchR = 23;
+    x.fillStyle = '#1a7ff0'; x.fillRect(0,0,2048,2048);                 // 台紙＋上のバー
+    x.fillStyle = '#f2ece1';                                            // 角丸のカード
+    x.beginPath();
+    x.moveTo(F.x+F.r, F.y);
+    x.arcTo(F.x+F.w, F.y,      F.x+F.w, F.y+F.h, F.r);
+    x.arcTo(F.x+F.w, F.y+F.h,  F.x,     F.y+F.h, F.r);
+    x.arcTo(F.x,     F.y+F.h,  F.x,     F.y,     F.r);
+    x.arcTo(F.x,     F.y,      F.x+F.w, F.y,     F.r);
+    x.closePath(); x.fill();
+    rects.forEach((r,i)=>{ x.fillStyle = ['#123','#312','#231','#321'][i]; x.fillRect(...r); });
+    x.save();                                                           // ミシン目の穴の列
+    x.strokeStyle = '#1a7ff0'; x.lineCap = 'round'; x.lineWidth = 9;
+    x.setLineDash([0, 29]); x.lineDashOffset = -29/2;
+    x.beginPath(); x.moveTo(F.x, perfY); x.lineTo(F.x+F.w, perfY); x.stroke();
+    x.restore();
+    x.fillStyle = '#1a7ff0';                                            // 両端の切り欠き
+    for(const cx of [F.x, F.x+F.w]){ x.beginPath(); x.arc(cx, perfY, notchR, 0, Math.PI*2); x.fill(); }
+    return c;
+  };
+
   // マス目探し。よんコマの出力に見立てた絵を描いて、実際に見つけられるか試す。
   // 使うのは手で選ぶときと同じ LAYOUT_CELLS なので、その表が index.html とずれていれば
   // ここで落ちる（絵をその表で描き、探した結果が同じ位置に戻るかを見ている）。
   for(const [name, rects] of Object.entries(LAYOUT_CELLS)){
-    const c = document.createElement('canvas'); c.width = c.height = 2048;
-    const x = c.getContext('2d');
-    x.fillStyle = '#f2ece1'; x.fillRect(0,0,2048,2048);       // 紙
-    x.fillStyle = '#1a7ff0'; x.fillRect(0,0,2048,167);        // 上のバー
-    rects.forEach((r,i)=>{ x.fillStyle = ['#123','#312','#231','#321'][i]; x.fillRect(...r); });
+    const c = よんコマ風(rects);
     const found = findCells(c);
     ok(found.length === rects.length, `マス目探し：${name} で${rects.length}枚見つかる（${found.length}枚）`);
     // 番号どおりの並び（上の段から、段の中は左から）で、位置も元のマス目と合っていること
@@ -881,16 +926,14 @@ if(new URLSearchParams(location.search).get('selftest') === '1'){
 
   // 苦手な絵でも、変な位置で割らずに「見つからない」側へ倒れること。
   // 紙と同じ色で埋まった写真と、隙間そっくりの細い紙色の縞を入れた写真の2つで見る。
+  // 写真の領域は 36,187 から 1976×1366（index.html の areaW×photoH）
   for(const [name, draw] of [
-    ['紙と同じ色の写真', x=>{ x.fillStyle = '#f2ece1'; x.fillRect(35,202,1978,1352); }],
-    ['隙間そっくりの縞', x=>{ x.fillStyle = '#333'; x.fillRect(35,202,1978,1352);
-        x.fillStyle = '#f2ece1'; for(let y=202; y<1554; y+=40) x.fillRect(35,y,1978,6); }],
+    ['紙と同じ色の写真', x=>{ x.fillStyle = '#f2ece1'; x.fillRect(36,187,1976,1366); }],
+    ['隙間そっくりの縞', x=>{ x.fillStyle = '#333'; x.fillRect(36,187,1976,1366);
+        x.fillStyle = '#f2ece1'; for(let y=187; y<1553; y+=40) x.fillRect(36,y,1976,6); }],
   ]){
-    const c = document.createElement('canvas'); c.width = c.height = 2048;
-    const x = c.getContext('2d');
-    x.fillStyle = '#f2ece1'; x.fillRect(0,0,2048,2048);
-    x.fillStyle = '#1a7ff0'; x.fillRect(0,0,2048,167);
-    draw(x);
+    const c = よんコマ風([]);
+    draw(c.getContext('2d'));
     const n = findCells(c).length;
     ok(n === 0 || n === 1, `マス目探し：${name} でも変な位置で割らない（${n}枚）`);
   }
@@ -902,10 +945,8 @@ if(new URLSearchParams(location.search).get('selftest') === '1'){
   // 隙間が紙の色でなくなるので、緩い見方が効いているかはここでしか分からない。
   // 画像の読み込みを待つので、この検証だけ非同期で最後に出る。
   (async ()=>{
-    const c = document.createElement('canvas'); c.width = c.height = 2048;
+    const c = よんコマ風([]);          // 台紙・カード・ミシン目まで実物と同じ絵で
     const x = c.getContext('2d');
-    x.fillStyle = '#f2ece1'; x.fillRect(0,0,2048,2048);
-    x.fillStyle = '#1a7ff0'; x.fillRect(0,0,2048,167);
     // 写真は粒を混ぜておく。のっぺりした面だと、実物より隙間が見つけやすくなってしまう。
     // 粒は種を固定した乱数で置く（Math.random だと結果が毎回変わって、通ったり落ちたりする）。
     // 描く前にマス目で切り抜く。はみ出すと粒が隙間を塗ってしまい、これも結果が揺れる原因になる

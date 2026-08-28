@@ -72,12 +72,13 @@
     padding:12px;
     box-shadow:0 20px 40px -12px rgba(0,0,0,0.6);
   }
-  /* プレビューは出力比そのままの紙。中身は canvas と同じ数値を % にして置くので、
-     見たままが出力される（余白の出方も含めて一致する） */
+  /* プレビューは出力比そのままの台紙。中身は canvas と同じ数値を % にして置くので、
+     見たままが出力される（余白の出方も含めて一致する）。
+     台紙は上のバーと同じ青。紙はこの上に角丸のカード（.card）として載る */
   .grid{
     position:relative;
     aspect-ratio:1/1;
-    background:var(--paper);
+    background:var(--blue);
     overflow:hidden;
     border-radius:2px;
     box-shadow:0 2px 12px rgba(0,0,0,0.45);
@@ -160,8 +161,34 @@
   .crop-hint{color:var(--ui-text);font-size:12px;margin:16px 0 0;text-align:center;}
   .overlay-actions button.primary{background:var(--teal);color:#f1ede1;border-color:transparent;}
 
-  /* ミシン目 */
-  .perf{position:absolute;border:0 dashed rgba(21,19,28,0.24);}
+  /* 調整用のスライダー（?lab のときだけ作られる）。出力には出ない。
+     プレビューの真下に流し込むので、どの画面幅でも紙に被らない */
+  .lab{
+    margin-top:10px;
+    background:var(--ui-card);border:1px solid var(--ui-line);border-radius:10px;
+    padding:12px;font-size:12px;line-height:1.5;
+  }
+  .lab b{display:block;margin-bottom:8px;}
+  .lab label{display:grid;grid-template-columns:52px 1fr 30px;align-items:center;gap:7px;margin-bottom:5px;}
+  .lab input[type=range]{width:100%;accent-color:var(--teal);}
+  .lab output{text-align:right;color:var(--ui-mut);font-variant-numeric:tabular-nums;}
+  .lab p{margin:9px 0 8px;color:var(--ui-mut);font-size:11px;line-height:1.7;}
+  .lab code{display:block;margin-top:5px;color:var(--ui-text);word-break:break-all;}
+  .lab button{
+    background:transparent;color:var(--ui-text);border:1px solid #4a4660;border-radius:14px;
+    padding:5px 12px;font-family:inherit;font-size:11px;cursor:pointer;
+  }
+
+  /* 紙。台紙（青）の上に角丸のカードとして載せる。中身はすべてこの上に乗る */
+  .card{position:absolute;background:var(--paper);}
+  /* ミシン目。破線ではなく穴の列。カードの幅ぶんだけ引く */
+  .perf{
+    position:absolute;
+    background-image:radial-gradient(circle closest-side, var(--blue) 96%, transparent);
+    background-repeat:repeat-x;
+  }
+  /* 切り欠き。台紙と同じ青で塗るので、紙が丸く抜けて見える */
+  .notch{position:absolute;border-radius:50%;background:var(--blue);}
   /* 本文（左詰め・確保した矩形ちょうど） */
   .band{position:absolute;color:var(--ink);text-align:left;overflow:hidden;}
   .band div{white-space:pre;}
@@ -427,6 +454,18 @@
 // 集会のハッシュタグ。上のバーの右端に入る。空文字にすると出ない。
 const BRAND = '#VRC旅行好き写真';
 
+// 台紙（青）のふちと、紙のカードの形。2048px 出力を基準にした実寸で、
+// 出力サイズを変えても metrics() が k を掛けて比率を保つ。
+// 見比べて決めたいときは ?lab を付けて開くとスライダーが出る（出力には何も影響しない）
+const FRAME = {
+  top: 0,       // バーの下から紙の上端まで。0＝帯と紙が直に接する
+  side: 16,     // 左右
+  bottom: 16,   // 紙の下端から画像の下端まで
+  pad: 20,      // カードの内側の余白（紙の端から写真・本文まで）
+  radius: 15,   // カードの角丸
+  notch: 23,    // ミシン目の両端を丸く抜く切り欠きの半径（perfGap を超える指定は切り詰める）
+};
+
 // 出力の色（プレビューのCSS変数と同じ値にしてある）
 const C = { paper:'#f2ece1', paperDim:'#e2dac9', ink:'#15131c', blue:'#1a7ff0', onBlue:'#ffffff',
             // 「全体を見せる」で写真がマス目を埋めきらないときに、余った部分を塗る色
@@ -663,7 +702,18 @@ function metrics(){
   // 見た目の比率が保たれるよう k を掛けている。
   const unit = (W + H) / 2;
   const k = unit/2048;
-  const outer = Math.round(35*k);
+  // 台紙（青）の上に紙のカードを載せる作りなので、紙の端から中身までの距離は
+  // 「台紙のふち FRAME」＋「カードの内側の余白 pad」の2段になる。
+  // ふちを広げるほど券らしくなるが、そのぶん写真と字が小さくなる
+  // （左右は1px 広げると中身の幅が2px 減る）。値は FRAME で決める（?lab でスライダー調整）
+  const frameTop = Math.round(FRAME.top*k);
+  const frameSide = Math.round(FRAME.side*k);
+  const frameBottom = Math.round(FRAME.bottom*k);
+  const pad = Math.round(FRAME.pad*k);
+  const outer = frameSide + pad;           // 左右。以降の計算はほとんどこれ
+  const outerTop = frameTop + pad;         // バーの下から写真まで
+  const outerBottom = frameBottom + pad;   // 本文の下から紙の下端まで
+  const cardR = Math.round(FRAME.radius*k);
   const gutter = Math.round(5*k);
   const areaW = W - outer*2;
 
@@ -676,6 +726,14 @@ function metrics(){
   const avatarD = Math.round(108*k);
   const barH = Math.round(avatarD*1.55);   // アイコンの上下に余白が残る高さ
   const perfGap = Math.round(textSize*0.9);
+  // ミシン目の穴と、カードの両端を丸く抜く切り欠き。
+  // 切り欠きは perfGap（写真とメモに挟まれた空き）より浅くする。円の一番深いところは
+  // ミシン目の高さちょうどなので、この条件さえ守れば pad より深く抉っても中身には当たらない
+  const perfDot = Math.max(2, Math.round(textSize*0.19));
+  const perfStep = Math.round(textSize*0.62);
+  // 切り欠きは perfGap で頭打ちにする。円のいちばん深いところはミシン目の高さちょうどなので、
+  // ここを超えなければ pad より深く抉っても写真にも本文にも当たらない
+  const notchR = Math.min(Math.round(FRAME.notch*k), perfGap);
   const textH = lineH*TEXT_LINES;
   const textW = textSize*TEXT_COLS;
 
@@ -683,8 +741,8 @@ function metrics(){
   // どのレイアウトでも同じ高さに来るので、ワールドに並べたときに横一線に揃う。
   // 値は「一番背の高いレイアウトが収まる高さ」＝紙から他の要素を引いた残り全部なので、
   // 位置を揃えても写真は最大のままになる。
-  const contentTop = barH + outer;
-  const photoH = H - contentTop - outer - perfGap*2 - textH;
+  const contentTop = barH + outerTop;
+  const photoH = H - contentTop - outerBottom - perfGap*2 - textH;
   const geo = blockGeometry(L, areaW, photoH, gutter);
 
   const x0 = outer + (areaW - geo.W)/2;
@@ -699,17 +757,22 @@ function metrics(){
   const whoFont = fitBarFont(who, barFont, W, outer, avatarD);
 
   // 押印は本文の右、ミシン目の下に残る空きいっぱいまで大きくする
-  const gapX = (W - outer) - (textX + textW), gapY = (H - outer) - perfY;
+  const gapX = (W - outer) - (textX + textW), gapY = (H - outerBottom) - perfY;
   const stampR = Math.floor(Math.min(gapX, gapY) / 2 * 0.94);
   // 右下の隅に密着させず、空いているぶんだけ左と上へずらす。横は縦よりずっと空くので、
   // 全部使うと隅に押した感じが消える。押印の4割で頭打ちにする
   const slideX = Math.min(gapX - stampR*2, stampR*0.4)*stamp.dx;
   const slideY = (gapY - stampR*2)*stamp.dy;
 
-  return {W,H,unit,outer,gutter,areaW,geo,blockW:geo.W,blockH:geo.H,x0,y0,fit,L,count:L.count,
+  // 紙のカード。上のバーは台紙（青）に溶けるので、カードはバーの下から始まる
+  const card = {x:frameSide, y:barH + frameTop, w:W - frameSide*2, h:H - barH - frameTop - frameBottom};
+
+  return {W,H,unit,outer,outerTop,outerBottom,frameTop,frameSide,frameBottom,pad,cardR,card,
+          gutter,areaW,geo,blockW:geo.W,blockH:geo.H,x0,y0,fit,L,count:L.count,
           barH,avatarD,barFont,textSize,lineH,textW,textH,textX,textY,lines,photoH,perfY,perfGap,
+          perfDot,perfStep,notchR,
           maxLines:TEXT_LINES, cols:TEXT_COLS,
-          stampR, stampX: W - outer - stampR - slideX, stampY: H - outer - stampR - slideY,
+          stampR, stampX: W - outer - stampR - slideX, stampY: H - outerBottom - stampR - slideY,
           whoFont, who, date: TODAY};
 }
 
@@ -743,6 +806,14 @@ let barName = null, barId = null, bandEl = null;
 function renderPreview(){
   const m = metrics();
   grid.innerHTML = '';
+
+  // 紙のカード。いちばん下に敷いて、この上に写真も字も乗せる
+  const card = document.createElement('div');
+  card.className = 'card';
+  card.style.left = pw(m, m.card.x); card.style.top = ph(m, m.card.y);
+  card.style.width = pw(m, m.card.w); card.style.height = ph(m, m.card.h);
+  card.style.borderRadius = cq(m, m.cardR);
+  grid.appendChild(card);
 
   // 上のバー
   grid.appendChild(buildBar(m));
@@ -787,13 +858,22 @@ function renderPreview(){
     grid.appendChild(cell);
   }
 
-  // ミシン目
+  // ミシン目（カードの幅ぶんの穴の列と、両端の切り欠き）
   const perf = document.createElement('div');
   perf.className = 'perf';
-  perf.style.top = ph(m, m.perfY);
-  perf.style.left = '0'; perf.style.right = '0';
-  perf.style.borderTopWidth = '2px';
+  perf.style.left = pw(m, m.card.x); perf.style.width = pw(m, m.card.w);
+  perf.style.top = ph(m, m.perfY - m.perfDot/2);
+  perf.style.height = ph(m, m.perfDot);
+  // 敷き詰める1枚の大きさ。幅は自分の枠（＝カード幅）に対する割合で出す
+  perf.style.backgroundSize = (m.perfStep/m.card.w*100) + '% 100%';
   grid.appendChild(perf);
+  for(const cx of [m.card.x, m.card.x + m.card.w]){
+    const n = document.createElement('div');
+    n.className = 'notch';
+    n.style.left = pw(m, cx - m.notchR); n.style.top = ph(m, m.perfY - m.notchR);
+    n.style.width = pw(m, m.notchR*2); n.style.height = ph(m, m.notchR*2);
+    grid.appendChild(n);
+  }
 
   // 本文
   grid.appendChild(buildBand(m));
@@ -1522,8 +1602,12 @@ function compose(){
   const m = metrics();
   canvas.width = m.W; canvas.height = m.H;
 
-  ctx.fillStyle = C.paper;
+  // 台紙は上のバーと同じ青。その上に紙のカードを角丸で置く
+  ctx.fillStyle = C.blue;
   ctx.fillRect(0,0,m.W,m.H);
+  ctx.fillStyle = C.paper;
+  roundRectPath(ctx, m.card.x, m.card.y, m.card.w, m.card.h, m.cardR);
+  ctx.fill();
 
   drawTopBar(ctx, m);
 
@@ -1537,15 +1621,24 @@ function compose(){
     drawImageIn(ctx, state.images[i], r.x, r.y, r.w, r.h, m.fit, state.focal[i], state.zoom[i]);
   }
 
-  // ミシン目
+  // ミシン目。長さ0の破線に丸い端を付けると点になる（＝穴の列）。
+  // 位相はプレビューの敷き詰めに合わせて半個ぶん進める
   ctx.save();
-  ctx.strokeStyle = 'rgba(21,19,28,0.24)';
-  ctx.lineWidth = Math.max(2, Math.round(m.unit*0.0012));
-  ctx.setLineDash([m.textSize*0.5, m.textSize*0.4]);
+  ctx.strokeStyle = C.blue;
+  ctx.lineCap = 'round';
+  ctx.lineWidth = m.perfDot;
+  ctx.setLineDash([0, m.perfStep]);
+  ctx.lineDashOffset = -m.perfStep/2;
   ctx.beginPath();
-  ctx.moveTo(0, m.perfY); ctx.lineTo(m.W, m.perfY);
+  ctx.moveTo(m.card.x, m.perfY); ctx.lineTo(m.card.x + m.card.w, m.perfY);
   ctx.stroke();
   ctx.restore();
+
+  // 両端の切り欠き。台紙と同じ青で塗るので、紙が丸く抜けて見える
+  ctx.fillStyle = C.blue;
+  for(const x of [m.card.x, m.card.x + m.card.w]){
+    ctx.beginPath(); ctx.arc(x, m.perfY, m.notchR, 0, Math.PI*2); ctx.fill();
+  }
 
   // 本文（確保した矩形の左上から積む。文字が短くても位置は動かさない）
   ctx.fillStyle = C.ink;
@@ -1566,10 +1659,19 @@ function compose(){
   return canvas.toDataURL('image/jpeg', 0.92);
 }
 
-function drawTopBar(ctx, m){
-  ctx.fillStyle = C.blue;
-  ctx.fillRect(0, 0, m.W, m.barH);
+// 角丸の矩形。ctx.roundRect は iOS 16.4 より前で無いので、arcTo で組む
+function roundRectPath(ctx, x, y, w, h, r){
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y,     x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x,     y + h, r);
+  ctx.arcTo(x,     y + h, x,     y,     r);
+  ctx.arcTo(x,     y,     x + w, y,     r);
+  ctx.closePath();
+}
 
+// 上のバー。背景は台紙の青がそのまま出るので、ここでは字とアイコンだけ置く
+function drawTopBar(ctx, m){
   const cy = m.barH/2, gap = Math.round(m.barFont*0.45);
   ctx.textBaseline = 'middle';
 
@@ -1664,6 +1766,70 @@ if(document.fonts && document.fonts.ready){
   document.fonts.ready.then(()=>{ stampCache = null; renderPreview(); fitCaptionWidth(); });
 }
 
+// -- 調整用: ?lab を付けて開くと、台紙のふちと角丸をスライダーで動かせる --------
+// 決まった値は FRAME に書き写す。普通に開いたときは何も出ず、出力にも影響しない。
+if(new URLSearchParams(location.search).has('lab')) buildLab();
+
+function buildLab(){
+  const box = document.createElement('div');
+  box.className = 'lab';
+  box.innerHTML = '<b>台紙のふち・角丸・切り欠き</b>';
+  // [FRAME のキー, 見出し, 上限]
+  const rows = [['top','ふち 上',120], ['side','ふち 左右',120], ['bottom','ふち 下',120],
+                ['radius','角丸',200], ['notch','切り欠き',60]];
+  const knobs = rows.map(([key, label, max])=>{
+    const row = document.createElement('label');
+    const out = document.createElement('output');
+    const sl = document.createElement('input');
+    Object.assign(sl, {type:'range', min:0, max, step:1, value:FRAME[key]});
+    out.textContent = FRAME[key];
+    sl.addEventListener('input', ()=>{
+      FRAME[key] = +sl.value;
+      out.textContent = sl.value;
+      renderPreview();
+      showLabInfo();
+    });
+    row.append(Object.assign(document.createElement('span'), {textContent:label}), sl, out);
+    box.appendChild(row);
+    return {key, sl, out};
+  });
+  const info = document.createElement('p');
+  box.appendChild(info);
+  const base = {...FRAME};
+  const reset = document.createElement('button');
+  reset.type = 'button';
+  reset.textContent = '元に戻す';
+  reset.addEventListener('click', ()=>{
+    Object.assign(FRAME, base);
+    knobs.forEach(k=>{ k.sl.value = FRAME[k.key]; k.out.textContent = FRAME[k.key]; });
+    renderPreview();
+    showLabInfo();
+  });
+  box.appendChild(reset);
+  document.querySelector('.panel-frame').after(box);
+
+  // 写真がどれだけ小さくなるかを数字で出す。見るのは areaW×photoH（写真に使える領域）で、
+  // レイアウトごとに変わる実際の塊（blockW×blockH）ではない。
+  // 比べる相手は搭乗券デザインにする前（台紙も角丸も無く outer が一律35だったころ）の
+  // 1978×1352。FRAME を {top:15, side:15, bottom:15, pad:20} にすると再現できる
+  const WAS = {w:1978, h:1352};
+  function showLabInfo(){
+    const m = metrics();
+    const d = (v, was)=> (v >= was ? '+' : '') + ((v - was)/was*100).toFixed(1) + '%';
+    info.innerHTML =
+      `写真の領域 <b>${m.areaW}×${m.photoH}</b>（搭乗券にする前 ${WAS.w}×${WAS.h} 比 ` +
+      `${d(m.areaW,WAS.w)} / ${d(m.photoH,WAS.h)}）<br>` +
+      `本文 ${m.textSize}px ／ 押印 r${m.stampR} ／ 青の見える高さ 上${m.card.y} 下${m.H - (m.card.y+m.card.h)}<br>` +
+      `切り欠き r${m.notchR}${m.notchR < FRAME.notch ? `（空き ${m.perfGap}px で頭打ち）` : ''}<br>` +
+      `<code>FRAME = {top:${FRAME.top}, side:${FRAME.side}, bottom:${FRAME.bottom}, ` +
+      `pad:${FRAME.pad}, radius:${FRAME.radius}, notch:${FRAME.notch}}</code>` +
+      // video.html は切り出し範囲をこの数値で持っているので、ここに出して写せるようにする
+      `<code>video.html: PHOTO_BOTTOM = ${m.perfY - m.notchR}/2048 ／ ` +
+      `PHOTO_LEFT = ${m.card.x}/2048 ／ PHOTO_RIGHT = ${m.card.x + m.card.w}/2048</code>`;
+  }
+  showLabInfo();
+}
+
 // -- self check: ?selftest=1 を付けて開くと寸法の整合をコンソールで検証する --
 if(new URLSearchParams(location.search).has('selftest')) selftest();
 
@@ -1731,6 +1897,27 @@ function selftest(){
     console.assert(a.perfY === anchors[0].perfY, `ミシン目の位置がレイアウトで動く (${a.id})`, a.perfY, anchors[0].perfY);
     console.assert(a.textY === anchors[0].textY, `本文の位置がレイアウトで動く (${a.id})`, a.textY, anchors[0].textY);
     console.assert(a.barH === anchors[0].barH, `バーの高さがレイアウトで動く (${a.id})`, a.barH);
+  });
+
+  // 紙のカードと切り欠き。中身（写真・本文・押印）はすべてカードの内側に乗り、
+  // 切り欠きは写真とメモに挟まれた空き（perfGap）に収まる＝中身に食い込まないこと
+  anchors.forEach(a=>{
+    console.assert(a.card.x === a.frameSide && a.card.x + a.card.w === a.W - a.frameSide,
+      `カードの左右が台紙のふちと合わない (${a.id})`, a.card);
+    console.assert(a.card.y === a.barH + a.frameTop && a.card.y + a.card.h === a.H - a.frameBottom,
+      `カードの上下が台紙のふちと合わない (${a.id})`, a.card);
+    console.assert(a.outer === a.frameSide + a.pad && a.outerTop === a.frameTop + a.pad
+                && a.outerBottom === a.frameBottom + a.pad,
+      `中身までの距離がふち＋余白になっていない (${a.id})`);
+    // 中身がカードの内側に pad ぶん収まっているか（ふちを別々に動かしても崩れないこと）
+    console.assert(a.y0 >= a.card.y + a.pad - eps, `写真がカードの上に食い込む (${a.id})`, a.y0, a.card.y + a.pad);
+    console.assert(a.textY + a.textH <= a.card.y + a.card.h - a.pad + eps,
+      `本文がカードの下に食い込む (${a.id})`, a.textY + a.textH, a.card.y + a.card.h - a.pad);
+    console.assert(a.notchR <= a.perfGap, `切り欠きが深すぎて写真か本文に掛かる (${a.id})`, a.notchR, a.perfGap);
+    console.assert(a.cardR*2 <= a.card.h && a.cardR*2 <= a.card.w, `角丸がカードより大きい (${a.id})`);
+    // ミシン目と押印がカードの内側にあるか
+    console.assert(a.perfY > a.card.y && a.perfY < a.card.y + a.card.h,
+      `ミシン目がカードの外にある (${a.id})`, a.perfY, a.card);
   });
   // トリミング枠の大きさが、実際に切り出される範囲と一致しているか
   for(const L of LAYOUTS){
@@ -1858,7 +2045,7 @@ function selftest(){
       console.assert(mm2.stampX - mm2.stampR >= mm2.textX + mm2.textW - eps, `押印が本文に掛かる ${w}`);
       console.assert(mm2.stampY - mm2.stampR >= mm2.perfY - eps, `押印がミシン目より上にある ${w}`);
       console.assert(mm2.stampX + mm2.stampR <= mm2.W - mm2.outer + eps
-                  && mm2.stampY + mm2.stampR <= mm2.H - mm2.outer + eps, `押印が紙からはみ出す ${w}`);
+                  && mm2.stampY + mm2.stampR <= mm2.H - mm2.outerBottom + eps, `押印が紙からはみ出す ${w}`);
     }
   }
 
@@ -1917,7 +2104,7 @@ function selftest(){
       console.assert(mctx.measureText(line).width <= m.textW + eps, `${n+1}行目が枠を超えた ${id}`, line);
     });
     console.assert(m.textX + m.textW <= m.W - m.outer + eps, `本文が右にはみ出す ${id}`, m);
-    console.assert(m.textY + m.textH <= m.H - m.outer + eps, `本文が下にはみ出す ${id}`, m);
+    console.assert(m.textY + m.textH <= m.H - m.outerBottom + eps, `本文が下にはみ出す ${id}`, m);
     console.assert(m.textY >= m.barH - eps, `本文がバーに重なる ${id}`, m);
 
     // マス目の比がレイアウトの指定通りか（写真の向きに影響されないこと）
@@ -1932,7 +2119,7 @@ function selftest(){
       const r = cellRect(m, i);
       console.assert(r.w > 0 && r.h > 0, `マス目${i}が潰れている ${id}`, r);
       console.assert(r.x >= m.outer - eps && r.x + r.w <= m.W - m.outer + eps, `マス目${i}が左右にはみ出す ${id}`, r);
-      console.assert(r.y >= m.barH - eps && r.y + r.h <= m.H - m.outer + eps, `マス目${i}が上下にはみ出す ${id}`, r);
+      console.assert(r.y >= m.barH - eps && r.y + r.h <= m.H - m.outerBottom + eps, `マス目${i}が上下にはみ出す ${id}`, r);
       const hitText = r.x < m.textX + m.textW - eps && m.textX < r.x + r.w - eps &&
                       r.y < m.textY + m.textH - eps && m.textY < r.y + r.h - eps;
       console.assert(!hitText, `マス目${i}が本文に重なる ${id}`, r);
@@ -1944,7 +2131,7 @@ function selftest(){
     }
 
     // 押印が紙の中にあり、本文と重ならないか
-    console.assert(m.stampX + m.stampR <= m.W - m.outer + eps && m.stampY + m.stampR <= m.H - m.outer + eps,
+    console.assert(m.stampX + m.stampR <= m.W - m.outer + eps && m.stampY + m.stampR <= m.H - m.outerBottom + eps,
                    `押印が紙からはみ出す ${id}`, m);
     const hitStamp = m.stampX - m.stampR < m.textX + m.textW - eps && m.textX < m.stampX + m.stampR - eps &&
                      m.stampY - m.stampR < m.textY + m.textH - eps && m.textY < m.stampY + m.stampR - eps;

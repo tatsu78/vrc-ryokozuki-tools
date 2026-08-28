@@ -220,7 +220,9 @@
      メモ欄の右下に付いて見える */
   .counter{align-self:center;width:100%;text-align:right;font-size:11px;color:var(--ui-mut);margin-top:-4px;}
   .counter.over{color:var(--stamp);}
-  .forget-btn{
+  /* :not([hidden]) が要る。class で display を指定すると hidden が効かなくなるため
+     （覚えているものが無いときは JS で hidden にして消す） */
+  .forget-btn:not([hidden]){
     display:block;margin:2px 0 0 auto;padding:0;border:0;background:none;
     color:var(--ui-mut);font:inherit;font-size:11px;text-decoration:underline;cursor:pointer;
   }
@@ -298,10 +300,9 @@
   .overlay-actions a{background:var(--teal);color:#f1ede1;}
   /* .ghost は共有が主役のときのダウンロードなど、塗らずに枠線だけにする側 */
   .overlay-actions button,.overlay-actions .ghost{background:transparent;color:var(--ui-text);border:1px solid #4a4660;}
-  /* アプリでよくある共有ボタンに合わせて、文字の前に共有の記号を置く。
-     コピーも同じ作りにして、記号付きのボタンとして見た目を揃える */
-  #resultShare,#resultCopy{display:inline-flex;align-items:center;gap:7px;}
-  #resultShare svg,#resultCopy svg{width:15px;height:15px;flex:none;}
+  /* アプリでよくある共有ボタンに合わせて、文字の前に共有の記号を置く */
+  #resultShare{display:inline-flex;align-items:center;gap:7px;}
+  #resultShare svg{width:15px;height:15px;flex:none;}
   /* 共有ボタンと、その共有にしか効かないチェックをひとまとめにして、
      ダウンロードや閉じるには関わらないことを囲いで示す。
      チェックが出ないとき（メモが無いとき）はボタン1つなので囲わない。
@@ -317,10 +318,13 @@
   #shareCaptionRow:not([hidden]){display:flex;align-items:center;gap:7px;
     color:var(--ui-mut);font-size:12px;cursor:pointer;}
   #shareCaptionRow input{accent-color:var(--blue);width:15px;height:15px;margin:0;}
-  /* メモを写す列。画像を送る・保存する・閉じるとは役割が違うので、同じ列には混ぜず、
-     文の側（画像とその下）に付く別の段として置き、細い線で下の3つと切り分ける。
-     ボタンの形は3つと同じ（.overlay-actions のまま）にして、押せるものの見え方は揃える */
-  .copy-row:not([hidden]){display:flex;padding-bottom:14px;border-bottom:1px solid var(--ui-line);}
+  /* メモを写すのは、画像を送る・保存する・閉じるとは役割が違う。同じ形のボタンで並べると
+     4つ目の操作に見えてしまうので、覚えた名前を消すのと同じ、控えめな下線付きの文字にする。
+     字は小さくても押しやすいよう、上下に余白を持たせて指の当たる幅を確保する */
+  #resultCopy:not([hidden]){
+    display:block;margin:12px auto 0;padding:6px 8px;border:0;background:none;
+    color:var(--ui-mut);font:inherit;font-size:12px;text-decoration:underline;cursor:pointer;
+  }
   .overlay-card .share-error{color:#f0a08c;font-size:12px;margin:10px 0 0;}
   .overlay-card .share-error:empty{display:none;}
 </style>
@@ -417,9 +421,7 @@
   <div class="overlay-card">
     <img id="resultImg" alt="合成した画像">
     <p id="saveNote" hidden>画像を<b>長押し</b>して「写真に追加」を選ぶと保存できます。</p>
-    <div class="overlay-actions copy-row" id="copyRow" hidden>
-      <button type="button" id="resultCopy"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg><span id="resultCopyLabel">メモをコピー</span></button>
-    </div>
+    <button type="button" id="resultCopy" hidden><span id="resultCopyLabel">メモをコピー</span></button>
     <div class="overlay-actions">
       <div class="share-group" id="shareGroup" hidden>
         <button type="button" id="resultShare" class="primary"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3"/><path d="m8 7 4-4 4 4"/><path d="M5 12v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7"/></svg>共有</button>
@@ -1418,7 +1420,6 @@ const resultImg = document.getElementById('resultImg');
 const resultDownload = document.getElementById('resultDownload');
 const resultShare = document.getElementById('resultShare');
 const resultCopy = document.getElementById('resultCopy');
-const copyRow = document.getElementById('copyRow');
 const resultCopyLabel = document.getElementById('resultCopyLabel');
 const saveNote = document.getElementById('saveNote');
 const shareError = document.getElementById('shareError');
@@ -1491,7 +1492,7 @@ saveNote.hidden = !(IS_IOS && !CAN_SHARE_FILES);
 // そこに貼る文だけを取れる道を別に用意する。
 // 共有で届く組み合わせ（スマホ＋ファイルを共有できる）のときだけ、要らないので隠す。
 const IS_MOBILE = IS_IOS || /Android/i.test(navigator.userAgent);
-copyRow.hidden = IS_MOBILE && CAN_SHARE_FILES;
+resultCopy.hidden = IS_MOBILE && CAN_SHARE_FILES;
 
 // クリップボードへ。navigator.clipboard は https でないと無いので、
 // 使えなければ画面外の入力欄を選択して従来のやり方で写す。
@@ -1844,25 +1845,34 @@ function selftest(){
   console.assert(resultDownload.hidden === IS_IOS,
     'ダウンロードの出し方がiOS判定と合っていない', resultDownload.hidden, IS_IOS);
   // コピーは、共有でXまで文が届くスマホのときだけ要らない
-  console.assert(copyRow.hidden === (IS_MOBILE && CAN_SHARE_FILES),
-    'コピーの出し方が端末の判定と合っていない', copyRow.hidden, IS_MOBILE, CAN_SHARE_FILES);
-  // 4つのボタンの高さは揃える。塗りつぶす側だけ枠を消すと2px低くなるので、そこを見張る。
+  console.assert(resultCopy.hidden === (IS_MOBILE && CAN_SHARE_FILES),
+    'コピーの出し方が端末の判定と合っていない', resultCopy.hidden, IS_MOBILE, CAN_SHARE_FILES);
+  // 3つのボタンの高さは揃える。塗りつぶす側だけ枠を消すと2px低くなるので、そこを見張る。
   // 隠れていると寸法が取れないので、測る間だけ開けて元に戻す（iOSではダウンロードも隠れている）
   const resultClose = document.getElementById('resultClose');
-  // 役割が違うので、3つのボタンと同じ列には入れない
-  console.assert(resultCopy.parentElement === copyRow && copyRow !== resultClose.parentElement,
-    'コピーが共有・ダウンロード・閉じると同じ列に入っている');
   const wasOpen = resultOverlay.classList.contains('open'),
-        wasHidden = shareGroup.hidden, wasDownload = resultDownload.hidden,
-        wasCopy = copyRow.hidden;
-  resultOverlay.classList.add('open');
-  shareGroup.hidden = false; resultDownload.hidden = false; copyRow.hidden = false;
-  const btnH = [resultShare, resultDownload, resultCopy, resultClose]
+        wasHidden = shareGroup.hidden, wasDownload = resultDownload.hidden;
+  resultOverlay.classList.add('open'); shareGroup.hidden = false; resultDownload.hidden = false;
+  const btnH = [resultShare, resultDownload, resultClose]
     .map(el => Math.round(el.getBoundingClientRect().height));
-  shareGroup.hidden = wasHidden; resultDownload.hidden = wasDownload; copyRow.hidden = wasCopy;
+  shareGroup.hidden = wasHidden; resultDownload.hidden = wasDownload;
   if(!wasOpen) resultOverlay.classList.remove('open');
   console.assert(new Set(btnH).size === 1,
-    '共有・ダウンロード・コピー・閉じるの高さが揃っていない', btnH);
+    '共有・ダウンロード・閉じるの高さが揃っていない', btnH);
+  // コピーは役割が違うので、3つと同じ列にも同じ形にもしない（覚えた名前を消すのと同じ見た目）
+  console.assert(resultCopy.parentElement !== resultClose.parentElement,
+    'コピーが共有・ダウンロード・閉じると同じ列に入っている');
+  // 隠れていると（:not([hidden]) なので）見た目の指定も効かない。測る間だけ出して元に戻す
+  const styleOf = el =>{
+    const was = el.hidden; el.hidden = false;
+    const cs = getComputedStyle(el);
+    const got = {line:cs.textDecorationLine, border:cs.borderTopWidth, color:cs.color};
+    el.hidden = was; return got;
+  };
+  const copyLook = styleOf(resultCopy), forgetLook = styleOf(forgetBtn);
+  console.assert(copyLook.line === forgetLook.line && copyLook.color === forgetLook.color
+              && copyLook.border === '0px',
+    'コピーの見た目が「覚えた名前を消す」と揃っていない', copyLook, forgetLook);
   // 案内文は、共有もダウンロードも無いiOSのときだけ出す
   console.assert(saveNote.hidden === !(IS_IOS && !CAN_SHARE_FILES),
     '長押しの案内が出る条件と合っていない', saveNote.hidden, IS_IOS, CAN_SHARE_FILES);
@@ -2034,6 +2044,8 @@ function selftest(){
   console.assert(nameInput.value === 'テスト名' && xidInput.value === 'test_id',
                  '名前とIDが復元されない', nameInput.value, xidInput.value);
   forgetBtn.click();
+  console.assert(getComputedStyle(forgetBtn).display === 'none',
+    '覚えているものが無いのに「消す」ボタンが見えている', getComputedStyle(forgetBtn).display);
   console.assert(!localStorage.getItem(PROFILE_KEY) && !nameInput.value && forgetBtn.hidden,
                  '記憶を消しても残っている');
   if(stored === null) localStorage.removeItem(PROFILE_KEY); else localStorage.setItem(PROFILE_KEY, stored);

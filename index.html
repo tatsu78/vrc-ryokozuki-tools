@@ -317,6 +317,10 @@
   #shareCaptionRow:not([hidden]){display:flex;align-items:center;gap:7px;
     color:var(--ui-mut);font-size:12px;cursor:pointer;}
   #shareCaptionRow input{accent-color:var(--blue);width:15px;height:15px;margin:0;}
+  /* メモを写す列。画像を送る・保存する・閉じるとは役割が違うので、同じ列には混ぜず、
+     文の側（画像とその下）に付く別の段として置き、細い線で下の3つと切り分ける。
+     ボタンの形は3つと同じ（.overlay-actions のまま）にして、押せるものの見え方は揃える */
+  .copy-row:not([hidden]){display:flex;padding-bottom:14px;border-bottom:1px solid var(--ui-line);}
   .overlay-card .share-error{color:#f0a08c;font-size:12px;margin:10px 0 0;}
   .overlay-card .share-error:empty{display:none;}
 </style>
@@ -337,7 +341,7 @@
       <li>写真の右下のボタンでトリミング、右上の <b>✕</b> で削除できます</li>
       <li>名前を入れます（必須）。アイコン・X の ID・メモは任意です</li>
       <li><b>作成</b>を押すと画像ができます。スマホは<b>共有</b>から送信・保存、PCは<b>ダウンロード</b>で保存できます</li>
-      <li>PCからXに投稿するときは、<b>投稿文をコピー</b>でメモとハッシュタグを写して投稿欄に貼れます</li>
+      <li>PCからXに投稿するときは、<b>メモをコピー</b>でメモとハッシュタグを写して投稿欄に貼れます</li>
     </ol>
   </details>
 
@@ -413,13 +417,15 @@
   <div class="overlay-card">
     <img id="resultImg" alt="合成した画像">
     <p id="saveNote" hidden>画像を<b>長押し</b>して「写真に追加」を選ぶと保存できます。</p>
+    <div class="overlay-actions copy-row" id="copyRow" hidden>
+      <button type="button" id="resultCopy"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg><span id="resultCopyLabel">メモをコピー</span></button>
+    </div>
     <div class="overlay-actions">
       <div class="share-group" id="shareGroup" hidden>
         <button type="button" id="resultShare" class="primary"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3"/><path d="m8 7 4-4 4 4"/><path d="M5 12v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7"/></svg>共有</button>
         <label id="shareCaptionRow" hidden><input type="checkbox" id="shareCaption" checked>メモも共有する</label>
       </div>
       <a id="resultDownload" download="yonkoma.jpg">ダウンロード</a>
-      <button type="button" id="resultCopy" hidden><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg><span id="resultCopyLabel">投稿文をコピー</span></button>
       <button id="resultClose">閉じる</button>
     </div>
     <p class="share-error" id="shareError" role="alert"></p>
@@ -1412,6 +1418,7 @@ const resultImg = document.getElementById('resultImg');
 const resultDownload = document.getElementById('resultDownload');
 const resultShare = document.getElementById('resultShare');
 const resultCopy = document.getElementById('resultCopy');
+const copyRow = document.getElementById('copyRow');
 const resultCopyLabel = document.getElementById('resultCopyLabel');
 const saveNote = document.getElementById('saveNote');
 const shareError = document.getElementById('shareError');
@@ -1484,7 +1491,7 @@ saveNote.hidden = !(IS_IOS && !CAN_SHARE_FILES);
 // そこに貼る文だけを取れる道を別に用意する。
 // 共有で届く組み合わせ（スマホ＋ファイルを共有できる）のときだけ、要らないので隠す。
 const IS_MOBILE = IS_IOS || /Android/i.test(navigator.userAgent);
-resultCopy.hidden = IS_MOBILE && CAN_SHARE_FILES;
+copyRow.hidden = IS_MOBILE && CAN_SHARE_FILES;
 
 // クリップボードへ。navigator.clipboard は https でないと無いので、
 // 使えなければ画面外の入力欄を選択して従来のやり方で写す。
@@ -1507,7 +1514,7 @@ async function copyToClipboard(text){
 }
 
 // 押したことが分かるよう、ボタンの文字を少しの間だけ差し替える
-const COPY_LABEL = '投稿文をコピー';
+const COPY_LABEL = 'メモをコピー';
 let copyLabelTimer = 0;
 function resetCopyLabel(){
   clearTimeout(copyLabelTimer);
@@ -1837,19 +1844,22 @@ function selftest(){
   console.assert(resultDownload.hidden === IS_IOS,
     'ダウンロードの出し方がiOS判定と合っていない', resultDownload.hidden, IS_IOS);
   // コピーは、共有でXまで文が届くスマホのときだけ要らない
-  console.assert(resultCopy.hidden === (IS_MOBILE && CAN_SHARE_FILES),
-    'コピーの出し方が端末の判定と合っていない', resultCopy.hidden, IS_MOBILE, CAN_SHARE_FILES);
+  console.assert(copyRow.hidden === (IS_MOBILE && CAN_SHARE_FILES),
+    'コピーの出し方が端末の判定と合っていない', copyRow.hidden, IS_MOBILE, CAN_SHARE_FILES);
   // 4つのボタンの高さは揃える。塗りつぶす側だけ枠を消すと2px低くなるので、そこを見張る。
   // 隠れていると寸法が取れないので、測る間だけ開けて元に戻す（iOSではダウンロードも隠れている）
   const resultClose = document.getElementById('resultClose');
+  // 役割が違うので、3つのボタンと同じ列には入れない
+  console.assert(resultCopy.parentElement === copyRow && copyRow !== resultClose.parentElement,
+    'コピーが共有・ダウンロード・閉じると同じ列に入っている');
   const wasOpen = resultOverlay.classList.contains('open'),
         wasHidden = shareGroup.hidden, wasDownload = resultDownload.hidden,
-        wasCopy = resultCopy.hidden;
+        wasCopy = copyRow.hidden;
   resultOverlay.classList.add('open');
-  shareGroup.hidden = false; resultDownload.hidden = false; resultCopy.hidden = false;
+  shareGroup.hidden = false; resultDownload.hidden = false; copyRow.hidden = false;
   const btnH = [resultShare, resultDownload, resultCopy, resultClose]
     .map(el => Math.round(el.getBoundingClientRect().height));
-  shareGroup.hidden = wasHidden; resultDownload.hidden = wasDownload; resultCopy.hidden = wasCopy;
+  shareGroup.hidden = wasHidden; resultDownload.hidden = wasDownload; copyRow.hidden = wasCopy;
   if(!wasOpen) resultOverlay.classList.remove('open');
   console.assert(new Set(btnH).size === 1,
     '共有・ダウンロード・コピー・閉じるの高さが揃っていない', btnH);

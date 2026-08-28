@@ -298,9 +298,10 @@
   .overlay-actions a{background:var(--teal);color:#f1ede1;}
   /* .ghost は共有が主役のときのダウンロードなど、塗らずに枠線だけにする側 */
   .overlay-actions button,.overlay-actions .ghost{background:transparent;color:var(--ui-text);border:1px solid #4a4660;}
-  /* アプリでよくある共有ボタンに合わせて、文字の前に共有の記号を置く */
-  #resultShare{display:inline-flex;align-items:center;gap:7px;}
-  #resultShare svg{width:15px;height:15px;flex:none;}
+  /* アプリでよくある共有ボタンに合わせて、文字の前に共有の記号を置く。
+     コピーも同じ作りにして、記号付きのボタンとして見た目を揃える */
+  #resultShare,#resultCopy{display:inline-flex;align-items:center;gap:7px;}
+  #resultShare svg,#resultCopy svg{width:15px;height:15px;flex:none;}
   /* 共有ボタンと、その共有にしか効かないチェックをひとまとめにして、
      ダウンロードや閉じるには関わらないことを囲いで示す。
      チェックが出ないとき（メモが無いとき）はボタン1つなので囲わない。
@@ -336,6 +337,7 @@
       <li>写真の右下のボタンでトリミング、右上の <b>✕</b> で削除できます</li>
       <li>名前を入れます（必須）。アイコン・X の ID・メモは任意です</li>
       <li><b>作成</b>を押すと画像ができます。スマホは<b>共有</b>から送信・保存、PCは<b>ダウンロード</b>で保存できます</li>
+      <li>PCからXに投稿するときは、<b>投稿文をコピー</b>でメモとハッシュタグを写して投稿欄に貼れます</li>
     </ol>
   </details>
 
@@ -417,6 +419,7 @@
         <label id="shareCaptionRow" hidden><input type="checkbox" id="shareCaption" checked>メモも共有する</label>
       </div>
       <a id="resultDownload" download="yonkoma.jpg">ダウンロード</a>
+      <button type="button" id="resultCopy" hidden><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg><span id="resultCopyLabel">投稿文をコピー</span></button>
       <button id="resultClose">閉じる</button>
     </div>
     <p class="share-error" id="shareError" role="alert"></p>
@@ -1408,6 +1411,8 @@ const resultOverlay = document.getElementById('resultOverlay');
 const resultImg = document.getElementById('resultImg');
 const resultDownload = document.getElementById('resultDownload');
 const resultShare = document.getElementById('resultShare');
+const resultCopy = document.getElementById('resultCopy');
+const resultCopyLabel = document.getElementById('resultCopyLabel');
 const saveNote = document.getElementById('saveNote');
 const shareError = document.getElementById('shareError');
 const shareCaption = document.getElementById('shareCaption');
@@ -1474,6 +1479,54 @@ resultDownload.classList.toggle('ghost', CAN_SHARE_FILES);
 // 案内文は、押せるものが「閉じる」だけになるiOSの共有なしのときだけ出す
 saveNote.hidden = !(IS_IOS && !CAN_SHARE_FILES);
 
+// スマホの共有はXのアプリまで文ごと届くが、PCの共有シートにXは並ばない（そもそも共有が
+// 無いことも多い）。PCでは画像をダウンロードして投稿欄に置くことになるので、
+// そこに貼る文だけを取れる道を別に用意する。
+// 共有で届く組み合わせ（スマホ＋ファイルを共有できる）のときだけ、要らないので隠す。
+const IS_MOBILE = IS_IOS || /Android/i.test(navigator.userAgent);
+resultCopy.hidden = IS_MOBILE && CAN_SHARE_FILES;
+
+// クリップボードへ。navigator.clipboard は https でないと無いので、
+// 使えなければ画面外の入力欄を選択して従来のやり方で写す。
+async function copyToClipboard(text){
+  try{
+    await navigator.clipboard.writeText(text);
+    return true;
+  }catch(e){ /* 下の道で試す */ }
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.setAttribute('readonly', '');
+  // 画面に見せず、選択したときに画面が飛ばない位置に置く
+  ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;';
+  document.body.appendChild(ta);
+  ta.select();
+  let ok = false;
+  try{ ok = document.execCommand('copy'); }catch(e){ ok = false; }
+  ta.remove();
+  return ok;
+}
+
+// 押したことが分かるよう、ボタンの文字を少しの間だけ差し替える
+const COPY_LABEL = '投稿文をコピー';
+let copyLabelTimer = 0;
+function resetCopyLabel(){
+  clearTimeout(copyLabelTimer);
+  copyLabelTimer = 0;
+  resultCopyLabel.textContent = COPY_LABEL;
+}
+resultCopy.addEventListener('click', async ()=>{
+  shareError.textContent = '';
+  // 共有に渡すのと同じ文（メモ＋ハッシュタグ）。メモが無ければハッシュタグだけ
+  if(!await copyToClipboard(shareText)){
+    resetCopyLabel();
+    shareError.textContent = 'コピーできませんでした。メモの文をそのまま選んでコピーしてください。';
+    return;
+  }
+  clearTimeout(copyLabelTimer);
+  resultCopyLabel.textContent = 'コピーしました';
+  copyLabelTimer = setTimeout(resetCopyLabel, 1600);
+});
+
 resultShare.addEventListener('click', async ()=>{
   if(!resultFile) return;
   // メモを共有しない選択なら、これまでどおりハッシュタグだけを渡す
@@ -1513,6 +1566,8 @@ createBtn.addEventListener('click', ()=>{
   resultDownload.download = name;
   resultFile = CAN_SHARE_FILES ? dataUrlToFile(dataUrl, name) : null;
   shareError.textContent = '';
+  // 前の画像でコピーした跡が残っていると、新しい画像の文を写したように見えてしまう
+  resetCopyLabel();
   resultOverlay.classList.add('open');
 });
 
@@ -1781,18 +1836,23 @@ function selftest(){
   // ダウンロードはiOSでは出さない（写真アプリに入らないうえ、押しても何も起きない端末がある）
   console.assert(resultDownload.hidden === IS_IOS,
     'ダウンロードの出し方がiOS判定と合っていない', resultDownload.hidden, IS_IOS);
-  // 3つのボタンの高さは揃える。塗りつぶす側だけ枠を消すと2px低くなるので、そこを見張る。
+  // コピーは、共有でXまで文が届くスマホのときだけ要らない
+  console.assert(resultCopy.hidden === (IS_MOBILE && CAN_SHARE_FILES),
+    'コピーの出し方が端末の判定と合っていない', resultCopy.hidden, IS_MOBILE, CAN_SHARE_FILES);
+  // 4つのボタンの高さは揃える。塗りつぶす側だけ枠を消すと2px低くなるので、そこを見張る。
   // 隠れていると寸法が取れないので、測る間だけ開けて元に戻す（iOSではダウンロードも隠れている）
   const resultClose = document.getElementById('resultClose');
   const wasOpen = resultOverlay.classList.contains('open'),
-        wasHidden = shareGroup.hidden, wasDownload = resultDownload.hidden;
-  resultOverlay.classList.add('open'); shareGroup.hidden = false; resultDownload.hidden = false;
-  const btnH = [resultShare, resultDownload, resultClose]
+        wasHidden = shareGroup.hidden, wasDownload = resultDownload.hidden,
+        wasCopy = resultCopy.hidden;
+  resultOverlay.classList.add('open');
+  shareGroup.hidden = false; resultDownload.hidden = false; resultCopy.hidden = false;
+  const btnH = [resultShare, resultDownload, resultCopy, resultClose]
     .map(el => Math.round(el.getBoundingClientRect().height));
-  shareGroup.hidden = wasHidden; resultDownload.hidden = wasDownload;
+  shareGroup.hidden = wasHidden; resultDownload.hidden = wasDownload; resultCopy.hidden = wasCopy;
   if(!wasOpen) resultOverlay.classList.remove('open');
   console.assert(new Set(btnH).size === 1,
-    '共有・ダウンロード・閉じるの高さが揃っていない', btnH);
+    '共有・ダウンロード・コピー・閉じるの高さが揃っていない', btnH);
   // 案内文は、共有もダウンロードも無いiOSのときだけ出す
   console.assert(saveNote.hidden === !(IS_IOS && !CAN_SHARE_FILES),
     '長押しの案内が出る条件と合っていない', saveNote.hidden, IS_IOS, CAN_SHARE_FILES);
@@ -1831,7 +1891,11 @@ function selftest(){
     '囲いのぶんだけ下げる量が閉じる側と合っていない', lift, getComputedStyle(resultClose).marginTop);
   console.assert(shareCaptionRow.parentElement === shareGroup,
     '「メモも共有する」が共有ボタンと同じ囲いに入っていない');
+  // 試したメモが残ったままだと、コピーが試験用の文を写してしまう
   captionInput.value = '';
+  updateShareText();
+  console.assert(resultCopyLabel.textContent === COPY_LABEL,
+    'コピーの文字が元に戻っていない', resultCopyLabel.textContent);
 
   // XのIDの判定
   const xid = v =>{ xidInput.value = v; return xidProblem(); };

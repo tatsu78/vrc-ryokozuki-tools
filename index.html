@@ -86,11 +86,13 @@
   }
 
   /* 上のバー: 左＝投稿者 / 右＝ハッシュタグ */
+  /* 上のバー。背景は敷かない（台紙の青がそのまま出る）。
+     敷いてしまうと、字を下にずらしたときに青い矩形ごと動いて紙のカードを覆ってしまう */
   .topbar{
     position:absolute;left:0;right:0;top:0;
-    background:var(--blue);color:#fff;
+    color:#fff;
     display:flex;align-items:center;
-    overflow:hidden;white-space:nowrap;
+    white-space:nowrap;
   }
   .topbar .nm{font-weight:700;}
   .topbar .id{opacity:0.8;}
@@ -169,15 +171,34 @@
     padding:12px;font-size:12px;line-height:1.5;
   }
   .lab b{display:block;margin-bottom:8px;}
-  .lab label{display:grid;grid-template-columns:52px 1fr 30px;align-items:center;gap:7px;margin-bottom:5px;}
+  .lab .lab-warn{
+    margin:0 0 10px;padding:7px 9px;border-radius:6px;
+    background:rgba(193,68,45,0.14);border:1px solid rgba(193,68,45,0.5);
+    color:#f0a08c;font-size:11px;line-height:1.6;
+  }
+  .lab .lab-warn b{display:inline;margin:0;color:#f0a08c;}
+  .lab label{display:grid;grid-template-columns:76px 1fr 30px 20px;align-items:center;gap:7px;margin-bottom:5px;}
   .lab input[type=range]{width:100%;accent-color:var(--teal);}
   .lab output{text-align:right;color:var(--ui-mut);font-variant-numeric:tabular-nums;}
+  /* 既定から動かした行だけ目立たせる。何を触ったか一目で分かるように */
+  .lab label.moved span{color:var(--teal);font-weight:700;}
+  .lab label.moved output{color:var(--ui-text);}
+  /* 行ごとの戻し。動かしていない行では出さない（押しても何も起きないため） */
+  .lab .undo{
+    padding:0;width:20px;height:20px;border:0;border-radius:50%;
+    background:transparent;color:var(--ui-mut);font-size:12px;line-height:1;cursor:pointer;visibility:hidden;
+  }
+  .lab label.moved .undo{visibility:visible;}
+  .lab .undo:hover{background:var(--ui-bg);color:var(--ui-text);}
   .lab p{margin:9px 0 8px;color:var(--ui-mut);font-size:11px;line-height:1.7;}
+  .lab p em{color:#f0a08c;font-style:normal;}
   .lab code{display:block;margin-top:5px;color:var(--ui-text);word-break:break-all;}
   .lab button{
     background:transparent;color:var(--ui-text);border:1px solid #4a4660;border-radius:14px;
     padding:5px 12px;font-family:inherit;font-size:11px;cursor:pointer;
   }
+  .lab-foot{display:flex;align-items:center;gap:8px;}
+  .lab-foot small{color:var(--ui-mut);font-size:10px;margin-left:auto;}
 
   /* 紙。台紙（青）の上に角丸のカードとして載せる。中身はすべてこの上に乗る */
   .card{position:absolute;background:var(--paper);}
@@ -189,6 +210,16 @@
   }
   /* 切り欠き。台紙と同じ青で塗るので、紙が丸く抜けて見える */
   .notch{position:absolute;border-radius:50%;background:var(--blue);}
+  /* 押印が振れて動きうる範囲。?lab のときだけ出るデバッグ表示で、出力には出ない */
+  .stamp-area{
+    position:absolute;pointer-events:none;
+    border:1px dashed var(--stamp);background:rgba(193,68,45,0.10);
+  }
+  .stamp-area::after{
+    content:'押印の可動域';
+    position:absolute;left:0;bottom:100%;
+    color:var(--stamp);font-size:10px;white-space:nowrap;
+  }
   /* 本文（左詰め・確保した矩形ちょうど） */
   .band{position:absolute;color:var(--ink);text-align:left;overflow:hidden;}
   .band div{white-space:pre;}
@@ -477,9 +508,21 @@ const FRAME = {
   top: 0,       // バーの下から紙の上端まで。0＝帯と紙が直に接する
   side: 16,     // 左右
   bottom: 16,   // 紙の下端から画像の下端まで
-  pad: 20,      // カードの内側の余白（紙の端から写真・本文まで）
-  radius: 15,   // カードの角丸
-  notch: 23,    // ミシン目の両端を丸く抜く切り欠きの半径（perfGap を超える指定は切り詰める）
+  // 写真とメモの余白。写真の下（photoBottom）とメモの上（textTop）に挟まれた位置に
+  // ミシン目が来る。両者を同じ値にするとミシン目が空きの真ん中を通る。
+  // メモは左詰めで右端は字数で決まるので、左だけ持つ（photoSide と揃えると写真と左端が揃う）
+  photoTop: 10, photoSide: 50, photoBottom: 18,
+  textTop: 42,  textLeft: 54,  textRight: 0, textBottom: 33,
+  // 押印はメモとは独立に、紙の右下からの距離で決める。
+  // 左は「メモの右端＋textRight」までで、そこから右下いっぱいに広がる
+  stampPad: 20,
+  // 上のバーの字（名前・ID・ハッシュタグ・アイコン）の上下位置だけをずらす。
+  // 0 がバーの高さの中央で、正が下・負が上。これは見た目の位置だけの値で、
+  // バーの高さにも紙のカードにも写真にも一切効かない
+  barTextY: 0,
+  radius: 30,   // カードの角丸
+  notch: 23,    // ミシン目の両端を丸く抜く切り欠きの半径
+                // 余白では頭打ちにしない。上下の空きより大きいと写真やメモに掛かる（?lab が知らせる）
 };
 
 // 出力の色（プレビューのCSS変数と同じ値にしてある）
@@ -499,6 +542,9 @@ const OUTPUT = { w:2048, h:2048 };
 // 足しても271で収まる。1行を長くしたぶんは行の使い方が自由になるだけで、総量は変わらない。
 const TEXT_COLS = 30, TEXT_LINES = 5;
 const TEXT_CAPACITY = 125;   // 全角換算の総量
+// メモの字送り（2048px 出力での実寸）。余白をどう動かしても字の大きさは変えない。
+// 30文字ぶんの幅 47×30＝1410 が確保する矩形の幅になる
+const TEXT_PX = 47;
 
 // レイアウトのプリセット。枚数と並びをまとめて選ぶ（Xの画像投稿の並びに合わせている）。
 // cols は「左から順に並ぶ列」で、各列は上から積むマス目の縦横比（幅÷高さ）のリスト。
@@ -725,46 +771,64 @@ function metrics(){
   const frameTop = Math.round(FRAME.top*k);
   const frameSide = Math.round(FRAME.side*k);
   const frameBottom = Math.round(FRAME.bottom*k);
-  const pad = Math.round(FRAME.pad*k);
-  const outer = frameSide + pad;           // 左右。以降の計算はほとんどこれ
-  const outerTop = frameTop + pad;         // バーの下から写真まで
-  const outerBottom = frameBottom + pad;   // 本文の下から紙の下端まで
+  // カードの内側の余白は写真とメモで別々に持つ。両方を同じ値にすれば左端が揃う。
+  // 写真とメモの余白は上・左右・下を別々に持つ。写真の下とメモの上のあいだにミシン目が来る
+  const photoTop = Math.round(FRAME.photoTop*k);
+  const photoSide = Math.round(FRAME.photoSide*k);
+  const photoBottom = Math.round(FRAME.photoBottom*k);
+  const textTop = Math.round(FRAME.textTop*k);
+  const textLeft = Math.round(FRAME.textLeft*k);
+  const textRight = Math.round(FRAME.textRight*k);
+  const textBottom = Math.round(FRAME.textBottom*k);
+  const stampPad = Math.round(FRAME.stampPad*k);
+  const outer = frameSide + photoSide;          // 写真と上のバーの左右
+  const outerText = frameSide + textLeft;       // メモの左だけ
+  const outerStamp = frameSide + stampPad;      // 押印の右
+  const outerTop = frameTop + photoTop;         // バーの下から写真まで
+  const outerBottom = frameBottom + textBottom; // メモの下から紙の下端まで
+  const stampBottom = frameBottom + stampPad;   // 押印の下
   const cardR = Math.round(FRAME.radius*k);
   const gutter = Math.round(5*k);
   const areaW = W - outer*2;
+  const textAreaW = W - outerText - outerStamp;   // 参考値（字の大きさには使わない）
 
-  // 字送りは全角28文字で紙幅の3分の2になる大きさのまま。折り返しは30文字なので、
-  // 1行いっぱいでも紙幅の7割ほどで、右の押印ぶんの空きが残る
-  const textSize = Math.floor(areaW/42);
+  // 字の大きさは余白では動かさない。余白から割り出していたころは、メモの左を広げると
+  // 字まで小さくなって、余白だけ見たいときに比べられなかった
+  const textSize = Math.round(TEXT_PX*k);
   const lineH = Math.round(textSize*1.6);
   // 上のバーはメモより大きく見せる。高さはアイコンが収まる大きさで決める
   const barFont = Math.round(52*k);
   const avatarD = Math.round(108*k);
   const barH = Math.round(avatarD*1.55);   // アイコンの上下に余白が残る高さ
-  const perfGap = Math.round(textSize*0.9);
-  // ミシン目の穴と、カードの両端を丸く抜く切り欠き。
-  // 切り欠きは perfGap（写真とメモに挟まれた空き）より浅くする。円の一番深いところは
-  // ミシン目の高さちょうどなので、この条件さえ守れば pad より深く抉っても中身には当たらない
+  // バーの字の上下位置。ここから先の計算には一切入れない（見た目だけの値）
+  const barTextY = Math.round(FRAME.barTextY*k);
+  // ミシン目の穴の大きさと間隔
   const perfDot = Math.max(2, Math.round(textSize*0.19));
   const perfStep = Math.round(textSize*0.62);
-  // 切り欠きは perfGap で頭打ちにする。円のいちばん深いところはミシン目の高さちょうどなので、
-  // ここを超えなければ pad より深く抉っても写真にも本文にも当たらない
-  const notchR = Math.min(Math.round(FRAME.notch*k), perfGap);
+  // 切り欠きは指定した大きさをそのまま使う。余白で頭打ちにすると、写真の下を詰めただけで
+  // 切り欠きまで小さくなって、片方だけ見たいときに比べられない。
+  // 上下の空きより大きくすると写真やメモに掛かるが、それは見れば分かるので
+  // 止めずに ?lab の表示で知らせる（video.html の切り出し位置には効くので下の注記も参照）
+  const notchR = Math.round(FRAME.notch*k);
   const textH = lineH*TEXT_LINES;
   const textW = textSize*TEXT_COLS;
 
   // 写真に使える高さはレイアウトによらず固定にする。こうするとミシン目と本文の位置が
   // どのレイアウトでも同じ高さに来るので、ワールドに並べたときに横一線に揃う。
-  // 値は「一番背の高いレイアウトが収まる高さ」＝紙から他の要素を引いた残り全部なので、
-  // 位置を揃えても写真は最大のままになる。
   const contentTop = barH + outerTop;
-  const photoH = H - contentTop - outerBottom - perfGap*2 - textH;
-  const geo = blockGeometry(L, areaW, photoH, gutter);
+  const photoH = H - contentTop - photoBottom - textTop - textH - outerBottom;
+
+  // 写真の塊そのものの高さも揃える。レイアウトごとに「幅で頭打ちになる高さ」が違うので
+  // （1枚は幅いっぱいで 1916/1.5、2枚はもっと背を伸ばせる…）、そのままだと同じ紙でも
+  // 写真の上端と下端がレイアウトで上下してしまう。いちばん低いものに全部を合わせる。
+  // 揃える代わりに、背を伸ばせるレイアウト（2枚・3枚）は写真が小さくなる
+  const blockH = Math.min(photoH, ...LAYOUTS.map(l => blockGeometry(l, areaW, photoH, gutter).H));
+  const geo = blockGeometry(L, areaW, blockH, gutter);
 
   const x0 = outer + (areaW - geo.W)/2;
   const y0 = contentTop + (photoH - geo.H)/2;
-  const perfY = contentTop + photoH + perfGap;
-  const textX = outer, textY = perfY + perfGap;
+  const perfY = contentTop + photoH + photoBottom;
+  const textX = outerText, textY = perfY + textTop;
 
   const text = clampUnits(captionInput.value.trim(), TEXT_CAPACITY*2);
   const lines = text ? wrapText(text, TEXT_COLS*2, TEXT_LINES, FONT(500, textSize), textW) : [];
@@ -772,23 +836,33 @@ function metrics(){
   const who = { name:nameInput.value.trim(), xid:xidInput.value.trim().replace(/^[@＠]/,''), avatar:state.avatar };
   const whoFont = fitBarFont(who, barFont, W, outer, avatarD);
 
-  // 押印は本文の右、ミシン目の下に残る空きいっぱいまで大きくする
-  const gapX = (W - outer) - (textX + textW), gapY = (H - outerBottom) - perfY;
+  // 押印は本文の右、ミシン目の下に残る空きいっぱいまで大きくする。
+  // 右と下の位置はメモの余白ではなく stampPad で決めるので、メモを動かしても押印は動かない
+  const stampLeft = textX + textW + textRight;   // メモの右端＋メモ右の余白から
+  const gapX = (W - outerStamp) - stampLeft, gapY = (H - stampBottom) - perfY;
   const stampR = Math.floor(Math.min(gapX, gapY) / 2 * 0.94);
   // 右下の隅に密着させず、空いているぶんだけ左と上へずらす。横は縦よりずっと空くので、
   // 全部使うと隅に押した感じが消える。押印の4割で頭打ちにする
-  const slideX = Math.min(gapX - stampR*2, stampR*0.4)*stamp.dx;
-  const slideY = (gapY - stampR*2)*stamp.dy;
+  const slideXMax = Math.min(gapX - stampR*2, stampR*0.4), slideYMax = gapY - stampR*2;
+  const slideX = slideXMax*stamp.dx, slideY = slideYMax*stamp.dy;
+  // 押印が動きうる範囲（振れの四隅を含む矩形）。?lab のときだけプレビューに出す
+  const stampArea = {
+    x: W - outerStamp - stampR*2 - slideXMax, y: H - stampBottom - stampR*2 - slideYMax,
+    w: stampR*2 + slideXMax, h: stampR*2 + slideYMax,
+  };
 
   // 紙のカード。上のバーは台紙（青）に溶けるので、カードはバーの下から始まる
   const card = {x:frameSide, y:barH + frameTop, w:W - frameSide*2, h:H - barH - frameTop - frameBottom};
 
-  return {W,H,unit,outer,outerTop,outerBottom,frameTop,frameSide,frameBottom,pad,cardR,card,
-          gutter,areaW,geo,blockW:geo.W,blockH:geo.H,x0,y0,fit,L,count:L.count,
-          barH,avatarD,barFont,textSize,lineH,textW,textH,textX,textY,lines,photoH,perfY,perfGap,
+  return {W,H,unit,outer,outerText,outerStamp,outerTop,outerBottom,stampBottom,
+          frameTop,frameSide,frameBottom,
+          photoTop,photoSide,photoBottom,textTop,textLeft,textRight,textBottom,stampPad,
+          cardR,card,stampArea,stampLeft,
+          gutter,areaW,textAreaW,geo,blockW:geo.W,blockH:geo.H,x0,y0,fit,L,count:L.count,
+          barH,barTextY,avatarD,barFont,textSize,lineH,textW,textH,textX,textY,lines,photoH,perfY,
           perfDot,perfStep,notchR,
           maxLines:TEXT_LINES, cols:TEXT_COLS,
-          stampR, stampX: W - outer - stampR - slideX, stampY: H - outerBottom - stampR - slideY,
+          stampR, stampX: W - outerStamp - stampR - slideX, stampY: H - stampBottom - stampR - slideY,
           whoFont, who, date: TODAY};
 }
 
@@ -818,6 +892,9 @@ const cq = (m, v)=> (v/m.W*100) + 'cqw';
 
 // 打つたびに書き換える枠。作り直さずに中身だけ入れ替える
 let barName = null, barId = null, bandEl = null;
+// ?lab で調整しているあいだだけ立つ。プレビューにデバッグ表示（押印の可動域）を出す目印。
+// renderPreview() が参照するので、宣言はそれより前に置く
+let LAB = false;
 
 function renderPreview(){
   const m = metrics();
@@ -905,6 +982,16 @@ function renderPreview(){
   st.style.transform = `rotate(${stamp.deg}deg)`;
   grid.appendChild(st);
 
+  // 押印の可動域（?lab のときだけ）。押すたびに位置が振れるので、
+  // どこまで動きうるかを見えるようにしておく。回転ぶんは含まない矩形
+  if(LAB){
+    const sa = document.createElement('div');
+    sa.className = 'stamp-area';
+    sa.style.left = pw(m, m.stampArea.x); sa.style.top = ph(m, m.stampArea.y);
+    sa.style.width = pw(m, m.stampArea.w); sa.style.height = ph(m, m.stampArea.h);
+    grid.appendChild(sa);
+  }
+
   updateStampState();
   updateHint();
 }
@@ -925,6 +1012,8 @@ function buildBar(m){
   const bar = document.createElement('div');
   bar.className = 'topbar';
   bar.style.height = ph(m, m.barH);
+  // 字の上下位置。背景を敷いていないので、枠ごと動かしても見えるのは字とアイコンだけ
+  bar.style.transform = `translateY(${cq(m, m.barTextY)})`;
   bar.style.paddingLeft = cq(m, m.outer);
   bar.style.paddingRight = cq(m, m.outer);
   bar.style.gap = cq(m, m.barFont*0.4);
@@ -1740,7 +1829,7 @@ function roundRectPath(ctx, x, y, w, h, r){
 
 // 上のバー。背景は台紙の青がそのまま出るので、ここでは字とアイコンだけ置く
 function drawTopBar(ctx, m){
-  const cy = m.barH/2, gap = Math.round(m.barFont*0.45);
+  const cy = m.barH/2 + m.barTextY, gap = Math.round(m.barFont*0.45);
   ctx.textBaseline = 'middle';
 
   // 右端のハッシュタグを先に置き、残りを名前に割り当てる
@@ -1836,61 +1925,143 @@ if(document.fonts && document.fonts.ready){
 
 // -- 調整用: ?lab を付けて開くと、台紙のふちと角丸をスライダーで動かせる --------
 // 決まった値は FRAME に書き写す。普通に開いたときは何も出ず、出力にも影響しない。
-if(new URLSearchParams(location.search).has('lab')) buildLab();
+// -- 調整用スライダーの入り口 ----------------------------------------------
+// 重要：スライダーは FRAME を書き換えるので、プレビューだけでなく**出力画像も変わる**。
+// プレビューと出力を食い違わせないためにわざとそうしてある（見た絵がそのまま出ないと、
+// 数値を決める道具として使えない）。裏を返すと、公開サイトで誰でも開けてしまうと、
+// 参加者が知らないうちに規格外の寸法で画像を作れてしまう。
+//
+// そこで入り口を場所で分ける：
+//   公開サイト（https）… ?lab / #lab を自分で打った人だけ。キーも記憶も無し
+//   手元（file:// ・localhost・エディタの data: プレビュー）… Shift+L と記憶も使える
+// 手元で緩めているのは、エディタの埋め込みプレビューがページを data: URL として配り、
+// クエリもハッシュも localStorage も使えなくなって ?lab が毎回落ちるため。
+const DEV = location.protocol !== 'https:';
+const LAB_KEY = 'yonkoma.lab';
+const labStored = v =>{
+  if(!DEV) return false;
+  try{ if(v === undefined) return localStorage.getItem(LAB_KEY) === '1';
+       v ? localStorage.setItem(LAB_KEY, '1') : localStorage.removeItem(LAB_KEY); }catch(e){}
+  return false;
+};
+if(new URLSearchParams(location.search).has('lab') || location.hash === '#lab' || labStored()){
+  buildLab();
+}
+
+// 文字を打っている最中は効かせない（メモに L を打てなくなるため）
+if(DEV) addEventListener('keydown', e=>{
+  if(e.key !== 'L' || !e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
+  const t = e.target;
+  if(t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+  e.preventDefault();
+  LAB ? closeLab() : buildLab();
+});
+
+function closeLab(){
+  LAB = false;
+  labStored(false);
+  document.querySelector('.lab')?.remove();
+  renderPreview();
+}
 
 function buildLab(){
+  if(document.querySelector('.lab')) return;   // 二重に作らない
+  LAB = true;
+  labStored(true);
   const box = document.createElement('div');
   box.className = 'lab';
-  box.innerHTML = '<b>台紙のふち・角丸・切り欠き</b>';
-  // [FRAME のキー, 見出し, 上限]
+  // 出力もこの値になることは、開いている人に必ず見えるところに書いておく
+  box.innerHTML = '<b>台紙のふち・余白・形</b>' +
+    '<p class="lab-warn">動かすと<b>出力画像もこの値で出ます</b>。' +
+    '決めた値はコードに書き写してください（この画面の値は保存されません）</p>';
+  // [FRAME のキー, 見出し, 上限, 下限（省略時は0）]
   const rows = [['top','ふち 上',120], ['side','ふち 左右',120], ['bottom','ふち 下',120],
+                ['photoTop','写真 上',150], ['photoSide','写真 左右',150], ['photoBottom','写真 下',150],
+                ['textTop','メモ 上',150], ['textLeft','メモ 左',150],
+                ['textRight','メモ 右',300], ['textBottom','メモ 下',150],
+                ['stampPad','押印',150],
+                ['barTextY','バーの字 上下',60,-60],
                 ['radius','角丸',200], ['notch','切り欠き',60]];
-  const knobs = rows.map(([key, label, max])=>{
+  const base = {...FRAME};   // 各行の「戻す」が返す先。パネルを作った時点の値
+  const knobs = rows.map(([key, label, max, min = 0])=>{
     const row = document.createElement('label');
     const out = document.createElement('output');
     const sl = document.createElement('input');
-    Object.assign(sl, {type:'range', min:0, max, step:1, value:FRAME[key]});
+    Object.assign(sl, {type:'range', min, max, step:1, value:FRAME[key]});
     out.textContent = FRAME[key];
-    sl.addEventListener('input', ()=>{
-      FRAME[key] = +sl.value;
-      out.textContent = sl.value;
+    const put = v =>{
+      FRAME[key] = v; sl.value = v; out.textContent = v;
+      row.classList.toggle('moved', v !== base[key]);
       renderPreview();
       showLabInfo();
-    });
-    row.append(Object.assign(document.createElement('span'), {textContent:label}), sl, out);
+    };
+    sl.addEventListener('input', ()=> put(+sl.value));
+    // 行ごとの戻し。触った行だけ目立たせて、その1つだけ元に戻せるようにする
+    const undo = document.createElement('button');
+    undo.type = 'button';
+    undo.className = 'undo';
+    undo.textContent = '⟲';
+    undo.title = `${label} を ${base[key]} に戻す`;
+    undo.addEventListener('click', e=>{ e.preventDefault(); put(base[key]); });
+    row.append(Object.assign(document.createElement('span'), {textContent:label}), sl, out, undo);
     box.appendChild(row);
-    return {key, sl, out};
+    return {key, sl, out, row, put};
   });
   const info = document.createElement('p');
   box.appendChild(info);
-  const base = {...FRAME};
+  const foot = document.createElement('div');
+  foot.className = 'lab-foot';
   const reset = document.createElement('button');
   reset.type = 'button';
-  reset.textContent = '元に戻す';
-  reset.addEventListener('click', ()=>{
-    Object.assign(FRAME, base);
-    knobs.forEach(k=>{ k.sl.value = FRAME[k.key]; k.out.textContent = FRAME[k.key]; });
-    renderPreview();
-    showLabInfo();
-  });
-  box.appendChild(reset);
+  reset.textContent = 'すべて元に戻す';
+  reset.addEventListener('click', ()=> knobs.forEach(k=> k.put(base[k.key])));
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.textContent = '閉じる';
+  close.addEventListener('click', closeLab);
+  foot.append(reset, close,
+    Object.assign(document.createElement('small'), {textContent:'Shift+L で開閉'}));
+  box.appendChild(foot);
   document.querySelector('.panel-frame').after(box);
+  renderPreview();   // 押印の可動域を出すために描き直す
 
   // 写真がどれだけ小さくなるかを数字で出す。見るのは areaW×photoH（写真に使える領域）で、
   // レイアウトごとに変わる実際の塊（blockW×blockH）ではない。
-  // 比べる相手は搭乗券デザインにする前（台紙も角丸も無く outer が一律35だったころ）の
-  // 1978×1352。FRAME を {top:15, side:15, bottom:15, pad:20} にすると再現できる
+  // 比べる相手は搭乗券デザインにする前（台紙も角丸も無く、紙の端から中身まで一律35だったころ）の
+  // 1978×1352。FRAME の余白を 上下左右15＋写真20/メモ20、写真の下とメモの上を42にすると再現できる
   const WAS = {w:1978, h:1352};
   function showLabInfo(){
     const m = metrics();
     const d = (v, was)=> (v >= was ? '+' : '') + ((v - was)/was*100).toFixed(1) + '%';
+    const 揃い = m.outer === m.outerText ? '' : `／ 写真と左端が ${Math.abs(m.outer - m.outerText)}px ずれ`;
+    // 切り欠きは頭打ちにしていないので、上下の空きを食い破ったらここで知らせる。
+    // video.html の切り出し下端（perfY - notchR）が写真に食い込むのが実害
+    const 警告 = [];
+    // 切り欠きは横にも notchR しか届かないので、写真そのものに当たるのは
+    // 左右の余白が浅いときだけ。実害が出るのは video.html の切り出しのほう
+    if(m.notchR > m.photoBottom)
+      警告.push(`video.html の切り出しが写真を ${m.notchR - m.photoBottom}px 削る（切り欠き ${m.notchR} > 写真の下 ${m.photoBottom}）`);
+    if(m.card.x + m.notchR > m.x0)
+      警告.push(`切り欠きが写真の角に掛かる（左右の余白をあと ${Math.ceil(m.card.x + m.notchR - m.x0)}px）`);
+    if(m.notchR > m.textTop) 警告.push(`切り欠きがメモの行に届く（切り欠き ${m.notchR} > メモの上 ${m.textTop}）`);
+    if(m.stampLeft > m.W - m.outerStamp) 警告.push('メモが押印の場所を使い切っている');
+    // バーの字は高さの計算に入れていないので、動かしすぎるとバーからはみ出す
+    if(Math.abs(m.barTextY) > (m.barH - m.avatarD)/2)
+      警告.push(`バーの字がバーからはみ出す（余裕 ±${Math.floor((m.barH - m.avatarD)/2)}px）`);
     info.innerHTML =
       `写真の領域 <b>${m.areaW}×${m.photoH}</b>（搭乗券にする前 ${WAS.w}×${WAS.h} 比 ` +
       `${d(m.areaW,WAS.w)} / ${d(m.photoH,WAS.h)}）<br>` +
-      `本文 ${m.textSize}px ／ 押印 r${m.stampR} ／ 青の見える高さ 上${m.card.y} 下${m.H - (m.card.y+m.card.h)}<br>` +
-      `切り欠き r${m.notchR}${m.notchR < FRAME.notch ? `（空き ${m.perfGap}px で頭打ち）` : ''}<br>` +
+      `メモ ${m.textSize}px・幅${m.textW}（${m.textX}〜${m.textX + m.textW}）${揃い}<br>` +
+      `ミシン目 ${m.perfY}（写真の下${m.photoBottom} ／ メモの上${m.textTop}）<br>` +
+      `押印 r${m.stampR}・左端${Math.round(m.stampLeft)} ／ ` +
+      `青の見える高さ 上${m.card.y} 下${m.H - (m.card.y+m.card.h)} ／ 切り欠き r${m.notchR}<br>` +
+      (警告.length ? `<em>⚠ ${警告.join(' ／ ')}</em><br>` : '') +
       `<code>FRAME = {top:${FRAME.top}, side:${FRAME.side}, bottom:${FRAME.bottom}, ` +
-      `pad:${FRAME.pad}, radius:${FRAME.radius}, notch:${FRAME.notch}}</code>` +
+      `photoTop:${FRAME.photoTop}, photoSide:${FRAME.photoSide}, photoBottom:${FRAME.photoBottom}, ` +
+      `textTop:${FRAME.textTop}, textLeft:${FRAME.textLeft}, textRight:${FRAME.textRight}, ` +
+      `textBottom:${FRAME.textBottom}, ` +
+      `stampPad:${FRAME.stampPad}, barTextY:${FRAME.barTextY}, ` +
+      `radius:${FRAME.radius}, notch:${FRAME.notch}}</code>` +
       // video.html は切り出し範囲をこの数値で持っているので、ここに出して写せるようにする
       `<code>video.html: PHOTO_BOTTOM = ${m.perfY - m.notchR}/2048 ／ ` +
       `PHOTO_LEFT = ${m.card.x}/2048 ／ PHOTO_RIGHT = ${m.card.x + m.card.w}/2048</code>`;
@@ -1967,21 +2138,54 @@ function selftest(){
     console.assert(a.barH === anchors[0].barH, `バーの高さがレイアウトで動く (${a.id})`, a.barH);
   });
 
+  // バーの字の上下は見た目だけの値で、他の寸法に一切効かないこと。
+  // 効いてしまうと「字だけ動かしたい」ができなくなるので、ここで縛っておく
+  {
+    const keep = FRAME.barTextY;
+    // barTextY 自身だけ伏せて、残りの寸法をまるごと文字列にして見比べる
+    const 寸法 = v =>{ FRAME.barTextY = v; const q = metrics();
+      return JSON.stringify({...q, barTextY:0, lines:0, who:0, geo:0, L:0, date:0}); };
+    const a0 = 寸法(0), aUp = 寸法(-40), aDown = 寸法(40);
+    FRAME.barTextY = keep;
+    console.assert(a0 === aUp && a0 === aDown,
+      'バーの字を動かすと他の寸法まで変わる（見た目だけの値のはず）');
+  }
+
   // 紙のカードと切り欠き。中身（写真・本文・押印）はすべてカードの内側に乗り、
-  // 切り欠きは写真とメモに挟まれた空き（perfGap）に収まる＝中身に食い込まないこと
+  // 切り欠きは写真の下とメモの上の空きに収まる＝中身に食い込まないこと
   anchors.forEach(a=>{
     console.assert(a.card.x === a.frameSide && a.card.x + a.card.w === a.W - a.frameSide,
       `カードの左右が台紙のふちと合わない (${a.id})`, a.card);
     console.assert(a.card.y === a.barH + a.frameTop && a.card.y + a.card.h === a.H - a.frameBottom,
       `カードの上下が台紙のふちと合わない (${a.id})`, a.card);
-    console.assert(a.outer === a.frameSide + a.pad && a.outerTop === a.frameTop + a.pad
-                && a.outerBottom === a.frameBottom + a.pad,
+    console.assert(a.outer === a.frameSide + a.photoSide && a.outerTop === a.frameTop + a.photoTop
+                && a.outerText === a.frameSide + a.textLeft && a.outerBottom === a.frameBottom + a.textBottom
+                && a.outerStamp === a.frameSide + a.stampPad && a.stampBottom === a.frameBottom + a.stampPad,
       `中身までの距離がふち＋余白になっていない (${a.id})`);
-    // 中身がカードの内側に pad ぶん収まっているか（ふちを別々に動かしても崩れないこと）
-    console.assert(a.y0 >= a.card.y + a.pad - eps, `写真がカードの上に食い込む (${a.id})`, a.y0, a.card.y + a.pad);
-    console.assert(a.textY + a.textH <= a.card.y + a.card.h - a.pad + eps,
-      `本文がカードの下に食い込む (${a.id})`, a.textY + a.textH, a.card.y + a.card.h - a.pad);
-    console.assert(a.notchR <= a.perfGap, `切り欠きが深すぎて写真か本文に掛かる (${a.id})`, a.notchR, a.perfGap);
+    // 写真とメモが、それぞれの余白ぶんカードの内側に収まっているか
+    // （6つの余白を別々に動かしても崩れないこと）
+    console.assert(a.y0 >= a.card.y + a.photoTop - eps,
+      `写真がカードの上に食い込む (${a.id})`, a.y0, a.card.y + a.photoTop);
+    console.assert(a.x0 >= a.card.x + a.photoSide - eps,
+      `写真がカードの左に食い込む (${a.id})`, a.x0, a.card.x + a.photoSide);
+    console.assert(a.textY + a.textH <= a.card.y + a.card.h - a.textBottom + eps,
+      `本文がカードの下に食い込む (${a.id})`, a.textY + a.textH, a.card.y + a.card.h - a.textBottom);
+    console.assert(a.textX >= a.card.x + a.textLeft - eps,
+      `本文がカードの左に食い込む (${a.id})`, a.textX, a.card.x + a.textLeft);
+    // 押印が動きうる範囲が、カードの内側かつ本文の右・ミシン目の下に収まっているか
+    const sa = a.stampArea;
+    console.assert(sa.x >= a.textX + a.textW - eps && sa.y >= a.perfY - eps
+                && sa.x + sa.w <= a.card.x + a.card.w - a.stampPad + eps
+                && sa.y + sa.h <= a.card.y + a.card.h - a.stampPad + eps,
+      `押印の動く範囲がはみ出す (${a.id})`, sa);
+    // ミシン目が写真とメモのあいだにあり、指定どおりの空きを取れているか
+    console.assert(a.y0 + a.blockH <= a.perfY + eps, `写真がミシン目を越える (${a.id})`, a.y0 + a.blockH, a.perfY);
+    console.assert(a.perfY <= a.textY + eps, `ミシン目が本文より下にある (${a.id})`, a.perfY, a.textY);
+    console.assert(a.textY - a.perfY === a.textTop, `メモの上の空きが指定と違う (${a.id})`);
+    // 切り欠きは余白で頭打ちにしていないので、写真やメモに掛かること自体は許す（?lab が知らせる）。
+    // ここで見るのはカードからはみ出さないことだけ
+    console.assert(a.perfY - a.notchR > a.card.y && a.perfY + a.notchR < a.card.y + a.card.h,
+      `切り欠きがカードからはみ出す (${a.id})`, a.notchR, a.perfY, a.card);
     console.assert(a.cardR*2 <= a.card.h && a.cardR*2 <= a.card.w, `角丸がカードより大きい (${a.id})`);
     // ミシン目と押印がカードの内側にあるか
     console.assert(a.perfY > a.card.y && a.perfY < a.card.y + a.card.h,
@@ -2133,8 +2337,9 @@ function selftest(){
       console.assert(mm2.stampR > 0, `押印が潰れている ${w}`, mm2.stampR);
       console.assert(mm2.stampX - mm2.stampR >= mm2.textX + mm2.textW - eps, `押印が本文に掛かる ${w}`);
       console.assert(mm2.stampY - mm2.stampR >= mm2.perfY - eps, `押印がミシン目より上にある ${w}`);
-      console.assert(mm2.stampX + mm2.stampR <= mm2.W - mm2.outer + eps
-                  && mm2.stampY + mm2.stampR <= mm2.H - mm2.outerBottom + eps, `押印が紙からはみ出す ${w}`);
+      // 押印の右下はメモや写真の余白ではなく stampPad で決まるので、そちらで見る
+      console.assert(mm2.stampX + mm2.stampR <= mm2.W - mm2.outerStamp + eps
+                  && mm2.stampY + mm2.stampR <= mm2.H - mm2.stampBottom + eps, `押印が紙からはみ出す ${w}`);
     }
   }
 
@@ -2165,10 +2370,16 @@ function selftest(){
   stamp = stampSave;
   stampCache = null;
 
-  // 位置を揃えても写真は最大か（＝一番背の高いレイアウトが余りなく収まっている）
-  console.assert(anchors.some(a=> Math.abs(a.blockH - a.photoH) < 1),
-    '写真の領域に余りが出ている（一番背の高いレイアウトが使い切れていない）',
-    anchors.map(a=>`${a.id}:${Math.round(a.photoH - a.blockH)}`));
+  // 写真の塊の高さと上下の位置が、どのレイアウトでも同じか。
+  // 揃っていれば、別々のレイアウトで作った画像を並べても写真の上端と下端が一直線になる
+  console.assert(anchors.every(a=> Math.abs(a.blockH - anchors[0].blockH) < 1),
+    '写真の高さがレイアウトで違う', anchors.map(a=>`${a.id}:${Math.round(a.blockH)}`));
+  console.assert(anchors.every(a=> Math.abs(a.y0 - anchors[0].y0) < 1),
+    '写真の上端がレイアウトで違う', anchors.map(a=>`${a.id}:${Math.round(a.y0)}`));
+  // どれか1つは幅を使い切っているか（全部が幅を余らせていたら、揃える相手を間違えている）
+  console.assert(anchors.some(a=> Math.abs(a.blockW - a.areaW) < 2),
+    '全レイアウトが幅を余らせている（高さを詰めすぎ）',
+    anchors.map(a=>`${a.id}:${Math.round(a.areaW - a.blockW)}`));
   const whos = [['',''], ['たびっち',''], ['Hanako Tabi たびっち','tabipro'],
                 ['とてもとても長い名前の参加者さんです','verylongidhere']];
 
@@ -2192,7 +2403,7 @@ function selftest(){
       console.assert(textUnits(line) <= m.cols*2, `${n+1}行目が全角${m.cols}文字を超えた ${id}`, line);
       console.assert(mctx.measureText(line).width <= m.textW + eps, `${n+1}行目が枠を超えた ${id}`, line);
     });
-    console.assert(m.textX + m.textW <= m.W - m.outer + eps, `本文が右にはみ出す ${id}`, m);
+    console.assert(m.textX + m.textW <= m.W - m.outerStamp + eps, `本文が右にはみ出す ${id}`, m);
     console.assert(m.textY + m.textH <= m.H - m.outerBottom + eps, `本文が下にはみ出す ${id}`, m);
     console.assert(m.textY >= m.barH - eps, `本文がバーに重なる ${id}`, m);
 
@@ -2220,7 +2431,8 @@ function selftest(){
     }
 
     // 押印が紙の中にあり、本文と重ならないか
-    console.assert(m.stampX + m.stampR <= m.W - m.outer + eps && m.stampY + m.stampR <= m.H - m.outerBottom + eps,
+    console.assert(m.stampX + m.stampR <= m.W - m.outerStamp + eps
+                && m.stampY + m.stampR <= m.H - m.stampBottom + eps,
                    `押印が紙からはみ出す ${id}`, m);
     const hitStamp = m.stampX - m.stampR < m.textX + m.textW - eps && m.textX < m.stampX + m.stampR - eps &&
                      m.stampY - m.stampR < m.textY + m.textH - eps && m.textY < m.stampY + m.stampR - eps;

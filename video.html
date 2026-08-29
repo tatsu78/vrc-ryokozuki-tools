@@ -279,7 +279,7 @@ const OUT = {w:1920, h:1080};
 // ミシン目の両端はカードを丸く抜いた切り欠きで、台紙の青が出ているため、
 // perfY で切ると帯の下の両隅に青が入る。perfY - notchR なら切り欠きにも穴にも掛からない。
 //   index.html のコンソールで: const m = metrics(); [m.barH, m.perfY - m.notchR]
-const PHOTO_TOP = 167/2048, PHOTO_BOTTOM = 1572/2048;
+const PHOTO_TOP = 167/2048, PHOTO_BOTTOM = 1559/2048;
 
 // 左右もカードの内側に限る。よんコマは紙一色ではなく「青い台紙の上に紙のカード」なので、
 // 画像の左右の端は紙ではなく台紙の青。ここを入れたままにすると、
@@ -304,11 +304,11 @@ const BAND  = {x:PHOTO_LEFT, y:PHOTO_TOP, w:PHOTO_RIGHT - PHOTO_LEFT, h:PHOTO_BO
 //     return [L.id, Array.from({length:L.count},(_,i)=>{const r=cellRect(m,i);
 //       return [r.x,r.y,r.w,r.h].map(v=>+v.toFixed(1));})]; })
 const LAYOUT_CELLS = {
-  '1枚':         [[36,211.3,1976,1317.3]],
-  '2枚 横並び':   [[110.8,187,910.7,1366],[1026.5,187,910.7,1366]],
-  '左1＋右2':     [[55.8,187,910.7,1366],[971.5,187,1020.8,680.5],[971.5,872.5,1020.8,680.5]],
-  '4枚 田の並び': [[36,210.5,985.5,657],[1026.5,210.5,985.5,657],
-                   [36,872.5,985.5,657],[1026.5,872.5,985.5,657]],
+  '1枚':         [[66,231.8,1916,1277.3]],
+  '2枚 横並び':   [[169.9,231.8,851.6,1277.3],[1026.5,231.8,851.6,1277.3]],
+  '左1＋右2':     [[118.6,231.8,851.6,1277.3],[975.2,231.8,954.3,636.2],[975.2,873,954.3,636.2]],
+  '4枚 田の並び': [[67.3,231.8,954.3,636.2],[1026.5,231.8,954.3,636.2],
+                   [67.3,873,954.3,636.2],[1026.5,873,954.3,636.2]],
 };
 const layoutCells = name => LAYOUT_CELLS[name].map(([x,y,w,h])=>
   ({x: x/2048, y: y/2048, w: w/2048, h: h/2048}));
@@ -862,7 +862,7 @@ if(new URLSearchParams(location.search).get('selftest') === '1'){
 
   // 切り出す範囲が index.html の metrics()（2048²での実寸）と合っているか
   ok(Math.round(PHOTO_TOP*2048) === 167, '切り出しの上端＝上のバーの下端（167px）');
-  ok(Math.round(PHOTO_BOTTOM*2048) === 1572, '切り出しの下端＝ミシン目から切り欠きぶん上（1572px）');
+  ok(Math.round(PHOTO_BOTTOM*2048) === 1559, '切り出しの下端＝ミシン目から切り欠きぶん上（1559px）');
   ok(Math.round(PHOTO_LEFT*2048) === 16 && Math.round(PHOTO_RIGHT*2048) === 2032,
      '切り出しの左右＝紙のカードの端（16px / 2032px）');
 
@@ -885,7 +885,7 @@ if(new URLSearchParams(location.search).get('selftest') === '1'){
   const よんコマ風 = (rects)=>{
     const c = document.createElement('canvas'); c.width = c.height = 2048;
     const x = c.getContext('2d');
-    const F = {x:16, y:167, w:2016, h:1865, r:15}, perfY = 1595, notchR = 23;
+    const F = {x:16, y:167, w:2016, h:1865, r:30}, perfY = 1582, notchR = 23;
     x.fillStyle = '#1a7ff0'; x.fillRect(0,0,2048,2048);                 // 台紙＋上のバー
     x.fillStyle = '#f2ece1';                                            // 角丸のカード
     x.beginPath();

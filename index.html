@@ -520,6 +520,10 @@ const FRAME = {
   // メモは左詰めで右端は字数で決まるので、左だけ持つ（photoSide と揃えると写真と左端が揃う）
   photoTop: 10, photoSide: 50, photoBottom: 18,
   textTop: 42,  textLeft: 54,  textRight: 0, textBottom: 33,
+  // 上のバーの字（アイコンの左端とハッシュタグの右端）の左右。写真とは別に持つ。
+  // 写真に揃える（＝photoSide と同じ）と、バーの青が紙のふちの何倍も空いて帯だけ浮く。
+  // 押印の右余白（stampPad）と同じにすると、右上のハッシュタグと右下の押印で縦線が通る
+  barSide: 20,
   // 押印はメモとは独立に、紙の右下からの距離で決める。
   // 左は「メモの右端＋textRight」までで、そこから右下いっぱいに広がる
   stampPad: 20,
@@ -788,9 +792,11 @@ function metrics(){
   const textRight = Math.round(FRAME.textRight*k);
   const textBottom = Math.round(FRAME.textBottom*k);
   const stampPad = Math.round(FRAME.stampPad*k);
-  const outer = frameSide + photoSide;          // 写真と上のバーの左右
+  const barSide = Math.round(FRAME.barSide*k);
+  const outer = frameSide + photoSide;          // 写真の左右
   const outerText = frameSide + textLeft;       // メモの左だけ
   const outerStamp = frameSide + stampPad;      // 押印の右
+  const outerBar = frameSide + barSide;         // 上のバーの字の左右
   const outerTop = frameTop + photoTop;         // バーの下から写真まで
   const outerBottom = frameBottom + textBottom; // メモの下から紙の下端まで
   const stampBottom = frameBottom + stampPad;   // 押印の下
@@ -841,7 +847,7 @@ function metrics(){
   const lines = text ? wrapText(text, TEXT_COLS*2, TEXT_LINES, FONT(500, textSize), textW) : [];
 
   const who = { name:nameInput.value.trim(), xid:xidInput.value.trim().replace(/^[@＠]/,''), avatar:state.avatar };
-  const whoFont = fitBarFont(who, barFont, W, outer, avatarD);
+  const whoFont = fitBarFont(who, barFont, W, outerBar, avatarD);
 
   // 押印は本文の右、ミシン目の下に残る空きいっぱいまで大きくする。
   // 右と下の位置はメモの余白ではなく stampPad で決めるので、メモを動かしても押印は動かない
@@ -861,9 +867,9 @@ function metrics(){
   // 紙のカード。上のバーは台紙（青）に溶けるので、カードはバーの下から始まる
   const card = {x:frameSide, y:barH + frameTop, w:W - frameSide*2, h:H - barH - frameTop - frameBottom};
 
-  return {W,H,unit,outer,outerText,outerStamp,outerTop,outerBottom,stampBottom,
+  return {W,H,unit,outer,outerText,outerStamp,outerBar,outerTop,outerBottom,stampBottom,
           frameTop,frameSide,frameBottom,
-          photoTop,photoSide,photoBottom,textTop,textLeft,textRight,textBottom,stampPad,
+          photoTop,photoSide,photoBottom,textTop,textLeft,textRight,textBottom,stampPad,barSide,
           cardR,card,stampArea,stampLeft,
           gutter,areaW,textAreaW,geo,blockW:geo.W,blockH:geo.H,x0,y0,fit,L,count:L.count,
           barH,barTextY,avatarD,barFont,textSize,lineH,textW,textH,textX,textY,lines,photoH,perfY,
@@ -1021,8 +1027,8 @@ function buildBar(m){
   bar.style.height = ph(m, m.barH);
   // 字の上下位置。背景を敷いていないので、枠ごと動かしても見えるのは字とアイコンだけ
   bar.style.transform = `translateY(${cq(m, m.barTextY)})`;
-  bar.style.paddingLeft = cq(m, m.outer);
-  bar.style.paddingRight = cq(m, m.outer);
+  bar.style.paddingLeft = cq(m, m.outerBar);
+  bar.style.paddingRight = cq(m, m.outerBar);
   bar.style.gap = cq(m, m.barFont*0.4);
   bar.style.fontSize = cq(m, m.barFont);
   if(m.who.avatar){
@@ -1847,31 +1853,31 @@ function drawTopBar(ctx, m){
     hashW = trackedWidth(ctx, BRAND, m.barFont*0.12);
     ctx.fillStyle = C.onBlue;
     ctx.textAlign = 'right';
-    drawTracked(ctx, BRAND, m.W - m.outer, cy, m.barFont*0.12, 'right');
+    drawTracked(ctx, BRAND, m.W - m.outerBar, cy, m.barFont*0.12, 'right');
   }
 
   // アイコンは未選択でも枠を確保する（人型を薄く置く）
-  const ar = m.avatarD/2, acx = m.outer + ar;
+  const ar = m.avatarD/2, acx = m.outerBar + ar;
   ctx.save();
   ctx.beginPath();
   ctx.arc(acx, cy, ar, 0, Math.PI*2);
   ctx.clip();
   if(m.who.avatar){
-    drawImageIn(ctx, m.who.avatar, m.outer, cy - ar, m.avatarD, m.avatarD, 'cover', {x:0.5, y:0.5});
+    drawImageIn(ctx, m.who.avatar, m.outerBar, cy - ar, m.avatarD, m.avatarD, 'cover', {x:0.5, y:0.5});
   } else {
     ctx.fillStyle = 'rgba(255,255,255,0.22)';
-    ctx.fillRect(m.outer, cy - ar, m.avatarD, m.avatarD);
+    ctx.fillRect(m.outerBar, cy - ar, m.avatarD, m.avatarD);
     ctx.fillStyle = 'rgba(255,255,255,0.6)';
     ctx.beginPath(); ctx.arc(acx, cy - ar*0.18, ar*0.30, 0, Math.PI*2); ctx.fill();
     ctx.beginPath(); ctx.arc(acx, cy + ar*0.62, ar*0.46, Math.PI, 0); ctx.fill();
   }
   ctx.restore();
-  let x = m.outer + m.avatarD + gap;
+  let x = m.outerBar + m.avatarD + gap;
   ctx.textAlign = 'left';
   const idText = m.who.xid ? '@' + m.who.xid : '';
   ctx.font = FONT(400, m.whoFont);
   const idW = idText ? ctx.measureText(idText).width + gap : 0;
-  const room = (m.W - m.outer - hashW - m.barFont) - x - idW;
+  const room = (m.W - m.outerBar - hashW - m.barFont) - x - idW;
   const name = fitName(m.who.name, FONT(700, m.whoFont), room);
   if(name){
     ctx.font = FONT(700, m.whoFont);
@@ -1998,7 +2004,7 @@ function buildLab(){
                 ['textTop','メモ 上',150], ['textLeft','メモ 左',150],
                 ['textRight','メモ 右',300], ['textBottom','メモ 下',150],
                 ['stampPad','押印',150],
-                ['barTextY','バーの字 上下',60,-60],
+                ['barSide','バーの字 左右',150], ['barTextY','バーの字 上下',60,-60],
                 ['radius','角丸',200], ['notch','切り欠き',60]];
   const base = {...FRAME};   // 各行の「戻す」が返す先。パネルを作った時点の値
   const knobs = rows.map(([key, label, max, min = 0])=>{
@@ -2078,7 +2084,7 @@ function buildLab(){
       `photoTop:${FRAME.photoTop}, photoSide:${FRAME.photoSide}, photoBottom:${FRAME.photoBottom}, ` +
       `textTop:${FRAME.textTop}, textLeft:${FRAME.textLeft}, textRight:${FRAME.textRight}, ` +
       `textBottom:${FRAME.textBottom}, ` +
-      `stampPad:${FRAME.stampPad}, barTextY:${FRAME.barTextY}, ` +
+      `stampPad:${FRAME.stampPad}, barSide:${FRAME.barSide}, barTextY:${FRAME.barTextY}, ` +
       `radius:${FRAME.radius}, notch:${FRAME.notch}}</code>` +
       // video.html は切り出し範囲をこの数値で持っているので、ここに出して写せるようにする
       `<code>video.html: PHOTO_BOTTOM = ${m.perfY - m.notchR}/2048 ／ ` +
@@ -2178,7 +2184,8 @@ function selftest(){
       `カードの上下が台紙のふちと合わない (${a.id})`, a.card);
     console.assert(a.outer === a.frameSide + a.photoSide && a.outerTop === a.frameTop + a.photoTop
                 && a.outerText === a.frameSide + a.textLeft && a.outerBottom === a.frameBottom + a.textBottom
-                && a.outerStamp === a.frameSide + a.stampPad && a.stampBottom === a.frameBottom + a.stampPad,
+                && a.outerStamp === a.frameSide + a.stampPad && a.stampBottom === a.frameBottom + a.stampPad
+                && a.outerBar === a.frameSide + a.barSide,
       `中身までの距離がふち＋余白になっていない (${a.id})`);
     // 写真とメモが、それぞれの余白ぶんカードの内側に収まっているか
     // （6つの余白を別々に動かしても崩れないこと）

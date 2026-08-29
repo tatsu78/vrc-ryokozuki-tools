@@ -708,7 +708,7 @@ function fitBarFont(who, barFont, W, outer, avatarD){
   let hashW = 0;
   if(BRAND){
     mctx.font = FONT(900, barFont);
-    hashW = mctx.measureText(BRAND).width + barFont*0.12*BRAND.length;
+    hashW = trackedWidth(mctx, BRAND, barFont*0.12);
   }
   // drawTopBar と同じ割り当て。バー1文字分はハッシュタグとの間の余白として空けておく
   const avail = (W - outer - hashW - barFont) - (outer + avatarD + gap);
@@ -1844,7 +1844,7 @@ function drawTopBar(ctx, m){
   let hashW = 0;
   if(BRAND){
     ctx.font = FONT(900, m.barFont);
-    hashW = ctx.measureText(BRAND).width + m.barFont*0.12*BRAND.length;
+    hashW = trackedWidth(ctx, BRAND, m.barFont*0.12);
     ctx.fillStyle = C.onBlue;
     ctx.textAlign = 'right';
     drawTracked(ctx, BRAND, m.W - m.outer, cy, m.barFont*0.12, 'right');
@@ -1886,16 +1886,26 @@ function drawTopBar(ctx, m){
   }
 }
 
-// canvas には字間の指定が無いので、1文字ずつ置いて詰める
+// canvas には字間の指定が無いので、1文字ずつ置いて詰める。
+// かなは字面が全角の枠より細いので、漢字と同じだけ空けるとそこだけ穴が空いて見える。
+// 隣がかなの所は 1/3 に落とす（「好き写」の き が浮かない）
+const KANA = /[ぁ-ゟァ-ー]/;
+const trackAt = (a, b, tracking)=> (KANA.test(a) || KANA.test(b)) ? tracking/3 : tracking;
+
+// drawTracked と同じ刻みで測った、字間ぶんを含む幅
+function trackedWidth(ctx, text, tracking){
+  const chars = [...text];
+  return chars.reduce((w,ch,i)=> w + ctx.measureText(ch).width + (i < chars.length-1 ? trackAt(ch, chars[i+1], tracking) : 0), 0);
+}
+
 function drawTracked(ctx, text, x, y, tracking, align){
   const chars = [...text];
-  const total = chars.reduce((w,ch)=> w + ctx.measureText(ch).width + tracking, 0) - tracking;
-  let cx = align === 'right' ? x - total : x;
+  let cx = align === 'right' ? x - trackedWidth(ctx, text, tracking) : x;
   ctx.textAlign = 'left';
-  for(const ch of chars){
+  chars.forEach((ch, i)=>{
     ctx.fillText(ch, cx, y);
-    cx += ctx.measureText(ch).width + tracking;
-  }
+    cx += ctx.measureText(ch).width + trackAt(ch, chars[i+1] || '', tracking);
+  });
 }
 
 

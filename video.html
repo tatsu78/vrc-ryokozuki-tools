@@ -494,9 +494,12 @@ function findCells(img){
   };
 
   // 外周削りはカードの内側から始める。画像の端は台紙の青で、紙ではないため
-  // 0 から始めると1歩も進めず、外の余白が付いたまま残る
+  // 0 から始めると1歩も進めず、外の余白が付いたまま残る。
+  // カードの端そのものも避けて bleed ぶん内側から始める。上下と同じで、青と紙の境目は
+  // JPEG で滲んで紙の色ではなくなるため、端ちょうどから始めるとやはり1歩も進めない
+  // （実測：カード端の列は #dcf1ff になり、写真の外の余白 50px が付いたまま残った）
   const colProf = profileOf(w, bleed, bandH - bleed, true);
-  const [bx1, bx2] = trim(colProf, Math.round(w*PHOTO_LEFT), Math.round(w*PHOTO_RIGHT));
+  const [bx1, bx2] = trim(colProf, Math.round(w*PHOTO_LEFT) + bleed, Math.round(w*PHOTO_RIGHT) - bleed);
   if(bx2 - bx1 < w*MIN_CELL) return [];
   const [by1, by2] = trim(profileOf(bandH, bx1, bx2, false), bleed, bandH - bleed);
   if(by2 - by1 < bandH*MIN_CELL) return [];
@@ -840,9 +843,11 @@ if(new URLSearchParams(location.search).get('selftest') === '1'){
   state.mode = 'cells';
   s = slides();
   ok(s.length === 4, '手で選んだとき：枠が見つかっていなくても4コマ出る');
-  ok(Math.round(s[0].rect.x*2048) === 36 && Math.round(s[0].rect.y*2048) === 211
-     && Math.round(s[1].rect.x*2048) === 1027,
-     '手で選んだとき：1コマ目が左上、2コマ目が右上');
+  // 実寸で書くと、index.html の余白を変えて LAYOUT_CELLS を取り直したときに
+  // ここだけ古いままになる（実際そうなっていた）。見たいのは並び順なので位置関係で見る
+  ok(s[0].rect.x < s[1].rect.x && Math.abs(s[0].rect.y - s[1].rect.y) < 0.01
+     && s[0].rect.y < s[2].rect.y,
+     '手で選んだとき：1コマ目が左上、2コマ目が右上、3コマ目が下の段');
   state.items[0].cells = layoutCells('1枚');   // 探した結果があっても
   ok(slides().length === 4, '手で選んだほうが、探した結果より優先される');
   state.items[0].layout = null;
@@ -964,6 +969,16 @@ if(new URLSearchParams(location.search).get('selftest') === '1'){
     });
     const load = src => new Promise(r=>{ const i = new Image(); i.onload = ()=> r(i); i.src = src; });
     const orig = await load(c.toDataURL('image/jpeg', 0.92));
+
+    // 原寸のまま（JPEGを通しただけ）の位置。上の絵は canvas のままなので、青と紙の境目が
+    // きっちり分かれている。実物は JPEG で滲み、カードの端の列が紙の色でなくなるため、
+    // そこから外周削りを始めると1歩も進めず、写真の外の余白（50px）が付いたまま返っていた。
+    // 滲みは JPEG を通さないと出ないので、この検証はここでしかできない
+    const 期待 = LAYOUT_CELLS['4枚 田の並び'], 原寸 = findCells(orig);
+    const 原寸ズレ = 原寸.length !== 期待.length ? Infinity
+      : Math.max(...原寸.map((f, i)=> Math.max(Math.abs(f.x*2048 - 期待[i][0]), Math.abs(f.y*2048 - 期待[i][1]),
+                                              Math.abs(f.w*2048 - 期待[i][2]), Math.abs(f.h*2048 - 期待[i][3]))));
+    ok(原寸ズレ <= 4, `JPEGを通した画像：写真の外の余白が残らない（最大ズレ ${原寸ズレ.toFixed(1)}px）`);
     for(const [size, 最低] of [[1280, 4], [1024, 4], [800, 4], [512, 0]]){
       const s = document.createElement('canvas'); s.width = s.height = size;
       s.getContext('2d').drawImage(orig, 0, 0, size, size);

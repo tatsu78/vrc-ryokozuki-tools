@@ -87,7 +87,7 @@
      正方形でない画像を入れられても切らずに収める（contain） */
   .list img{flex:none;width:76px;height:76px;object-fit:contain;background:#000;border-radius:3px;}
   .list .nm{flex:1;min-width:0;font-size:12px;color:var(--ui-mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-  /* 見つけたマス目の数と、その手直し。「写真1枚ずつ」で何コマになるかが押す前に分かり、
+  /* 見つけたマス目の数と、その手直し。「全体と1枚ずつ」で何コマになるかが押す前に分かり、
      外していたらその場で正しいレイアウトに直せる */
   .list .nm select{
     display:block;margin-top:3px;max-width:100%;
@@ -194,7 +194,7 @@
     <ol>
       <li>画像を追加します。まとめて選べます（ドラッグ&amp;ドロップも可）</li>
       <li><b>▲▼</b> で順番を入れ替え、<b>✕</b> で外せます</li>
-      <li>1枚あたりの秒数と、写真の見せ方を選びます。<b>写真1枚ずつ</b>を選ぶと、1枚の画像に入っている写真を1枚ずつ大きく映します</li>
+      <li>1枚あたりの秒数と、写真の見せ方を選びます。<b>全体と1枚ずつ</b>を選ぶと、画像の全体を映したあと、その画像に入っている写真を1枚ずつ大きく映します</li>
       <li>写真の枚数は自動で読み取ります（一覧に出ます）。合っていなければ、その行で<b>レイアウトを選び直せます</b>。Xから保存し直した画像など、小さく縮んだものは読み取れないことがあります</li>
       <li><b>作成</b>を押すと録画が始まります。<b>動画の長さと同じだけ時間がかかるので、この画面を開いたまま待ってください</b></li>
       <li>できあがったら<b>共有</b>か<b>ダウンロード</b>で保存します</li>
@@ -319,10 +319,7 @@ const cellsOf = it => it.layout ? layoutCells(it.layout) : it.cells;
 // whole＝画像の全体、band＝写真の部分をまとめて1コマ、cells＝写真を1枚ずつ。
 const MODES = [
   {id:'whole',       label:'画像の全体'},
-  {id:'band',        label:'写真だけ'},
-  {id:'cells',       label:'写真1枚ずつ'},
-  {id:'whole+band',  label:'全体→写真だけ'},
-  {id:'whole+cells', label:'全体→1枚ずつ'},
+  {id:'whole+cells', label:'全体と1枚ずつ'},
 ];
 const SECONDS = [1, 2, 3];
 
@@ -335,7 +332,7 @@ const MIME_TYPES = ['video/mp4;codecs=avc1.42E01E', 'video/mp4',
 const IS_IOS = /iP(hone|ad|od)/.test(navigator.userAgent)
   || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
-const state = { items: [], sec: 2, mode: 'whole', frame: 0 };
+const state = { items: [], sec: 1, mode: 'whole+cells', frame: 0 };
 
 const $ = id => document.getElementById(id);
 const stage = $('stage'), sctx = stage.getContext('2d');
@@ -597,6 +594,20 @@ function drawSlide(ctx, img, rect){
   ctx.drawImage(img, sx, sy, sw, sh, (OUT.w-w)/2, (OUT.h-h)/2, w, h);
 }
 
+// 最後のコマは1コマ分長く映す。VRChat の YamaPlayer のスライドショーのように
+// 一定間隔（0秒・1秒・2秒…）の絵だけを見る再生の相手をするための余白。
+// 録画は canvas を実時間で拾うため、出来上がりは狙いより 0.4秒ほど遅れて始まる。
+// 遅れたぶんだけ動画も長くなるので、末尾に1コマでも余白があれば
+// 最後のコマは必ずどこかの間隔に当たる（余白ゼロだと、ちょうど境目で外れて映らない）。
+const TAIL = 1;
+
+// 録画開始から t ミリ秒に映すコマ。最後のコマは余白のあいだ映したままにし、
+// 余白まで過ぎたら null＝おしまい
+function frameAt(t, per, count){
+  const i = Math.floor(t/per);
+  return i >= count + TAIL ? null : Math.min(i, count - 1);
+}
+
 // 動画のコマ順。見せ方の id をそのまま順番として読む（'whole+cells' なら
 // 1枚につき 全体→写真1枚目→写真2枚目… ）。マス目が見つからなかった画像は帯まるごとで出す
 function slides(){
@@ -653,7 +664,7 @@ function render(){
   $('stageNav').hidden = list.length < 2;
   $('frameCount').textContent = `${state.frame + 1} / ${list.length}`;
   $('stageNote').textContent = now
-    ? `${now.name}：${now.what}　／　全体で${list.length}コマ・${list.length*state.sec}秒`
+    ? `${now.name}：${now.what}　／　全体で${list.length}コマ・${(list.length + TAIL)*state.sec}秒（最後のコマは1コマ分長め）`
     : '画像を追加すると、ここに1コマ目が出ます';
   createBtn.classList.toggle('ready', list.length > 0);
 }
@@ -703,12 +714,12 @@ async function record(list, onProgress){
   // start() を呼んだ瞬間から録れているとは限らないので、始まった合図を待ってから数える
   await new Promise(r=>{ rec.onstart = r; rec.start(); });
 
-  const per = state.sec*1000, total = per*list.length, t0 = performance.now();
+  const per = state.sec*1000, total = per*(list.length + TAIL), t0 = performance.now();
   await new Promise(done=>{
     (function tick(){
       const t = performance.now() - t0;
-      const i = Math.floor(t/per);
-      if(i >= list.length){ done(); return; }
+      const i = frameAt(t, per, list.length);
+      if(i === null){ done(); return; }
       // captureStream は canvas の中身を定期的に拾うので、絵が変わらなくても描き続ける
       drawSlide(sctx, list[i].img, list[i].rect);
       onProgress(t/total);
@@ -825,10 +836,10 @@ if(new URLSearchParams(location.search).get('selftest') === '1'){
 
   state.mode = 'whole+cells';
   s = slides();
-  ok(s.length === 6, '全体→1枚ずつ：1枚につき 全体＋マス目の数');
+  ok(s.length === 6, '全体と1枚ずつ：1枚につき 全体＋マス目の数');
   ok(is(s[0], A, WHOLE) && is(s[1], A, state.items[0].cells[0]) && is(s[2], A, state.items[0].cells[1]),
-     '全体→1枚ずつ：A全体→A写真1→A写真2の順');
-  ok(is(s[3], B, WHOLE), '全体→1枚ずつ：4コマ目からB');
+     '全体と1枚ずつ：A全体→A写真1→A写真2の順');
+  ok(is(s[3], B, WHOLE), '全体と1枚ずつ：4コマ目からB');
 
   // マス目が見つからなかった画像は、帯まるごとに読み替えて出す（コマが消えない）
   state.items = [{img:A, url:'', name:'A', cells:[], layout:null}];
@@ -864,6 +875,14 @@ if(new URLSearchParams(location.search).get('selftest') === '1'){
   // 見せ方の id は '+' 区切りをそのまま順番として読むので、書けない綴りが無いか見ておく
   for(const m of MODES)
     ok(m.id.split('+').every(p=> ['whole','band','cells'].includes(p)), `見せ方 ${m.id} が読める綴り`);
+
+  // 録画の時間割。3コマ・1秒ずつなら 0〜2秒が本編、2〜3秒は最後のコマの余白、3秒で終わり。
+  // 余白が消えると、一定間隔で見る再生（YamaPlayerのスライドショー）で最後のコマが映らなくなる
+  ok(frameAt(0, 1000, 3) === 0 && frameAt(1500, 1000, 3) === 1 && frameAt(2999, 1000, 3) === 2,
+     '録画の時間割：1秒ずつ順にコマが進む');
+  ok(frameAt(3000, 1000, 3) === 2 && frameAt(3999, 1000, 3) === 2,
+     '録画の時間割：最後のコマを1コマ分長く映す');
+  ok(frameAt(4000, 1000, 3) === null, '録画の時間割：余白の次で終わる');
 
   // 切り出す範囲が index.html の metrics()（2048²での実寸）と合っているか
   ok(Math.round(PHOTO_TOP*2048) === 167, '切り出しの上端＝上のバーの下端（167px）');

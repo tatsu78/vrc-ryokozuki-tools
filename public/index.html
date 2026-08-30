@@ -314,6 +314,11 @@
   .layout-btn.active,.mode-btn.active{
     background:var(--teal);border-color:var(--teal);color:#f1ede1;
   }
+  /* 対応形式。折りたたまずに出すぶん、写真の枠に添う控えめな一行にする */
+  .formats{
+    text-align:center;color:var(--ui-mut);
+    font-size:12px;line-height:1.6;margin:8px 0 0;
+  }
   .controls-label{
     text-align:center;color:var(--ui-mut);
     font-size:11px;letter-spacing:0.08em;margin:18px 0 -4px;
@@ -435,6 +440,7 @@
   <div class="panel-frame">
     <div class="grid" id="grid"></div>
   </div>
+  <p class="formats">JPEG・PNG に対応（HEIC は一部環境のみ）</p>
 
   <div class="inputs">
     <div class="who-row">
@@ -459,7 +465,7 @@
 
   <p class="controls-label">写真の入れ方</p>
   <div class="controls">
-    <button class="mode-btn active" data-mode="cover">切り抜く</button>
+    <button class="mode-btn active" data-mode="cover">切り抜く（推奨）</button>
     <button class="mode-btn" data-mode="contain">全体を見せる</button>
   </div>
 

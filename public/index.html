@@ -588,15 +588,15 @@ const LAYOUTS = [
 ];
 
 // マス目のあいだの溝。横（列と列）と縦（段と段）で別に持つ（2048px 出力での実寸）。
-// 同じ幅（どちらも5px）にすると、4枚のときは横長のマス目が2段に積むぶん、
-// 縦の隙間のほうが広く見える。そこで横を広げて、見た目を逆にしている。
+// 列と列のあいだを、段と段のあいだより狭くする。どちらも5pxで同じだったときは、
+// 4枚のときに縦の隙間のほうが広く見えていたが、そちらを広い側として通す。
 //
-// 縦は5pxのまま動かさない。縦を詰めて釣り合わせることもできるが、video.html の
-// 「写真1枚ずつ」は隙間の筋を探して分けているので、縮小された画像で先に潰れる。
-// 実際に縦4pxまで詰めると、800pxに縮めた4枚が3枚に割れた（video.html?selftest=1）。
-// 横は逆に、太くしすぎると video.html の MAX_GUTTER（2048²で8px）に掛かって
+// 狭いほうは5pxより細くしない。video.html の「写真1枚ずつ」は隙間の筋を探して
+// 分けているので、細い筋は縮小された画像で先に潰れる。実際に4pxまで詰めると、
+// 800pxに縮めた4枚が3枚に割れた（video.html?selftest=1）。
+// 広いほうは逆に、太くしすぎると video.html の MAX_GUTTER（2048²で8px）に掛かって
 // 「筋」とみなされなくなるので、その手前で止める
-const GUTTER = {x:7, y:5};
+const GUTTER = {x:5, y:7};
 
 // 写真の入れ方。マス目の比はレイアウトで決まっているので、切るか余白を出すかの2択。
 const MODES = { cover:'切り抜く', contain:'全体を見せる' };
@@ -2552,13 +2552,12 @@ function selftest(){
     console.assert(m.textY + m.textH <= m.H - m.outerBottom + eps, `本文が下にはみ出す ${id}`, m);
     console.assert(m.textY >= m.barH - eps, `本文がバーに重なる ${id}`, m);
 
-    // 4枚のとき、段と段の隙間が列と列の隙間より狭いか。
-    // 同じ幅にすると横長のマス目が2段に積むぶん、縦のほうが広く見えてしまう
+    // 4枚のとき、列と列の隙間が段と段の隙間より狭いか
     if(L.id === 'p4'){
       const tl = cellRect(m, 0), tr = cellRect(m, 1), bl = cellRect(m, 2);
       console.assert(Math.abs((tr.x - (tl.x + tl.w)) - m.gutterX) < 1, `4枚の列の隙間が指定と違う ${id}`, tr.x - (tl.x + tl.w));
       console.assert(Math.abs((bl.y - (tl.y + tl.h)) - m.gutterY) < 1, `4枚の段の隙間が指定と違う ${id}`, bl.y - (tl.y + tl.h));
-      console.assert(m.gutterY < m.gutterX, `段の隙間が列の隙間より広い ${id}`, m.gutterY, m.gutterX);
+      console.assert(m.gutterX < m.gutterY, `列の隙間が段の隙間より広い ${id}`, m.gutterX, m.gutterY);
     }
 
     // マス目の比がレイアウトの指定通りか（写真の向きに影響されないこと）

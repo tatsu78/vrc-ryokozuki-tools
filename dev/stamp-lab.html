@@ -82,7 +82,26 @@
 </p>
 <div class="row" id="rowEdge"></div>
 
-<h2>6. 没にした方向（記録用）</h2>
+<h2>6. 掠れ方（カスレ）</h2>
+<p class="note">
+  最初は円の中に一様に点を抜いていたが、それは「砂を撒いた」見た目で、押印の掠れには見えない。
+  実際のゴム印は当たりムラで欠けるので、細かい雑音を拡大した濃淡を作り、濃い側から
+  「面積の何割を抜くか」で閾値を決めて抜く。分布ではなく面積で切るので、雑音の混ぜ方を変えても
+  掠れ具合は動かない。<br>
+  抜き方は<strong>場所ごとに変える</strong>。全部を二値で抜くと欠けの縁が一本調子になり、全部を濃淡のまま
+  抜くと薄まるだけで掠れに見えない。硬い区画（縁の立った欠け）と柔らかい区画（滲み）を
+  混ぜるのが一番それらしい。<br>
+  雑音は<strong>細かいものだけ</strong>にした。太いうねりを混ぜるとうねりが勝って、まったく掠れない区画が
+  できてしまう。日付だけを守る細工もしていない（欠けは全体に均されるので、太い数字はこの量でも読める）。<br>
+  <strong>横に走る擦れ筋と、押しの傾きによる片寄りは没にした。</strong>パスポートの入国印は台に置いて
+  まっすぐ押すものなので、実物にこの2つは見当たらない（下の没案を参照）。
+</p>
+<div class="row" id="rowInk"></div>
+
+<h2>7. 採用した掠れを種違いで（模様も掠れ具合も押すたびに変わる）</h2>
+<div class="row" id="rowSeed"></div>
+
+<h2>8. 没にした方向（記録用）</h2>
 <p class="note">
   円の中では上に置くほど<strong>弦</strong>が短くなるので、長い横文字を直線で置くと弧より小さくなる。
   「集会名を大きくしたい」と「直線にしたい」は両立しない。地球（＝将来のロゴ枠）を捨てて
@@ -91,7 +110,7 @@
 <div class="row" id="rowDead"></div>
 
 <script>
-const BLUE='#1a7ff0', TEXT='VRC旅行好き集会', EN='THANKS FOR SHARING';
+const BLUE='#1a7ff0', TEXT='VRC旅行好き集会', EN='THANKS FOR SHARING!';
 const TODAY = new Date().toLocaleDateString('sv-SE').replace(/-/g,'.');
 const FONT=(w,s)=>`${w} ${s}px "Zen Kaku Gothic New", sans-serif`;
 const MONO=(s)=>`700 ${s}px "Space Grotesk", sans-serif`;
@@ -99,8 +118,8 @@ const PX=560;
 
 // ---- index.html と同じ部品 ----------------------------------------------
 const STAMP_EDGE=0.875, OUT_JP=0.48, OUT_EN=0.36;
-const A={gy:-0.11, gr:0.25,  dy:0.44, dw:1.25, en:0.085};
-const B={gy:-0.32, gr:0.175, dy:0.16, dw:1.50, en:0.090};
+const A={gy:-0.11, gr:0.25,  dy:0.44, dw:1.25, en:0.092};
+const B={gy:-0.32, gr:0.175, dy:0.16, dw:1.50, en:0.097};
 
 // 送りは1字ずつ実測。bottom のときは字を外向きに置く
 function arcText(ctx,text,radius,size,track,bottom){
@@ -123,7 +142,7 @@ function arcTop(ctx,text,edge,size,track){
 }
 function arcBottom(ctx,text,edge,size,track){
   ctx.font=MONO(size); ctx.textAlign='center'; ctx.textBaseline='middle';
-  return arcText(ctx,text,edge-size*OUT_EN,size,track==null?0.18:track,true);
+  return arcText(ctx,text,edge-size*OUT_EN,size,track==null?0.15:track,true);
 }
 // 直す前のやり方（等間隔送り）。比較用に残す
 function arcTopEven(ctx,text,edge,size){
@@ -192,7 +211,8 @@ function adopted(ctx,r,t,en){
   globe(ctx,r,at('gy')*r,at('gr')*r);
   const ds=fitLine(ctx,TODAY,MONO,at('dy')*r,at('dw')*r);
   const rad=arcBottom(ctx,en||EN,r*STAMP_EDGE,at('en')*r);
-  return {ds, deg:Math.round(rad*180/Math.PI), at};
+  return {ds, deg:Math.round(rad*180/Math.PI), at,
+          band:{y:r+at('dy')*r, w:at('dw')*r, h:ds}};
 }
 
 // ---- 1. つまみ -----------------------------------------------------------
@@ -310,7 +330,7 @@ const TRACKS={
  }],
 };
 const WORDS={};
-['THANKS FOR SHARING ← 採用','THANKS FOR POSTING','THANKS FOR YOUR POST','THANK YOU FOR SHARING']
+['THANKS FOR SHARING! ← 採用','THANKS FOR SHARING','THANKS FOR POSTING!','THANK YOU FOR SHARING!']
  .forEach(w=>{ const en=w.replace(' ← 採用','');
    WORDS[w]=['',(ctx,r)=>adopted(ctx,r,0.33,en)]; });
 const EDGES={
@@ -350,6 +370,127 @@ const DEAD={
  }],
 };
 
+// ---- 掠れ ---------------------------------------------------------------
+const prng=a=>()=>{
+  a|=0; a=a+0x6D2B79F5|0;
+  let t=Math.imul(a^a>>>15,1|a);
+  t=t+Math.imul(t^t>>>7,61|t)^t;
+  return ((t^t>>>14)>>>0)/4294967296;
+};
+// 一様乱数の粗い画。拡大すると補間で雲状になる
+function inkNoise(cells,rnd){
+  const n=document.createElement('canvas'); n.width=n.height=cells;
+  const g=n.getContext('2d'), img=g.createImageData(cells,cells);
+  for(let i=0;i<cells*cells;i++) img.data[i*4+3]=rnd()*255;
+  g.putImageData(img,0,0); return n;
+}
+// 旧案。円の中に一様に点を抜く（＋擦れ筋）
+function dotsOld(ctx,size,band,seed){
+  const rnd=prng(seed), r=size/2;
+  const onDateRow=y=>Math.abs(y-band.y)<band.h/2;
+  const dots=Math.round(1400*(0.85+rnd()*0.3));
+  ctx.save(); ctx.globalCompositeOperation='destination-out';
+  for(let i=0;i<dots;i++){
+    const a=rnd()*Math.PI*2, d=Math.sqrt(rnd())*r;
+    const x=r+Math.cos(a)*d, y=r+Math.sin(a)*d;
+    const onDate=onDateRow(y)&&Math.abs(x-r)<band.w/2;
+    ctx.beginPath(); ctx.arc(x,y,rnd()*rnd()*size*0.012*(onDate?0.3:1),0,Math.PI*2); ctx.fill();
+  }
+  for(let i=0;i<7;i++){
+    const y=rnd()*size, y2=y+(rnd()-0.5)*size*0.09;
+    ctx.lineWidth=1+rnd()*size*0.006;
+    if(onDateRow(y)||onDateRow(y2)) continue;
+    ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(size,y2); ctx.stroke();
+  }
+  ctx.restore();
+}
+// 採用案。o で各要素を差し替えて見比べられるようにしてある。
+// amount を指定しなければ range の中で振れる（押すたびに掠れ具合が変わる）。
+// tilt・streak は没にした方向（下の INKS 参照）で、既定は 0
+function distress(ctx,size,band,seed,o){
+  o=Object.assign({amount:null,range:[0.16,0.40],date:0.13,edge:[2.6,9],edgeCells:11,
+                   tilt:0,streak:0,oct:[[180,1],[56,0.35]]},o);
+  const rnd=prng(seed);
+  const amount=o.amount!=null?o.amount:o.range[0]+rnd()*(o.range[1]-o.range[0]);
+  const field=draw=>{
+    const n=document.createElement('canvas'); n.width=n.height=size;
+    const g=n.getContext('2d'); draw(g);
+    return g.getImageData(0,0,size,size).data;
+  };
+  const ink=field(g=>{
+    o.oct.forEach(([cells,w])=>{ g.globalAlpha=w; g.drawImage(inkNoise(cells,rnd),0,0,size,size); });
+    g.globalAlpha=0.8; g.strokeStyle='#000';
+    for(let i=0;i<o.streak;i++){
+      const y=rnd()*size;
+      g.lineWidth=1+rnd()*size*0.006;
+      g.beginPath(); g.moveTo(0,y); g.lineTo(size,y+(rnd()-0.5)*size*0.09); g.stroke();
+    }
+  });
+  const soft=field(g=>g.drawImage(inkNoise(o.edgeCells,rnd),0,0,size,size));
+
+  const cx=Math.cos(rnd()*Math.PI*2), cy=Math.sin(rnd()*Math.PI*2);
+  const v=new Float32Array(size*size), hist=new Uint32Array(256);
+  for(let y=0,j=0;y<size;y++) for(let x=0;x<size;x++,j++){
+    const lean=o.tilt?((x-size/2)*cx+(y-size/2)*cy)/size:0;
+    const t=Math.max(0,Math.min(1,ink[j*4+3]/255+o.tilt*lean));
+    v[j]=t; hist[t*255|0]++;
+  }
+  // 濃淡の分布に依らず「面積の何割を抜くか」で切る
+  const cutAt=share=>{
+    let n=0;
+    const want=size*size*share;
+    for(let k=255;k>=0;k--){ n+=hist[k]; if(n>=want) return k/255; }
+    return 0;
+  };
+  const cut=cutAt(amount), cutDate=o.date!=null?cutAt(o.date):0;
+  const bx0=size/2-band.w/2, bx1=size/2+band.w/2;
+  const by0=band.y-band.h/2, by1=band.y+band.h/2;
+  const m=document.createElement('canvas'); m.width=m.height=size;
+  const g=m.getContext('2d');
+  const img=g.createImageData(size,size), d=img.data;
+  for(let y=0,j=0;y<size;y++) for(let x=0;x<size;x++,j++){
+    const c=(x>bx0&&x<bx1&&y>by0&&y<by1)?Math.max(cut,cutDate):cut;
+    const e=o.edge[0]+(o.edge[1]-o.edge[0])*(soft[j*4+3]/255);
+    d[j*4+3]=Math.max(0,Math.min(255,(v[j]-c)*e*255));
+  }
+  g.putImageData(img,0,0);
+  ctx.save(); ctx.globalCompositeOperation='destination-out';
+  ctx.drawImage(m,0,0); ctx.restore();
+}
+// build() は中心へ寄せた座標で呼ぶので、掠れのあいだだけ原点に戻す
+function inked(ctx,r,fn){
+  const m=adopted(ctx,r,0.33);
+  ctx.save(); ctx.setTransform(1,0,0,1,0,0); fn(m.band); ctx.restore();
+  return m;
+}
+const SEED=7;
+const COARSE=[[180,1],[56,0.5],[14,0.4]];
+const INKS={
+ '掠れ無し':['素の絵',(ctx,r)=>adopted(ctx,r,0.33)],
+ '旧・一様な点＋横筋':['砂を撒いたよう。パスポートの印にこういう横筋は入らない',
+   (ctx,r)=>inked(ctx,r,b=>dotsOld(ctx,r*2,b,SEED))],
+ '振れ幅の下 16%':['押し立ての印。掠れ具合はここが下限',
+   (ctx,r)=>inked(ctx,r,b=>distress(ctx,r*2,b,SEED,{amount:0.16}))],
+ '振れ幅の上 40%':['インクが切れかけた印。日付だけ 13% で固定なので読める',
+   (ctx,r)=>inked(ctx,r,b=>distress(ctx,r*2,b,SEED,{amount:0.40}))],
+ '全部二値':['欠けの縁が全部同じ調子。均一で硬い',
+   (ctx,r)=>inked(ctx,r,b=>distress(ctx,r*2,b,SEED,{edge:[9,9]}))],
+ '全部滲み':['インクが伸びた感じ。輪郭が甘くなる',
+   (ctx,r)=>inked(ctx,r,b=>distress(ctx,r*2,b,SEED,{edge:[1.6,1.6]}))],
+ '滲みの区画を大きく（edgeCells 5）':['硬い／柔らかいの塊が大きい',
+   (ctx,r)=>inked(ctx,r,b=>distress(ctx,r*2,b,SEED,{edgeCells:5}))],
+ '没・日付も振らせる':['掠れの強い日に当たると、日付が別の日に読める',
+   (ctx,r)=>inked(ctx,r,b=>distress(ctx,r*2,b,SEED,{amount:0.40,date:null}))],
+ '没・粗いうねりを混ぜる':['うねりが勝って、まったく掠れない区画ができる',
+   (ctx,r)=>inked(ctx,r,b=>distress(ctx,r*2,b,SEED,{oct:COARSE}))],
+ '没・押しの傾き（tilt 0.3）':['片側ほど抜ける。台に置いて押す印はこうは偏らない',
+   (ctx,r)=>inked(ctx,r,b=>distress(ctx,r*2,b,SEED,{tilt:0.3}))],
+ '没・擦れ筋を混ぜる':['横に走る筋が入る。実物の入国印に横筋は見当たらない',
+   (ctx,r)=>inked(ctx,r,b=>distress(ctx,r*2,b,SEED,{streak:5}))],
+};
+const SEEDS={};
+[1,2,3,4].forEach(sd=>{ SEEDS['種 '+sd]=['',(ctx,r)=>inked(ctx,r,b=>distress(ctx,r*2,b,sd))]; });
+
 function build(id,set){
  const el=document.getElementById(id); el.innerHTML='';
  for(const [name,[note,fn]] of Object.entries(set)){
@@ -367,7 +508,8 @@ function build(id,set){
 function drawAll(){
   drawLive();
   build('rowShape',SHAPE); build('rowTrack',TRACKS);
-  build('rowWord',WORDS);  build('rowEdge',EDGES); build('rowDead',DEAD);
+  build('rowWord',WORDS);  build('rowEdge',EDGES);
+  build('rowInk',INKS);    build('rowSeed',SEEDS); build('rowDead',DEAD);
 }
 drawAll();
 // Webフォントが届く前に焼くと代替フォントで固まるので、届いてから描き直す

@@ -594,15 +594,15 @@ const createError = document.getElementById('createError');
 const xidError = document.getElementById('xidError');
 // 押印に入れる集会名と、下の弧に入れる礼
 const STAMP_TEXT = 'VRC旅行好き集会';
-const STAMP_EN = 'THANKS FOR SHARING';
+const STAMP_EN = 'THANKS FOR SHARING!';
 
 // 押印の中身の振り分け。A は地球を大きく日付を控えめに、B は地球を上に逃がして
 // 日付を最大にした状態で、STAMP_BALANCE がそのあいだの位置（0 で A、1 で B）。
 // 上げるほど日付が大きくなるが、中身の塊ごと上に寄るので下の余白が増える。
 // 上下の余白が釣り合うのは 0.20、日付を立たせつつ収まるのが 0.33 あたり。
 // 見比べたいときは dev/stamp-lab.html を開く
-const STAMP_A = {gy:-0.11, gr:0.25,  dy:0.44, dw:1.25, en:0.085};
-const STAMP_B = {gy:-0.32, gr:0.175, dy:0.16, dw:1.50, en:0.090};
+const STAMP_A = {gy:-0.11, gr:0.25,  dy:0.44, dw:1.25, en:0.092};
+const STAMP_B = {gy:-0.32, gr:0.175, dy:0.16, dw:1.50, en:0.097};
 const STAMP_BALANCE = 0.33;
 // 日付は作った日を自動で入れる。sv-SE は YYYY-MM-DD 形式
 let TODAY;
@@ -841,6 +841,7 @@ function metrics(){
   const x0 = outer + (areaW - geo.W)/2;
   const y0 = contentTop + (photoH - geo.H)/2;
   const perfY = contentTop + photoH + photoBottom;
+  const photoEnd = y0 + geo.H;   // 写真の塊の下端。押印はここより上には来ない
   const textX = outerText, textY = perfY + textTop;
 
   const text = clampUnits(captionInput.value.trim(), TEXT_CAPACITY*2);
@@ -854,9 +855,14 @@ function metrics(){
   const stampLeft = textX + textW + textRight;   // メモの右端＋メモ右の余白から
   const gapX = (W - outerStamp) - stampLeft, gapY = (H - stampBottom) - perfY;
   const stampR = Math.floor(Math.min(gapX, gapY) / 2 * 0.94);
-  // 右下の隅に密着させず、空いているぶんだけ左と上へずらす。横は縦よりずっと空くので、
-  // 全部使うと隅に押した感じが消える。押印の4割で頭打ちにする
-  const slideXMax = Math.min(gapX - stampR*2, stampR*0.4), slideYMax = gapY - stampR*2;
+  // 右下の隅に密着させず、空いているぶんだけ左と上へずらす。ただし目一杯まで許すと、
+  // 上はミシン目を消しきり、左はメモに接してしまう。どちらも「行けるところ」の手前で止める。
+  // 上はミシン目と写真の下端の中間まで（ミシン目に掛かる回はあってよい。写真には掛けない）
+  const slideYMax = (H - stampBottom) - (perfY + photoEnd)/2 - stampR*2;
+  // 左は、押印の4割という元の頭打ちと、メモの右端に接するまでの中間
+  const slideXNear = Math.min(gapX - stampR*2, stampR*0.4);
+  const slideXFull = gapX + textRight - stampR*2;
+  const slideXMax = (slideXNear + slideXFull)/2;
   const slideX = slideXMax*stamp.dx, slideY = slideYMax*stamp.dy;
   // 押印が動きうる範囲（振れの四隅を含む矩形）。?lab のときだけプレビューに出す
   const stampArea = {
@@ -870,7 +876,7 @@ function metrics(){
   return {W,H,unit,outer,outerText,outerStamp,outerBar,outerTop,outerBottom,stampBottom,
           frameTop,frameSide,frameBottom,
           photoTop,photoSide,photoBottom,textTop,textLeft,textRight,textBottom,stampPad,barSide,
-          cardR,card,stampArea,stampLeft,
+          cardR,card,stampArea,stampLeft,photoEnd,
           gutter,areaW,textAreaW,geo,blockW:geo.W,blockH:geo.H,x0,y0,fit,L,count:L.count,
           barH,barTextY,avatarD,barFont,textSize,lineH,textW,textH,textX,textY,lines,photoH,perfY,
           perfDot,perfStep,notchR,
@@ -1289,44 +1295,90 @@ function drawStampArt(ctx, size){
   // 下の弧に礼。長い欧文は弦が足りないので直線には置けない
   const enSize = at('en')*r;
   ctx.font = MONO(enSize);
-  arcText(ctx, STAMP_EN, r*STAMP_EDGE - enSize*OUT_EN, enSize, 0.18, true);
+  arcText(ctx, STAMP_EN, r*STAMP_EDGE - enSize*OUT_EN, enSize, 0.15, true);
 
   ctx.restore();
-  // 日付の帯は掠れを抑える。数字は1画欠けると別の日に読めてしまう
+  // 日付の帯。ここだけ掠れを固定にする。selftest も読めるかどうかをここで見る
   const band = {y: r + dy, w: dw, h: dh};
   distress(ctx, size, band, stamp.seed);
   return band;
 }
 
-// インクの乗り残しを作る。実際の押印はムラが出るので、点を抜いて掠れさせる。
+// 掠れの下地に使う、一様乱数の粗い画。拡大すると補間で雲状のムラになる
+function inkNoise(cells, rnd){
+  const n = document.createElement('canvas');
+  n.width = n.height = cells;
+  const g = n.getContext('2d');
+  const img = g.createImageData(cells, cells);
+  for(let i=0; i<cells*cells; i++) img.data[i*4 + 3] = rnd()*255;
+  g.putImageData(img, 0, 0);
+  return n;
+}
+
+// 掠れの度合い。雑音は細かいものを主にする（[マス目, 混ぜる割合]）。太いうねりを混ぜると
+// うねりが勝って、まったく掠れない区画ができてしまう。
+// 見比べたいときは dev/stamp-lab.html の「掠れ方」を開く
+const INK_OCTAVES = [[180, 1], [56, 0.35]];
+const INK_AMOUNT = [0.16, 0.40];  // 抜く面積の割合。押すたびにこの範囲で振れる
+const INK_DATE = 0.13;            // 日付の帯だけはこの割合に固定する
+const INK_EDGE = [2.6, 9];        // 閾値の切れ。小さいほど滲み、大きいほど縁の立った欠け
+const INK_EDGE_CELLS = 11;        // 滲みと欠けが入れ替わる区画の粗さ
+
+// インクの乗り残しを作る。実際の押印はゴムの当たりムラで欠けるので、雑音を拡大した
+// 濃淡を作り、濃いところから抜く。閾値は分布ではなく「面積の何割を抜くか」から決めるので、
+// 雑音の混ぜ方を変えても掠れ具合は変わらない。
+// 抜き方は場所ごとに変える。全部を二値で抜くと欠けの縁が一本調子になり、全部を濃淡のまま
+// 抜くと薄まるだけで掠れに見えない。硬い区画（欠け）と柔らかい区画（滲み）を混ぜる。
+// 掠れ具合そのものも押すたびに変わる。インクの乗りや紙で毎回違うので、模様だけでなく
+// 量も振る。ただし日付の帯は固定にする。掠れの強い日に当たると別の日に読めてしまう。
+// 横に走る擦れ筋と、押しの傾きによる片寄りは入れない。パスポートの入国印は台に置いて
+// まっすぐ押すものなので、実物にどちらも見当たらない（没案は stamp-lab.html に残してある）。
 // 同じ種なら同じ絵になるので、プレビューと出力は一致する。
-// band（日付）に掛かるぶんは点を小さくし、擦れ筋は通さない。
 function distress(ctx, size, band, seed){
   const rnd = prng(seed);
-  const r = size/2;
-  const onDateRow = y=> Math.abs(y - band.y) < band.h/2;
-  const dots = Math.round(1400*(0.85 + rnd()*0.3));   // 押しの濃さ。濃いほど掠れる
+  const amount = INK_AMOUNT[0] + rnd()*(INK_AMOUNT[1] - INK_AMOUNT[0]);
+  const field = draw=>{
+    const c = document.createElement('canvas');
+    c.width = c.height = size;
+    const g = c.getContext('2d');
+    draw(g);
+    return g.getImageData(0, 0, size, size).data;
+  };
+  // 濃淡。ここが濃いところからインクが抜ける
+  const ink = field(g=> INK_OCTAVES.forEach(([cells, w])=>{
+    g.globalAlpha = w;
+    g.drawImage(inkNoise(cells, rnd), 0, 0, size, size);
+  }));
+  // 抜き方の硬さ。1枚の粗い雑音で、欠けの区画と滲みの区画に分ける
+  const soft = field(g=> g.drawImage(inkNoise(INK_EDGE_CELLS, rnd), 0, 0, size, size));
+
+  // 濃い側から数えて、指定した面積になるところを閾値にする
+  const hist = new Uint32Array(256);
+  for(let j=0; j<size*size; j++) hist[ink[j*4 + 3]]++;
+  const cutAt = share=>{
+    let n = 0;
+    const want = size*size*share;
+    for(let k=255; k>=0; k--){ n += hist[k]; if(n >= want) return k; }
+    return 0;
+  };
+  const cut = cutAt(amount), cutDate = cutAt(INK_DATE);
+
+  const bx0 = size/2 - band.w/2, bx1 = size/2 + band.w/2;
+  const by0 = band.y - band.h/2, by1 = band.y + band.h/2;
+  const m = document.createElement('canvas');
+  m.width = m.height = size;
+  const g = m.getContext('2d');
+  const img = g.createImageData(size, size), d = img.data;
+  for(let y=0, j=0; y<size; y++) for(let x=0; x<size; x++, j++){
+    const c = (x > bx0 && x < bx1 && y > by0 && y < by1) ? Math.max(cut, cutDate) : cut;
+    const e = INK_EDGE[0] + (INK_EDGE[1] - INK_EDGE[0])*(soft[j*4 + 3]/255);
+    d[j*4 + 3] = Math.max(0, Math.min(255, (ink[j*4 + 3] - c)*e));
+  }
+  g.putImageData(img, 0, 0);
+
   ctx.save();
   ctx.globalCompositeOperation = 'destination-out';
-  for(let i=0; i<dots; i++){
-    const a = rnd()*Math.PI*2, d = Math.sqrt(rnd())*r;
-    const x = r + Math.cos(a)*d, y = r + Math.sin(a)*d;
-    const onDate = onDateRow(y) && Math.abs(x - r) < band.w/2;
-    ctx.beginPath();
-    ctx.arc(x, y, rnd()*rnd()*size*0.012*(onDate ? 0.3 : 1), 0, Math.PI*2);
-    ctx.fill();
-  }
-  // 数本の擦れ筋
-  for(let i=0; i<7; i++){
-    const y = rnd()*size;
-    ctx.lineWidth = 1 + rnd()*size*0.006;
-    const y2 = y + (rnd()-0.5)*size*0.09;
-    if(onDateRow(y) || onDateRow(y2)) continue;
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(size, y2);
-    ctx.stroke();
-  }
+  ctx.drawImage(m, 0, 0);
   ctx.restore();
 }
 
@@ -2197,9 +2249,9 @@ function selftest(){
       `本文がカードの下に食い込む (${a.id})`, a.textY + a.textH, a.card.y + a.card.h - a.textBottom);
     console.assert(a.textX >= a.card.x + a.textLeft - eps,
       `本文がカードの左に食い込む (${a.id})`, a.textX, a.card.x + a.textLeft);
-    // 押印が動きうる範囲が、カードの内側かつ本文の右・ミシン目の下に収まっているか
+    // 押印が動きうる範囲が、カードの内側かつ本文の右・写真の下に収まっているか
     const sa = a.stampArea;
-    console.assert(sa.x >= a.textX + a.textW - eps && sa.y >= a.perfY - eps
+    console.assert(sa.x >= a.textX + a.textW - eps && sa.y >= a.photoEnd - eps
                 && sa.x + sa.w <= a.card.x + a.card.w - a.stampPad + eps
                 && sa.y + sa.h <= a.card.y + a.card.h - a.stampPad + eps,
       `押印の動く範囲がはみ出す (${a.id})`, sa);
@@ -2367,7 +2419,7 @@ function selftest(){
       const w = `(${L.id} dx${dx} dy${dy})`;
       console.assert(mm2.stampR > 0, `押印が潰れている ${w}`, mm2.stampR);
       console.assert(mm2.stampX - mm2.stampR >= mm2.textX + mm2.textW - eps, `押印が本文に掛かる ${w}`);
-      console.assert(mm2.stampY - mm2.stampR >= mm2.perfY - eps, `押印がミシン目より上にある ${w}`);
+      console.assert(mm2.stampY - mm2.stampR >= mm2.photoEnd - eps, `押印が写真に掛かる ${w}`);
       // 押印の右下はメモや写真の余白ではなく stampPad で決まるので、そちらで見る
       console.assert(mm2.stampX + mm2.stampR <= mm2.W - mm2.outerStamp + eps
                   && mm2.stampY + mm2.stampR <= mm2.H - mm2.stampBottom + eps, `押印が紙からはみ出す ${w}`);
@@ -2396,7 +2448,7 @@ function selftest(){
       if(left/ink < worst){ worst = left/ink; worstSeed = s; }
     }
     console.assert(ink0 > 0, '掠れ無しの日付が描けていない');
-    console.assert(worst > 0.9, '押印の日付が掠れすぎて読めない', worst.toFixed(3), '種', worstSeed);
+    console.assert(worst > 0.85, '押印の日付が掠れすぎて読めない', worst.toFixed(3), '種', worstSeed);
   }
   stamp = stampSave;
   stampCache = null;

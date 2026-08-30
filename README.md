@@ -6,7 +6,7 @@
 
 ## 収録ツール
 
-### 旅行好き写真画像作成ツール — [`index.html`](index.html)
+### 旅行好き写真画像作成ツール — [`index.html`](public/index.html)
 
 写真1〜4枚を1枚の画像に結合するツール。イベント参加者が思い出の写真をまとめてX（Twitter）に投稿したり、ワールド装飾用の画像を作るために使います。
 
@@ -74,7 +74,7 @@
 
 投稿者の名前・XのID・アイコンは、次回から入れ直さずに済むよう **その端末のブラウザ（localStorage）にだけ** 保存します。cookie と違い通信には一切乗りません。アイコンは 256px に縮めて保存します。入力欄の下の「この端末に覚えた名前とアイコンを消す」で消せます（覚えているものがあるときだけ出ます）。
 
-### 動画作成ツール — [`video.html`](video.html)
+### 動画作成ツール — [`video.html`](public/video.html)
 
 よんコマで作った画像を並べて、1本のスライドショー動画にするツール。集会のまとめ動画をXやDiscordに上げるために使います。
 
@@ -170,9 +170,11 @@ Cloudflare Pages と連携しており、`main` への push で自動再デプ�
 | --- | --- |
 | Framework preset | None |
 | Build command | `node notify-discord.mjs` |
-| Build output directory | `/` |
+| Build output directory | `public` |
 
-ビルド工程はありません。リポジトリのファイルがそのまま配信されます。Build command はビルドのためではなく、後述の Discord 通知を送るためだけに使っています。
+ビルド工程はありません。`public/` の中身がそのまま配信されます。Build command はビルドのためではなく、後述の Discord 通知を送るためだけに使っています。
+
+**配るものは `public/` に置きます。** Pages は出力ディレクトリの中身を丸ごと URL にするので、リポジトリ直下を出力先にしていたころは `README.md`・`notify-discord.mjs`・`dev/` まで公開URLで読めていました。置き場を分けてあれば、これから足すファイルが知らないうちに公開されることもありません。
 
 ### デプロイ通知（Discord）
 
@@ -192,7 +194,7 @@ Webhook URL が未設定でも、送信に失敗しても、通知はスキッ�
 
 ## 開発
 
-`index.html` をブラウザで直接開けば動きます。ビルドも依存パッケージもありません。
+`public/index.html` をブラウザで直接開けば動きます。ビルドも依存パッケージもありません。
 
 ただし **共有ボタンは HTTPS（または `localhost`）でしか出ません。** Web Share API が安全なコンテキスト専用のためで、スマホから LAN の `http://192.168.x.x:8080` で開いた場合は共有が出ず、ダウンロードだけになります。実機で共有を確かめるときは HTTPS で配信されている場所（Cloudflare Pages のプレビューなど）を開いてください。
 

@@ -2354,7 +2354,7 @@ function selftest(){
   const probe = dataUrlToFile('data:image/jpeg;base64,' + btoa('ryokozuki'), outName());
   console.assert(/^ryokozuki_[0-9]{14}[.]jpg$/.test(probe.name), '出力の名前に日時が付いていない', probe.name);
   console.assert(probe.type === 'image/jpeg', '共有するFileの種類が違う', probe.type);
-  console.assert(probe.size === 7, 'dataURLの中身がFileに移っていない', probe.size);
+  console.assert(probe.size === 9, 'dataURLの中身がFileに移っていない', probe.size);
   // 共有ボタンは、この端末で画像を共有できるときだけ出す
   console.assert(shareGroup.hidden === !CAN_SHARE_FILES,
     '共有ボタンの出し方が端末の対応と合っていない', shareGroup.hidden, CAN_SHARE_FILES);

@@ -61,7 +61,8 @@
   .howto summary::-webkit-details-marker{display:none;}
   .howto summary::before{content:'▸ ';color:var(--teal);}
   .howto[open] summary::before{content:'▾ ';}
-  .howto ol{margin:0;padding:0 16px 12px 34px;color:var(--ui-mut);line-height:1.9;}
+  .howto ol{margin:0;padding:0 16px 6px 34px;color:var(--ui-mut);line-height:1.9;}
+  .howto .note{margin:0;padding:0 16px 12px;color:var(--ui-mut);line-height:1.7;}
   .howto b{color:var(--ui-text);}
 
   /* 紙色は出力画像そのものにだけ使う。台紙まで紙色にすると書き出し範囲が分からなくなる */
@@ -402,7 +403,7 @@
 
 <header>
   <h1>旅行好き写真<span>画像作成ツール(β)</span></h1>
-  <p>#VRC旅行好き集会 向けの投稿画像作成ツールです。<br>写真やテキストをまとめて1枚の画像として生成できます。<br>データはローカルで処理され、外部に送信されません。</p>
+  <p>#VRC旅行好き集会 向けの投稿画像作成ツールです。<br>写真やテキストをまとめて画像として生成できます。<br>データはローカルで処理され、外部に送信されません。</p>
 </header>
 
 <main>
@@ -412,10 +413,10 @@
       <li>レイアウトを選びます（枚数と並びが決まります）</li>
       <li>枠をタップして写真を選びます。まとめて選べます</li>
       <li>写真の右下のボタンでトリミング、右上の <b>✕</b> で削除できます</li>
-      <li>名前を入れます（必須）。アイコン・X の ID・メモは任意です</li>
+      <li>名前を入れます（必須）。メモは推奨、アイコン・X の ID は任意です</li>
       <li><b>作成</b>を押すと画像ができます。スマホは<b>共有</b>から送信・保存、PCは<b>ダウンロード</b>で保存できます</li>
-      <li>PCからXに投稿するときは、<b>メモをコピー</b>でメモとハッシュタグを写して投稿欄に貼れます</li>
     </ol>
+    <p class="note">※ PCからXに投稿するときは、<b>メモをコピー</b>でメモとハッシュタグを写して投稿欄に貼れます</p>
   </details>
 
   <div class="panel-frame">
@@ -436,7 +437,7 @@
     <button type="button" id="forgetBtn" class="forget-btn" hidden>この端末に覚えた名前とアイコンを消す</button>
     <!-- maxlength は「文字数」で数えるので、半角だけの場合に備えて上限は半角ぶん（全角125文字＝半角250文字）で取る。
          全角で書いた場合の上限は文字数カウンタと折り返しで示す -->
-    <textarea id="caption" maxlength="250" rows="5" placeholder="メモ（任意・全角125文字・5行まで）"></textarea>
+    <textarea id="caption" maxlength="250" rows="5" placeholder="メモ（推奨・全角125文字・5行まで）"></textarea>
     <div class="counter" id="counter"></div>
   </div>
 

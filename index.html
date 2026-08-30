@@ -1844,6 +1844,9 @@ function playStamp(finalUrl){
   stampDrop.style.width = pw(m, m.stampR*2); stampDrop.style.height = ph(m, m.stampR*2);
   stampDrop.hidden = false;
   const turn = `rotate(${stamp.deg}deg)`;
+  // 素の状態を「着いたところ」にしておく。animate は終わると素の状態へ戻るので、
+  // ここを空のままにすると、最後の一瞬だけ回転していない押印が現れて二重に見える
+  stampDrop.style.transform = turn;
   const hit = STAMP_MS*0.62;   // 当たる瞬間
   // 手が下りてきて、当たった瞬間に少し潰れて戻る
   stampDrop.animate([

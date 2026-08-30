@@ -155,35 +155,11 @@
   #resultShare svg{width:15px;height:15px;flex:none;}
   .share-error{color:#f0a08c;font-size:12px;margin:10px 0 0;}
   .share-error:empty{display:none;}
-
-  /* 合言葉。通るまで本体は出さない */
-  .gate .overlay-card{max-width:340px;}
-  .gate input{
-    width:100%;margin-top:12px;padding:10px 12px;
-    background:var(--ui-bg);color:var(--ui-text);
-    border:1px solid var(--ui-line);border-radius:6px;
-    font-family:inherit;font-size:16px;text-align:center;
-  }
-  .gate input:focus{outline:none;border-color:var(--teal);}
-  .gate input.bad{border-color:var(--stamp);}
 </style>
 </head>
 <body>
 
-<div class="overlay gate open" id="gate">
-  <form class="overlay-card" id="gateForm">
-    <p>この動画作成ツールは合言葉が要ります。</p>
-    <input type="password" id="gateInput" placeholder="合言葉" autocomplete="current-password"
-           autocapitalize="off" autocorrect="off" spellcheck="false">
-    <p class="share-error" id="gateError" role="alert"></p>
-    <div class="overlay-actions">
-      <button type="submit" class="ghost">開く</button>
-      <a href="index.html">画像ツールへ戻る</a>
-    </div>
-  </form>
-</div>
-
-<div id="app" hidden>
+<div id="app">
 <header>
   <h1>旅行好き写真<span>動画作成ツール</span></h1>
   <p>「旅行好き写真画像作成ツール」で作った画像を、<br>1本のスライドショー動画にまとめます。<br>データはローカルで処理され、外部に送信されません。</p>
@@ -254,19 +230,9 @@
 </div>
 
 <script>
-// 合言葉。ページの中身はブラウザまで届くので、これは鍵ではなく目隠しです。
-// 「URLを踏んだだけの人には使えない」くらいの効き目だと思ってください。
-// 合言葉そのものは置かず、下の digest() で潰した値とだけ突き合わせます。
-// 変えるときは、このページを開いてブラウザのコンソールで digest('新しい合言葉') を実行し、
-// 出た値をここに入れます（合言葉の画面のままで実行できます）。
-// 目隠しでしかないので、他で使っている合言葉は使い回さないでください。
-//
-// ponytail: 照合がブラウザの中で終わるので、コンソールで unlock() と打てば抜けられます。
-// 合言葉やハッシュを強くしても、そこは変わりません。守るものが（サーバに何も送らないので）
-// 無いうちは、これで釣り合っていると判断しています。本当に閉じたくなったら、
-// Cloudflare Access（Zero Trust）を /video.html の手前に置きます。設定だけで済み、
-// そのときはこの合言葉の仕組みごと消せます。
-const PASS_HASH = '0000000000000000';
+// このページの前には Cloudflare Access（Zero Trust）を置いてあり、通れた人だけがここに届きます。
+// 以前ページ側で訊いていた合言葉は、目隠しにしかならない（照合がブラウザの中で終わる）ので
+// 消しました。戻したくなったときのために、README の「動画作成ツール」に取り出し方を書いてあります。
 
 // 出力サイズ。16:9のフルHD
 const OUT = {w:1920, h:1080};
@@ -339,51 +305,6 @@ const $ = id => document.getElementById(id);
 const stage = $('stage'), sctx = stage.getContext('2d');
 const listEl = $('list'), hintEl = $('hint'), createBtn = $('createBtn');
 const fileInput = $('fileInput'), dropEl = $('drop');
-
-// -- 合言葉 ----------------------------------------------------------------
-
-// 合言葉を潰して短い文字列にする。ブラウザの crypto.subtle（SHA-256）は使えません。
-// あれは安全な生成元でしか動かず、ファイルを直接開いたときやプレビューで見たときに
-// 消えてしまうためです。どのみち照合はブラウザの中で済んでしまう（＝鍵ではなく目隠し）ので、
-// 強さより「どこで開いても動く」を採っています。
-const digest = (s)=>{
-  let a = 0x811c9dc5, b = 0x01234567;
-  for(const x of new TextEncoder().encode(s)){
-    a = Math.imul(a ^ x, 0x01000193) >>> 0;
-    b = Math.imul(b + x + 0x9e3779b9, 0x85ebca6b) >>> 0;
-    b = (b ^ (b >>> 13)) >>> 0;
-  }
-  return a.toString(16).padStart(8,'0') + b.toString(16).padStart(8,'0');
-};
-
-// 合言葉を通ったことの控え。sessionStorage は端末の設定によっては触るだけで例外を投げるので、
-// 使えないときは毎回訊く（覚えないだけで、ツール自体は使える）
-function remember(v){
-  try{ return v === undefined ? sessionStorage.getItem('videoTool') : sessionStorage.setItem('videoTool', v); }
-  catch(e){ return null; }
-}
-
-function unlock(){
-  $('gate').classList.remove('open');
-  $('app').hidden = false;
-  render();
-}
-
-$('gateForm').addEventListener('submit', (e)=>{
-  e.preventDefault();
-  const input = $('gateInput');
-  if(digest(input.value.trim()) !== PASS_HASH){
-    input.classList.add('bad');
-    $('gateError').textContent = '合言葉が違います。';
-    return;
-  }
-  remember('1');   // 同じタブのあいだは訊き直さない
-  unlock();
-});
-$('gateInput').addEventListener('input', ()=>{
-  $('gateInput').classList.remove('bad');
-  $('gateError').textContent = '';
-});
 
 // -- 写真1枚ずつの切り出し --------------------------------------------------
 
@@ -683,7 +604,7 @@ $('framePrev').addEventListener('click', ()=> step(-1));
 $('frameNext').addEventListener('click', ()=> step(1));
 // 矢印キーでも送れるようにする。文字を打っている最中や選択欄の操作は邪魔しない
 addEventListener('keydown', e=>{
-  if($('app').hidden || $('resultOverlay').classList.contains('open')) return;
+  if($('resultOverlay').classList.contains('open')) return;
   // closest? としているのは、どこも触っていないときの相手が window や document になり、
   // その2つは要素ではないので closest を持っていないため
   if(e.target.closest?.('input, select, textarea')) return;
@@ -792,25 +713,13 @@ $('resultClose').addEventListener('click', ()=>{
   $('resultVideo').pause();
 });
 
-if(remember() === '1') unlock();
-else $('gateInput').focus();
+render();
 
 // -- 検証（?selftest=1） ---------------------------------------------------
-// 見ただけでは気づけない3つを見る。合言葉の照合と、コマの並びと、切り出す範囲。
+// 見ただけでは気づけない2つを見る。コマの並びと、切り出す範囲。
 if(new URLSearchParams(location.search).get('selftest') === '1'){
   const ok = (cond, msg)=> console[cond ? 'log' : 'error'](`${cond ? 'OK ' : 'NG '} ${msg}`);
   const saved = {items: state.items, sec: state.sec, mode: state.mode};
-
-  // 合言葉。ここに合言葉そのものは書かない（このページはそのまま配信されるため）。
-  // digest() が変わってしまうと PASS_HASH が全部合わなくなるので、答えの分かっている
-  // 入力で固めておく。今の合言葉で本当に通るかは ?selftest=1&pass=... で確かめる。
-  ok(digest('') === '811c9dc501234567' && digest('a') === 'e40c292c0674e74d',
-     'digest() の出す値が変わっていない');
-  ok(/^[0-9a-f]{16}$/.test(PASS_HASH), 'PASS_HASH が digest() と同じ形（16桁の16進）');
-  ok(digest('あいうえお') !== digest('かきくけこ'), '違う合言葉は違う値になる（日本語でも）');
-  ok(digest('abc') !== digest('acb'), '文字の順番が違えば違う値になる');
-  const pass = new URLSearchParams(location.search).get('pass');
-  if(pass !== null) ok(digest(pass) === PASS_HASH, '渡した合言葉で通る');
 
   // コマの並び。マス目は2枚見つかったことにして、画像2枚で組み合わせを見る
   // 本体の cellsOf() と名前がぶつからないよう、こちらは作り物のマス目という名前にする

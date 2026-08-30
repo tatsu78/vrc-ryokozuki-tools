@@ -587,6 +587,17 @@ const LAYOUTS = [
   {id:'p4', count:4, cols:[[3/2, 3/2],[3/2, 3/2]], order:[0,2,1,3]}, // 番号は左上→右上→左下→右下
 ];
 
+// マス目のあいだの溝。横（列と列）と縦（段と段）で別に持つ（2048px 出力での実寸）。
+// 同じ幅（どちらも5px）にすると、4枚のときは横長のマス目が2段に積むぶん、
+// 縦の隙間のほうが広く見える。そこで横を広げて、見た目を逆にしている。
+//
+// 縦は5pxのまま動かさない。縦を詰めて釣り合わせることもできるが、video.html の
+// 「写真1枚ずつ」は隙間の筋を探して分けているので、縮小された画像で先に潰れる。
+// 実際に縦4pxまで詰めると、800pxに縮めた4枚が3枚に割れた（video.html?selftest=1）。
+// 横は逆に、太くしすぎると video.html の MAX_GUTTER（2048²で8px）に掛かって
+// 「筋」とみなされなくなるので、その手前で止める
+const GUTTER = {x:7, y:5};
+
 // 写真の入れ方。マス目の比はレイアウトで決まっているので、切るか余白を出すかの2択。
 const MODES = { cover:'切り抜く', contain:'全体を見せる' };
 
@@ -758,28 +769,28 @@ function fitName(name, font, maxW){
 // -- 寸法計算 --------------------------------------------------------------
 // プレビュー・出力・レイアウト選択アイコンが、すべてこの計算を通る。
 
-// レイアウトのマス目を、与えられた枠に収まる最大サイズで組む。
+// レイアウトのマス目を、与えられた枠に収まる最大サイズで組む。溝は横 gx・縦 gy で別。
 // 1つの列は同じ幅 Wc で、比 a のマス目の高さは Wc/a。列の高さ H が決まれば
-//   Wc * Σ(1/a) + 溝 = H  →  Wc = (H - 溝) / Σ(1/a)
+//   Wc * Σ(1/a) + 縦の溝 = H  →  Wc = (H - 縦の溝) / Σ(1/a)
 // なので列幅は H の一次式になり、塊の幅も H の一次式 W = A*H + B になる。
 // あとは幅と高さのどちらが先に頭打ちになるかを見て H を決めるだけ。
-function blockGeometry(L, areaW, areaH, g){
+function blockGeometry(L, areaW, areaH, gx, gy){
   const ks = L.cols.map(col => 1 / col.reduce((s,a)=> s + 1/a, 0));
   const A = ks.reduce((s,k)=> s + k, 0);
-  const B = g*(L.cols.length-1) - g*L.cols.reduce((s,col,i)=> s + ks[i]*(col.length-1), 0);
+  const B = gx*(L.cols.length-1) - gy*L.cols.reduce((s,col,i)=> s + ks[i]*(col.length-1), 0);
   const H = Math.max(0, Math.min(areaH, (areaW - B)/A));
   const W = A*H + B;
 
   let rects = [], x = 0;
   L.cols.forEach((col, ci)=>{
-    const Wc = (H - g*(col.length-1)) * ks[ci];
+    const Wc = (H - gy*(col.length-1)) * ks[ci];
     let y = 0;
     col.forEach(a=>{
       const h = Wc/a;
       rects.push({x, y, w:Wc, h});
-      y += h + g;
+      y += h + gy;
     });
-    x += Wc + g;
+    x += Wc + gx;
   });
   if(L.order) rects = L.order.map(j => rects[j]);
   return {W, H, rects};
@@ -820,7 +831,8 @@ function metrics(){
   const outerBottom = frameBottom + textBottom; // メモの下から紙の下端まで
   const stampBottom = frameBottom + stampPad;   // 押印の下
   const cardR = Math.round(FRAME.radius*k);
-  const gutter = Math.round(5*k);
+  const gutterX = Math.round(GUTTER.x*k);
+  const gutterY = Math.round(GUTTER.y*k);
   const areaW = W - outer*2;
   const textAreaW = W - outerText - outerStamp;   // 参考値（字の大きさには使わない）
 
@@ -854,8 +866,8 @@ function metrics(){
   // （1枚は幅いっぱいで 1916/1.5、2枚はもっと背を伸ばせる…）、そのままだと同じ紙でも
   // 写真の上端と下端がレイアウトで上下してしまう。いちばん低いものに全部を合わせる。
   // 揃える代わりに、背を伸ばせるレイアウト（2枚・3枚）は写真が小さくなる
-  const blockH = Math.min(photoH, ...LAYOUTS.map(l => blockGeometry(l, areaW, photoH, gutter).H));
-  const geo = blockGeometry(L, areaW, blockH, gutter);
+  const blockH = Math.min(photoH, ...LAYOUTS.map(l => blockGeometry(l, areaW, photoH, gutterX, gutterY).H));
+  const geo = blockGeometry(L, areaW, blockH, gutterX, gutterY);
 
   const x0 = outer + (areaW - geo.W)/2;
   const y0 = contentTop + (photoH - geo.H)/2;
@@ -896,7 +908,7 @@ function metrics(){
           frameTop,frameSide,frameBottom,
           photoTop,photoSide,photoBottom,textTop,textLeft,textRight,textBottom,stampPad,barSide,
           cardR,card,stampArea,stampLeft,photoEnd,
-          gutter,areaW,textAreaW,geo,blockW:geo.W,blockH:geo.H,x0,y0,fit,L,count:L.count,
+          gutterX,gutterY,areaW,textAreaW,geo,blockW:geo.W,blockH:geo.H,x0,y0,fit,L,count:L.count,
           barH,barTextY,avatarD,barFont,textSize,lineH,textW,textH,textX,textY,lines,photoH,perfY,
           perfDot,perfStep,notchR,
           maxLines:TEXT_LINES, cols:TEXT_COLS,
@@ -1567,7 +1579,7 @@ forgetBtn.addEventListener('click', ()=>{
 // レイアウトのアイコンは出力と同じ blockGeometry で描くので、実際の形と必ず一致する。
 function layoutIcon(L){
   const S = 28, g = 2;
-  const geo = blockGeometry(L, S, S, g);
+  const geo = blockGeometry(L, S, S, g, g*GUTTER.y/GUTTER.x);
   const ox = (S - geo.W)/2, oy = (S - geo.H)/2;
   const rects = geo.rects.map(r=>
     `<rect x="${(ox+r.x).toFixed(1)}" y="${(oy+r.y).toFixed(1)}" width="${r.w.toFixed(1)}" height="${r.h.toFixed(1)}" rx="1.5"/>`
@@ -2539,6 +2551,15 @@ function selftest(){
     console.assert(m.textX + m.textW <= m.W - m.outerStamp + eps, `本文が右にはみ出す ${id}`, m);
     console.assert(m.textY + m.textH <= m.H - m.outerBottom + eps, `本文が下にはみ出す ${id}`, m);
     console.assert(m.textY >= m.barH - eps, `本文がバーに重なる ${id}`, m);
+
+    // 4枚のとき、段と段の隙間が列と列の隙間より狭いか。
+    // 同じ幅にすると横長のマス目が2段に積むぶん、縦のほうが広く見えてしまう
+    if(L.id === 'p4'){
+      const tl = cellRect(m, 0), tr = cellRect(m, 1), bl = cellRect(m, 2);
+      console.assert(Math.abs((tr.x - (tl.x + tl.w)) - m.gutterX) < 1, `4枚の列の隙間が指定と違う ${id}`, tr.x - (tl.x + tl.w));
+      console.assert(Math.abs((bl.y - (tl.y + tl.h)) - m.gutterY) < 1, `4枚の段の隙間が指定と違う ${id}`, bl.y - (tl.y + tl.h));
+      console.assert(m.gutterY < m.gutterX, `段の隙間が列の隙間より広い ${id}`, m.gutterY, m.gutterX);
+    }
 
     // マス目の比がレイアウトの指定通りか（写真の向きに影響されないこと）
     m.L.cols.flat().forEach((a, k)=>{

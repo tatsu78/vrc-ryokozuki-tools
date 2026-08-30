@@ -347,6 +347,8 @@
   /* 出来上がりの上に押印を落とす演出。画像と同じ枠に重ねるので、位置は出力と同じ割合で持つ */
   .shot{position:relative;}
   .shot .stamp-drop{position:absolute;border-radius:0;pointer-events:none;will-change:transform;}
+  /* 上の .overlay-card img が display:block を当てるので、hidden だけでは消えない */
+  .shot .stamp-drop[hidden]{display:none;}
   .overlay-card p{color:var(--ui-text);font-size:13px;line-height:1.6;margin:14px 0 4px;}
   .overlay-actions{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;align-items:flex-start;margin-top:14px;}
   .overlay-actions a,.overlay-actions button{
@@ -1806,7 +1808,13 @@ createBtn.addEventListener('click', ()=>{
   const bare = compose(false);     // 押す前（演出の1コマ目）
   const dataUrl = compose();       // 押した後。保存も共有もこちら
   updateShareText();
-  resultImg.src = REDUCED_MOTION ? dataUrl : bare;
+  if(REDUCED_MOTION){
+    resultImg.src = dataUrl;
+  } else {
+    // 枠の高さは絵が出るまで 0。押印は割合で置くので、出てから落とし始める
+    resultImg.addEventListener('load', ()=> playStamp(dataUrl), {once: true});
+    resultImg.src = bare;
+  }
   const name = outName();
   resultDownload.href = dataUrl;
   resultDownload.download = name;
@@ -1815,7 +1823,6 @@ createBtn.addEventListener('click', ()=>{
   // 前の画像でコピーした跡が残っていると、新しい画像の文を写したように見えてしまう
   resetCopyLabel();
   resultOverlay.classList.add('open');
-  if(!REDUCED_MOTION) playStamp(dataUrl);
 });
 
 // 出来上がりの上に押印を落とす。画像は押印を抜いた絵から始めて、演出が終わってから

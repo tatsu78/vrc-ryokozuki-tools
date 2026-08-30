@@ -223,7 +223,6 @@
   /* 本文（左詰め・確保した矩形ちょうど） */
   .band{position:absolute;color:var(--ink);text-align:left;overflow:hidden;}
   .band div{white-space:pre;}
-  .stamp-mark{position:absolute;-webkit-user-drag:none;}
 
   .inputs{margin-top:14px;display:flex;flex-direction:column;gap:8px;}
   .who-row{display:flex;align-items:center;gap:8px;}
@@ -635,8 +634,6 @@ function rollStamp(seed = Date.now()){
   stamp = {seed, deg: -18 + rnd()*21, dx: rnd(), dy: rnd()};
 }
 rollStamp();
-// 押印は作るまで出さない。作成ボタンを押したところで初めて押される
-let stamped = false;
 // アイコン未選択のときにバーへ置く人型。枠の大きさは選択済みのときと同じ
 const AVATAR_BLANK = '<svg viewBox="0 0 24 24" aria-hidden="true">'
   + '<circle cx="12" cy="12" r="12" fill="rgba(255,255,255,0.22)"/>'
@@ -998,18 +995,7 @@ function renderPreview(){
   // 本文
   grid.appendChild(buildBand(m));
 
-  // 押印。まだ押していないあいだは出さない
-  if(stamped){
-    const st = document.createElement('img');
-    st.className = 'stamp-mark';
-    st.src = stampUrl();
-    st.alt = '';
-    st.draggable = false;
-    st.style.left = pw(m, m.stampX - m.stampR); st.style.top = ph(m, m.stampY - m.stampR);
-    st.style.width = pw(m, m.stampR*2); st.style.height = ph(m, m.stampR*2);
-    st.style.transform = `rotate(${stamp.deg}deg)`;
-    grid.appendChild(st);
-  }
+  // 押印はここには出さない。作成ボタンの先の画面で、押す演出とともに出す
 
   // 押印の可動域（?lab のときだけ）。押すたびに位置が振れるので、
   // どこまで動きうるかを見えるようにしておく。回転ぶんは含まない矩形
@@ -1816,8 +1802,6 @@ createBtn.addEventListener('click', ()=>{
   }
   // 押した瞬間の時刻で押し直す。プレビューも同じ絵に描き替えて、出力と食い違わせない
   rollStamp();
-  stamped = true;
-  renderPreview();
   const bare = compose(false);     // 押す前（演出の1コマ目）
   const dataUrl = compose();       // 押した後。保存も共有もこちら
   updateShareText();
@@ -2230,14 +2214,12 @@ function selftest(){
   // 字を打ったときに作り直すのは字のところだけか。写真ごと作り直すと、
   // 打つたびに写真の背景を貼り直すことになり、iPhone では入力が遅れる
   captionInput.value = '';
-  stamped = true;              // 押印は作成後にしか出ないので、出た状態にしてから見る
   renderPreview();
-  const keepCell = grid.querySelector('.cell'), keepStamp = grid.querySelector('.stamp-mark');
-  console.assert(keepStamp, '押印がプレビューに出ていない');
+  const keepCell = grid.querySelector('.cell');
   captionInput.value = 'ひとこと';
   renderText();
-  console.assert(grid.querySelector('.cell') === keepCell && grid.querySelector('.stamp-mark') === keepStamp,
-    '字を打っただけで写真や押印まで作り直している');
+  console.assert(grid.querySelector('.cell') === keepCell,
+    '字を打っただけで写真まで作り直している');
   console.assert([...grid.querySelectorAll('.band div')].map(d=>d.textContent).join('') === 'ひとこと',
     '字を打っても本文に出ていない', grid.querySelector('.band').textContent);
   nameInput.value = 'たびっち';

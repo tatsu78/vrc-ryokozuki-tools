@@ -314,6 +314,11 @@
   .layout-btn.active,.mode-btn.active{
     background:var(--teal);border-color:var(--teal);color:#f1ede1;
   }
+  /* 対応形式。折りたたまずに出すぶん、写真の枠に添う控えめな一行にする */
+  .formats{
+    text-align:center;color:var(--ui-mut);
+    font-size:12px;line-height:1.6;margin:8px 0 0;
+  }
   .controls-label{
     text-align:center;color:var(--ui-mut);
     font-size:11px;letter-spacing:0.08em;margin:18px 0 -4px;
@@ -430,12 +435,12 @@
       <li><b>作成</b>を押すと画像ができます。スマホは<b>共有</b>から送信・保存、PCは<b>ダウンロード</b>で保存できます</li>
     </ol>
     <p class="note">※ PCからXに投稿するときは、<b>メモをコピー</b>でメモとハッシュタグを写して投稿欄に貼れます</p>
-    <p class="note">※ 入れられる写真は <b>JPEG・PNG・WebP・GIF</b> です。iPhoneの <b>HEIC</b> は iPhone・Mac ではそのまま入りますが、Windowsなど対応していない端末では入らないので、JPEGで書き出してから入れてください（できあがる画像は JPEG です）</p>
   </details>
 
   <div class="panel-frame">
     <div class="grid" id="grid"></div>
   </div>
+  <p class="formats">JPEG・PNG・WebP・GIF に対応（HEIC は端末により不可。JPEGで書き出してください）</p>
 
   <div class="inputs">
     <div class="who-row">

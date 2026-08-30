@@ -499,7 +499,7 @@
         <button type="button" id="resultShare" class="primary"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3"/><path d="m8 7 4-4 4 4"/><path d="M5 12v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7"/></svg>共有</button>
         <label id="shareCaptionRow" hidden><input type="checkbox" id="shareCaption" checked>メモも共有する</label>
       </div>
-      <a id="resultDownload" download="yonkoma.jpg">ダウンロード</a>
+      <a id="resultDownload" download="ryokozuki.jpg">ダウンロード</a>
       <button id="resultClose">閉じる</button>
     </div>
     <p class="share-error" id="shareError" role="alert"></p>
@@ -1670,7 +1670,7 @@ document.getElementById('resultClose').addEventListener('click', ()=> resultOver
 // 何枚作っても上書きにならないよう、作成した時刻を末尾に付ける（端末の時計で十分）
 function outName(){
   const d = new Date(), p = n => String(n).padStart(2, '0');
-  return 'yonkoma_' + d.getFullYear() + p(d.getMonth()+1) + p(d.getDate())
+  return 'ryokozuki_' + d.getFullYear() + p(d.getMonth()+1) + p(d.getDate())
     + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds()) + '.jpg';
 }
 // 画像に添える文。送り先がXなら投稿欄に、LINEなどなら本文に入る。
@@ -1705,7 +1705,7 @@ function dataUrlToFile(dataUrl, name){
 const CAN_SHARE_FILES = (()=>{
   try{
     return !!(navigator.canShare && navigator.share
-      && navigator.canShare({files:[new File([new Uint8Array(1)], 'yonkoma.jpg', {type:'image/jpeg'})]}));
+      && navigator.canShare({files:[new File([new Uint8Array(1)], 'ryokozuki.jpg', {type:'image/jpeg'})]}));
   }catch(e){ return false; }
 })();
 
@@ -2344,8 +2344,8 @@ function selftest(){
   console.assert(problems([four[0],four[1],null,null], 'x').length === 0, '2枚レイアウトで後ろの空きが不足扱いになっている');
 
   // 共有まわり：出力の中身がそのままFileに移っているか
-  const probe = dataUrlToFile('data:image/jpeg;base64,' + btoa('yonkoma'), outName());
-  console.assert(/^yonkoma_[0-9]{14}[.]jpg$/.test(probe.name), '出力の名前に日時が付いていない', probe.name);
+  const probe = dataUrlToFile('data:image/jpeg;base64,' + btoa('ryokozuki'), outName());
+  console.assert(/^ryokozuki_[0-9]{14}[.]jpg$/.test(probe.name), '出力の名前に日時が付いていない', probe.name);
   console.assert(probe.type === 'image/jpeg', '共有するFileの種類が違う', probe.type);
   console.assert(probe.size === 7, 'dataURLの中身がFileに移っていない', probe.size);
   // 共有ボタンは、この端末で画像を共有できるときだけ出す

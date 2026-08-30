@@ -1945,10 +1945,10 @@ function drawTopBar(ctx, m){
 }
 
 // canvas には字間の指定が無いので、1文字ずつ置いて詰める。
-// かなは字面が全角の枠より細いので、漢字と同じだけ空けるとそこだけ穴が空いて見える。
-// 隣がかなの所は 1/3 に落とす（「好き写」の き が浮かない）
+// かなは字面が全角の枠より細く（き は左右に 0.15em ずつ引っ込んでいる）、漢字と
+// 同じだけ空けるとそこだけ穴が空いて見える。隣がかなの所は送りを足さない
 const KANA = /[ぁ-ゟァ-ー]/;
-const trackAt = (a, b, tracking)=> (KANA.test(a) || KANA.test(b)) ? tracking/3 : tracking;
+const trackAt = (a, b, tracking)=> (KANA.test(a) || KANA.test(b)) ? 0 : tracking;
 
 // drawTracked と同じ刻みで測った、字間ぶんを含む幅
 function trackedWidth(ctx, text, tracking){

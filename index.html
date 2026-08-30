@@ -344,6 +344,9 @@
      どこまでが画像なのか分からなくなる。カードは操作画面側の色で持つ */
   .overlay-card{background:var(--ui-card);border-radius:8px;padding:16px;max-width:420px;width:100%;text-align:center;}
   .overlay-card img{width:100%;border-radius:4px;display:block;-webkit-touch-callout:default;}
+  /* 出来上がりの上に押印を落とす演出。画像と同じ枠に重ねるので、位置は出力と同じ割合で持つ */
+  .shot{position:relative;}
+  .shot .stamp-drop{position:absolute;border-radius:0;pointer-events:none;will-change:transform;}
   .overlay-card p{color:var(--ui-text);font-size:13px;line-height:1.6;margin:14px 0 4px;}
   .overlay-actions{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;align-items:flex-start;margin-top:14px;}
   .overlay-actions a,.overlay-actions button{
@@ -486,7 +489,10 @@
 
 <div class="overlay" id="resultOverlay">
   <div class="overlay-card">
-    <img id="resultImg" alt="合成した画像">
+    <div class="shot">
+      <img id="resultImg" alt="合成した画像">
+      <img id="stampDrop" class="stamp-drop" alt="" hidden>
+    </div>
     <p id="saveNote" hidden>画像を<b>長押し</b>して「写真に追加」を選ぶと保存できます。</p>
     <div class="overlay-actions">
       <div class="share-group" id="shareGroup" hidden>
@@ -629,6 +635,8 @@ function rollStamp(seed = Date.now()){
   stamp = {seed, deg: -18 + rnd()*21, dx: rnd(), dy: rnd()};
 }
 rollStamp();
+// 押印は作るまで出さない。作成ボタンを押したところで初めて押される
+let stamped = false;
 // アイコン未選択のときにバーへ置く人型。枠の大きさは選択済みのときと同じ
 const AVATAR_BLANK = '<svg viewBox="0 0 24 24" aria-hidden="true">'
   + '<circle cx="12" cy="12" r="12" fill="rgba(255,255,255,0.22)"/>'
@@ -990,16 +998,18 @@ function renderPreview(){
   // 本文
   grid.appendChild(buildBand(m));
 
-  // 押印
-  const st = document.createElement('img');
-  st.className = 'stamp-mark';
-  st.src = stampUrl();
-  st.alt = '';
-  st.draggable = false;
-  st.style.left = pw(m, m.stampX - m.stampR); st.style.top = ph(m, m.stampY - m.stampR);
-  st.style.width = pw(m, m.stampR*2); st.style.height = ph(m, m.stampR*2);
-  st.style.transform = `rotate(${stamp.deg}deg)`;
-  grid.appendChild(st);
+  // 押印。まだ押していないあいだは出さない
+  if(stamped){
+    const st = document.createElement('img');
+    st.className = 'stamp-mark';
+    st.src = stampUrl();
+    st.alt = '';
+    st.draggable = false;
+    st.style.left = pw(m, m.stampX - m.stampR); st.style.top = ph(m, m.stampY - m.stampR);
+    st.style.width = pw(m, m.stampR*2); st.style.height = ph(m, m.stampR*2);
+    st.style.transform = `rotate(${stamp.deg}deg)`;
+    grid.appendChild(st);
+  }
 
   // 押印の可動域（?lab のときだけ）。押すたびに位置が振れるので、
   // どこまで動きうるかを見えるようにしておく。回転ぶんは含まない矩形
@@ -1656,6 +1666,7 @@ function updateStampState(){
 
 const resultOverlay = document.getElementById('resultOverlay');
 const resultImg = document.getElementById('resultImg');
+const stampDrop = document.getElementById('stampDrop');
 const resultDownload = document.getElementById('resultDownload');
 const resultShare = document.getElementById('resultShare');
 const resultCopy = document.getElementById('resultCopy');
@@ -1805,10 +1816,12 @@ createBtn.addEventListener('click', ()=>{
   }
   // 押した瞬間の時刻で押し直す。プレビューも同じ絵に描き替えて、出力と食い違わせない
   rollStamp();
+  stamped = true;
   renderPreview();
-  const dataUrl = compose();
+  const bare = compose(false);     // 押す前（演出の1コマ目）
+  const dataUrl = compose();       // 押した後。保存も共有もこちら
   updateShareText();
-  resultImg.src = dataUrl;
+  resultImg.src = REDUCED_MOTION ? dataUrl : bare;
   const name = outName();
   resultDownload.href = dataUrl;
   resultDownload.download = name;
@@ -1817,9 +1830,42 @@ createBtn.addEventListener('click', ()=>{
   // 前の画像でコピーした跡が残っていると、新しい画像の文を写したように見えてしまう
   resetCopyLabel();
   resultOverlay.classList.add('open');
+  if(!REDUCED_MOTION) playStamp(dataUrl);
 });
 
-function compose(){
+// 出来上がりの上に押印を落とす。画像は押印を抜いた絵から始めて、演出が終わってから
+// 押印入りに差し替える
+const REDUCED_MOTION = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const STAMP_MS = 360;   // 押印が下りてくるまで
+function playStamp(finalUrl){
+  const m = metrics();
+  stampDrop.src = stampUrl();
+  stampDrop.style.left = pw(m, m.stampX - m.stampR); stampDrop.style.top = ph(m, m.stampY - m.stampR);
+  stampDrop.style.width = pw(m, m.stampR*2); stampDrop.style.height = ph(m, m.stampR*2);
+  stampDrop.hidden = false;
+  const turn = `rotate(${stamp.deg}deg)`;
+  const hit = STAMP_MS*0.62;   // 当たる瞬間
+  // 手が下りてきて、当たった瞬間に少し潰れて戻る
+  stampDrop.animate([
+    {transform: `${turn} scale(2.6)`, opacity: 0},
+    {transform: `${turn} scale(1.08)`, opacity: 1, offset: 0.62},
+    {transform: `${turn} scale(0.985)`, offset: 0.78},
+    {transform: `${turn} scale(1)`},
+  ], {duration: STAMP_MS, easing: 'cubic-bezier(.2,.75,.3,1)'});
+  // 当たった衝撃で紙が跳ねる
+  setTimeout(()=> resultImg.animate(
+    [{transform:'translateY(0)'}, {transform:'translateY(4px)'}, {transform:'translateY(0)'}],
+    {duration: 160, easing: 'ease-out'}), hit);
+  // 差し替えは時計で待つ。アニメの finished で待つと、裏に回ったタブでは
+  // アニメが止まったまま解決せず、押印を重ねただけの状態で残ってしまう。
+  // 重ねを外すのは差し替えた絵が出てから。先に外すと一瞬だけ押印が消える
+  setTimeout(()=>{
+    resultImg.addEventListener('load', ()=>{ stampDrop.hidden = true; }, {once: true});
+    resultImg.src = finalUrl;
+  }, STAMP_MS);
+}
+
+function compose(withStamp = true){
   const canvas = document.getElementById('workCanvas');
   const ctx = canvas.getContext('2d');
   const m = metrics();
@@ -1870,12 +1916,15 @@ function compose(){
   ctx.textBaseline = 'middle';
   m.lines.forEach((line, n)=> ctx.fillText(line, m.textX, m.textY + m.lineH*n + m.lineH/2, m.textW));
 
-  // 押印。プレビューと同じ絵を、同じ角度で置く
-  ctx.save();
-  ctx.translate(m.stampX, m.stampY);
-  ctx.rotate(stamp.deg*Math.PI/180);
-  ctx.drawImage(stampImage(), -m.stampR, -m.stampR, m.stampR*2, m.stampR*2);
-  ctx.restore();
+  // 押印。プレビューと同じ絵を、同じ角度で置く。
+  // 押す演出のために、押印だけ抜いた絵も同じ関数から出せるようにしてある
+  if(withStamp){
+    ctx.save();
+    ctx.translate(m.stampX, m.stampY);
+    ctx.rotate(stamp.deg*Math.PI/180);
+    ctx.drawImage(stampImage(), -m.stampR, -m.stampR, m.stampR*2, m.stampR*2);
+    ctx.restore();
+  }
 
   // Xは5MB超を受け付けず、2048²の写真をPNGで出すと簡単に超える。
   // そのうえX側でどのみちJPEG(q85)に再変換されるので、PNGで出す意味がない。
@@ -2178,8 +2227,10 @@ function selftest(){
   // 字を打ったときに作り直すのは字のところだけか。写真ごと作り直すと、
   // 打つたびに写真の背景を貼り直すことになり、iPhone では入力が遅れる
   captionInput.value = '';
+  stamped = true;              // 押印は作成後にしか出ないので、出た状態にしてから見る
   renderPreview();
   const keepCell = grid.querySelector('.cell'), keepStamp = grid.querySelector('.stamp-mark');
+  console.assert(keepStamp, '押印がプレビューに出ていない');
   captionInput.value = 'ひとこと';
   renderText();
   console.assert(grid.querySelector('.cell') === keepCell && grid.querySelector('.stamp-mark') === keepStamp,

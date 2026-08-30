@@ -626,7 +626,7 @@ function rollStamp(seed = Date.now()){
   TODAY = new Date().toLocaleDateString('sv-SE').replace(/-/g, '.');
   const rnd = prng(seed);
   // dx・dy は空きに対する割合。実際に何px動かせるかは metrics が決める
-  stamp = {seed, deg: -18 + rnd()*30, dx: rnd(), dy: rnd()};
+  stamp = {seed, deg: -18 + rnd()*21, dx: rnd(), dy: rnd()};
 }
 rollStamp();
 // アイコン未選択のときにバーへ置く人型。枠の大きさは選択済みのときと同じ

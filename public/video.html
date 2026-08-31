@@ -155,30 +155,11 @@
   #resultShare svg{width:15px;height:15px;flex:none;}
   .share-error{color:#f0a08c;font-size:12px;margin:10px 0 0;}
   .share-error:empty{display:none;}
-
-  /* 前置き。押して進むまで本体は出さない */
-  .intro .overlay-card{max-width:380px;}
-  .intro .overlay-card p:first-child{font-size:15px;margin:4px 0 0;}
-  /* ここだけは「開く」が主で「戻る」が従。overlay-actions の既定（リンクが主）と逆にする */
-  .intro .overlay-actions button{background:var(--teal);border-color:transparent;}
-  .intro .overlay-actions a{background:transparent;color:var(--ui-text);border:1px solid #4a4660;}
 </style>
 </head>
 <body>
 
-<div class="overlay intro open" id="intro">
-  <div class="overlay-card">
-    <p><b>動画作成ツール</b></p>
-    <p>集会のまとめ動画を作るための道具です。「旅行好き写真画像作成ツール」で作った画像を、1本のスライドショー動画にまとめます。</p>
-    <p>作成には<b>動画の長さと同じだけ時間がかかり</b>、そのあいだ画面を開いたままにしておく必要があります。画像はブラウザの中だけで処理され、外部には送信されません。</p>
-    <div class="overlay-actions">
-      <button type="button" id="introEnter">開く</button>
-      <a href="index.html">画像ツールへ戻る</a>
-    </div>
-  </div>
-</div>
-
-<div id="app" hidden>
+<div id="app">
 <header>
   <h1>旅行好き写真<span>動画作成ツール</span></h1>
   <p>「旅行好き写真画像作成ツール」で作った画像を、<br>1本のスライドショー動画にまとめます。<br>データはローカルで処理され、外部に送信されません。</p>
@@ -252,7 +233,6 @@
 // このページの前には Cloudflare Access（Zero Trust）を置いてあり、通れた人だけがここに届きます。
 // 以前ページ側で訊いていた合言葉は、目隠しにしかならない（照合がブラウザの中で終わる）ので
 // 消しました。戻したくなったときのために、README の「動画作成ツール」に取り出し方を書いてあります。
-// かわりに置いてある前置き（#intro）は関所ではありません。下の「前置き」を参照。
 
 // 出力サイズ。16:9のフルHD
 const OUT = {w:1920, h:1080};
@@ -624,7 +604,7 @@ $('framePrev').addEventListener('click', ()=> step(-1));
 $('frameNext').addEventListener('click', ()=> step(1));
 // 矢印キーでも送れるようにする。文字を打っている最中や選択欄の操作は邪魔しない
 addEventListener('keydown', e=>{
-  if($('app').hidden || $('resultOverlay').classList.contains('open')) return;
+  if($('resultOverlay').classList.contains('open')) return;
   // closest? としているのは、どこも触っていないときの相手が window や document になり、
   // その2つは要素ではないので closest を持っていないため
   if(e.target.closest?.('input, select, textarea')) return;
@@ -733,31 +713,13 @@ $('resultClose').addEventListener('click', ()=>{
   $('resultVideo').pause();
 });
 
-// -- 前置き ----------------------------------------------------------------
-
-// 認証は手前の Cloudflare Access が済ませているので、これは関所ではなく1クッションです。
-// フッターの著作権表示から来た人が、押した覚えのないまま道具の画面に立たないように、
-// そして「作成には動画の長さと同じだけ待つ」を、待たされる前に一度読んでもらうために置きます。
-// 通ったことは控えません。控えると2回目から出なくなり、クッションの意味がなくなるためです
-// （読み込み直すと画像も設定も消えるので、押し直しの手間はそのぶんだけです）。
-function enter(){
-  $('intro').classList.remove('open');
-  $('app').hidden = false;
-  render();
-}
-$('introEnter').addEventListener('click', enter);
-$('introEnter').focus();   // Enter や Space でもそのまま進める
+render();
 
 // -- 検証（?selftest=1） ---------------------------------------------------
-// 見ただけでは気づけない3つを見る。前置きの入り口と、コマの並びと、切り出す範囲。
+// 見ただけでは気づけない2つを見る。コマの並びと、切り出す範囲。
 if(new URLSearchParams(location.search).get('selftest') === '1'){
   const ok = (cond, msg)=> console[cond ? 'log' : 'error'](`${cond ? 'OK ' : 'NG '} ${msg}`);
   const saved = {items: state.items, sec: state.sec, mode: state.mode};
-
-  // 前置き。この検証は「開く」を押す前に走るので、閉じている側が見える
-  ok($('intro').classList.contains('open') && $('app').hidden,
-     '前置きが出ていて、本体はまだ出ていない');
-  ok(typeof enter === 'function' && $('introEnter'), '「開く」の受け口がある');
 
   // コマの並び。マス目は2枚見つかったことにして、画像2枚で組み合わせを見る
   // 本体の cellsOf() と名前がぶつからないよう、こちらは作り物のマス目という名前にする

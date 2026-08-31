@@ -348,7 +348,7 @@
   .grid.show-missing .cell:not(.has-img){outline-color:var(--stamp);outline-width:2px;}
   footer{margin-top:40px;color:#5c5848;font-size:11px;text-align:center;max-width:480px;line-height:1.6;}
   footer small{display:block;margin-top:8px;font-size:inherit;}
-  /* 動画作成ツールへの入り口。手前の Cloudflare Access で閉じてあるので、見た目は普通の著作権表示のまま */
+  /* 動画作成ツールへの入り口。押すと行くかどうかを訊くので、見た目は普通の著作権表示のまま */
   footer small a{color:inherit;text-decoration:none;}
   input[type=file]{display:none;}
 
@@ -481,12 +481,23 @@
 
 <footer>
   出力は2048×2048のJPEG。名前とアイコンはこの端末にだけ保存されます。
-  <small><a href="video.html">© 2026 VRC旅行好き集会</a></small>
+  <small><a href="video.html" id="videoLink">© 2026 VRC旅行好き集会</a></small>
 </footer>
 
 <input type="file" id="fileInput" accept="image/*" multiple>
 <input type="file" id="avatarInput" accept="image/*">
 <canvas id="workCanvas" style="display:none"></canvas>
+
+<!-- 動画作成ツールへ行く前の1クッション。中身は「進むか、戻るか」だけ -->
+<div class="overlay" id="videoOverlay">
+  <div class="overlay-card">
+    <p>認証画面に進みますか？</p>
+    <div class="overlay-actions">
+      <a href="video.html" id="videoGo" class="ghost">進む</a>
+      <button type="button" id="videoBack" class="primary">戻る</button>
+    </div>
+  </div>
+</div>
 
 <div class="overlay" id="cropOverlay">
   <div class="crop-stage" id="cropStage">
@@ -2220,6 +2231,29 @@ function buildLab(){
   showLabInfo();
 }
 
+// -- 動画作成ツールへの入り口 ----------------------------------------------
+
+// フッターの著作権表示が video.html へのリンクになっている。その手前には Cloudflare
+// Access が掛かっていて、押すと集会のツールとは似ても似つかない認証画面がいきなり出る。
+// 著作権表示のつもりで押した人がそこに放り出されないよう、行くかどうかを一度だけ訊く。
+// 主役は「戻る」側。ここへ来る人の多くは、行くつもりで押していないため。
+//
+// リンクは href を持ったまま残してある。JSが動かない端末では、この確認が出ないかわりに
+// ふつうのリンクとして video.html へ移動する（行けなくなるよりは通したほうがいい）。
+const videoLink = document.getElementById('videoLink');
+const videoOverlay = document.getElementById('videoOverlay');
+const videoBack = document.getElementById('videoBack');
+const videoGo = document.getElementById('videoGo');
+videoLink.addEventListener('click', e=>{
+  // 別のタブや窓で開こうとしている人は、そのまま行かせる（中クリックはそもそも
+  // click ではなく auxclick なので、ここに来ずに素通りする）
+  if(e.metaKey || e.ctrlKey || e.shiftKey) return;
+  e.preventDefault();
+  videoOverlay.classList.add('open');
+  videoBack.focus();   // 主役に焦点を当てる。Enter を叩けば戻る側になる
+});
+videoBack.addEventListener('click', ()=> videoOverlay.classList.remove('open'));
+
 // -- self check: ?selftest=1 を付けて開くと寸法の整合をコンソールで検証する --
 if(new URLSearchParams(location.search).has('selftest')) selftest();
 
@@ -2623,6 +2657,19 @@ function selftest(){
   Object.assign(state, save);
   [captionInput.value, nameInput.value, xidInput.value] = keep;
   renderControls(); renderPreview(); updateCounter();
+  // 動画作成ツールの入り口。押しても、確かめる画面を挟むまでは移動しない
+  console.assert(videoGo.getAttribute('href') === 'video.html',
+    '「進む」の行き先が video.html でない', videoGo.getAttribute('href'));
+  console.assert(videoLink.getAttribute('href') === 'video.html',
+    'JSが動かないときの逃げ道（リンクの href）が無い');
+  videoLink.click();
+  console.assert(videoOverlay.classList.contains('open'),
+    '入り口を押しても、確かめる画面が出ない');
+  console.assert(document.activeElement === videoBack,
+    '確かめる画面で「戻る」に焦点が当たっていない', document.activeElement);
+  videoBack.click();
+  console.assert(!videoOverlay.classList.contains('open'), '「戻る」で閉じない');
+
   console.log('selftest done');
 }
 </script>

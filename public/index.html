@@ -731,23 +731,46 @@ const clampUnits = (s, maxUnits)=>{
   return out;
 };
 
-// 文字数で折り返す。日本語は単語境界が無いので1文字ずつ積む。
+// 行頭に置けない字（、。」など）と、行末に置けない字（「（など）。メモ欄の折り返しと
+// 画像の折り返しを一致させたいので、並びは決め打ちではなく Chrome の line-break:auto を
+// 実測して写した。小書き仮名（っゃ）と長音（ー）はブラウザが行頭を許すので入れていない
+const NO_START = '、。，．・：；！？‼⁉”’」』）］｝〉》】〕｠〟ゝゞ々‐〜%‰℃°,.:;!?)]}»';
+const NO_END   = '「『（［｛〈《【〔〖“‘￥＄$([{«';
+// 半角の英数字は語の途中で割らない（ブラウザと同じ。2025 が 20 と 25 に分かれない）。
+// 1行に入りきらない長い語だけは、ブラウザと同じく途中で割る
+const WORDCH = /[0-9A-Za-z]/;
+
+// 文字数で折り返す。日本語は単語境界が無いので1文字ずつ積み、位置は上の禁則だけで直す。
 // 半角は幅が一定でないので（W と i では倍以上違う）実測幅でも頭打ちにして、
 // 文字数だけ合っていて紙からはみ出す、という事故を防ぐ。
 function wrapText(text, maxUnits, maxLines, font, maxW){
   mctx.font = font;
   const lines = [];
   for(const para of text.split('\n')){
-    let line = '', units = 0;
-    for(const ch of para){
-      const u = charUnits(ch);
-      if(line && (units + u > maxUnits || mctx.measureText(line + ch).width > maxW)){
-        lines.push(line);
-        if(lines.length >= maxLines) return lines;
-        line = ch; units = u;
-      } else { line += ch; units += u; }
+    const cs = [...para];
+    let start = 0;
+    for(;;){
+      // まずは入るところまで積む
+      let end = start, units = 0, line = '';
+      while(end < cs.length){
+        const ch = cs[end], u = charUnits(ch);
+        if(end > start && (units + u > maxUnits || mctx.measureText(line + ch).width > maxW)) break;
+        line += ch; units += u; end++;
+      }
+      if(end >= cs.length){ lines.push(line); break; }
+      // 語の途中で切れるなら語の頭まで戻す。戻すと空行になる（＝1行より長い語）ときは戻さない
+      let cut = end;
+      if(WORDCH.test(cs[cut]) && WORDCH.test(cs[cut-1])){
+        let b = cut;
+        while(b > start && WORDCH.test(cs[b-1])) b--;
+        if(b > start) cut = b;
+      }
+      // 行頭に置けない字が来る／行末に置けない字で終わるなら、1字ずつ次の行に下ろす
+      while(cut > start + 1 && (NO_START.includes(cs[cut]) || NO_END.includes(cs[cut-1]))) cut--;
+      lines.push(cs.slice(start, cut).join(''));
+      if(lines.length >= maxLines) return lines;
+      start = cut;
     }
-    lines.push(line);
     if(lines.length >= maxLines) return lines;
   }
   while(lines.length && !lines[lines.length-1]) lines.pop();
@@ -928,7 +951,7 @@ function metrics(){
           photoTop,photoSide,photoBottom,textTop,textLeft,textRight,textBottom,stampPad,barSide,
           cardR,card,stampArea,stampLeft,photoEnd,
           gutterX,gutterY,areaW,textAreaW,geo,blockW:geo.W,blockH:geo.H,x0,y0,fit,L,count:L.count,
-          barH,barTextY,avatarD,barFont,textSize,lineH,textW,textH,textX,textY,lines,photoH,perfY,
+          barH,barTextY,avatarD,barFont,textSize,lineH,textW,textH,textX,textY,lines,text,photoH,perfY,
           perfDot,perfStep,notchR,
           maxLines:TEXT_LINES, cols:TEXT_COLS,
           stampR, stampX: W - outerStamp - stampR - slideX, stampY: H - stampBottom - stampR - slideY,
@@ -1718,10 +1741,19 @@ function outName(){
     + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds()) + '.jpg';
 }
 // 画像に添える文。送り先がXなら投稿欄に、LINEなどなら本文に入る。
-// 名前は上のバーで読めるので渡さない。メモは画像に焼いた行をそのまま渡すので、
-// 折り返しも5行で切った結果も画像と一致し、長さもXの上限に収まる（TEXT_COLS の注記）。
-function buildShareText(lines){
-  const body = lines.join('\n').trim();
+// 名前は上のバーで読めるので渡さない。メモは画像に焼いた行を渡すが、枠の幅で折り返しただけの
+// 改行は外して段落に戻す（そのまま渡すと、Xの細い画面で二重に折り返ってとても読みにくくなる）。
+// 自分で入れた改行は残り、5行で切った結果も長さの上限も画像と一致する（TEXT_COLS の注記）。
+function buildShareText({lines, text}){
+  const paras = [];
+  let i = 0;
+  for(const para of text.split('\n')){
+    if(i >= lines.length) break;           // 5行で切られて、その先の段落は画像に無い
+    let s = lines[i++];
+    while(i < lines.length && s.length < para.length) s += lines[i++];
+    paras.push(s);
+  }
+  const body = paras.join('\n').trim();
   return body ? body + '\n' + BRAND : BRAND;
 }
 // 作成のたびに、そのとき画像に焼いた本文から作り直す。
@@ -1729,7 +1761,7 @@ function buildShareText(lines){
 // 共有そのものが使えない端末では、囲いごと出ないので気にしなくていい。
 let shareText = BRAND;
 function updateShareText(){
-  shareText = buildShareText(metrics().lines);
+  shareText = buildShareText(metrics());
   shareCaptionRow.hidden = shareText === BRAND;
 }
 
@@ -2470,24 +2502,66 @@ function selftest(){
   console.assert(callout === undefined || callout === 'default',
     '画像の長押しメニューが止まっている（iOSで保存できなくなる）', callout);
 
-  // 共有の文：画像に焼いた本文と同じで、Xの上限に収まるか。
+  // 折り返し：メモ欄（ブラウザの折り返し）と画像（wrapText）の行が同じか。
+  // 入力欄と同じ字・同じ幅の箱を裏に作り、1文字ずつ上端を見て見た目の行を拾う
+  const visualLines = text =>{
+    const cs = getComputedStyle(captionInput);
+    const box = document.createElement('div');
+    for(const k of ['fontFamily','fontSize','fontWeight','lineHeight','letterSpacing','wordSpacing',
+                     'wordBreak','overflowWrap','lineBreak'])
+      box.style[k] = cs[k];
+    box.style.cssText += ';white-space:pre-wrap;position:absolute;visibility:hidden;left:-9999px;'
+      + 'width:' + (captionInput.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)) + 'px';
+    box.textContent = text;
+    document.body.appendChild(box);
+    const node = box.firstChild, range = document.createRange(), out = [];
+    let line = '', top = null;
+    for(let i = 0; i < text.length; i++){
+      range.setStart(node, i); range.setEnd(node, i + 1);
+      const t = Math.round(range.getBoundingClientRect().top);
+      if(top === null) top = t;
+      if(t !== top){ out.push(line); line = ''; top = t; }
+      line += text[i];
+    }
+    out.push(line); box.remove(); return out;
+  };
+  // ズレていた実例をそのまま残す：半角数字・英単語・行頭禁則・行末禁則
+  for(const t of ['去年の夏にヴェネツィア、フィレンツェ、ローマにいきました。2025年は25年に一度の聖年らしく、'
+                  + 'サン・ピエトロ大聖堂の普段は空いてないドアが空いてました。',
+                  'あ'.repeat(28) + '12345' + 'い'.repeat(10),
+                  'あ'.repeat(28) + 'Venezia' + 'い'.repeat(10),
+                  'あ'.repeat(30) + '、' + 'い'.repeat(10),
+                  'あ'.repeat(29) + '「' + 'い'.repeat(10),
+                  'あ'.repeat(60)]){
+    captionInput.value = t;
+    console.assert(JSON.stringify(metrics().lines) === JSON.stringify(visualLines(t)),
+      'メモ欄と画像で折り返す位置が違う', visualLines(t), metrics().lines);
+  }
+
+  // 共有の文：画像に焼いた本文と同じで、Xの上限に収まるか（折り返しの改行だけは外れる）。
   // Xは 0x10FF までを1、それ以外を2として数えて280まで（細かい例外は多めに見積もる側に倒す）
   const xWeight = s => [...s].reduce((n,ch)=> n + (ch.codePointAt(0) <= 0x10ff ? 1 : 2), 0);
   captionInput.value = '';
   updateShareText();
   console.assert(shareCaptionRow.hidden, 'メモが無いのに「メモも共有する」が出ている');
-  console.assert(buildShareText(metrics().lines) === BRAND,
-    'メモが空なのに共有の文がハッシュタグだけになっていない', buildShareText(metrics().lines));
+  console.assert(buildShareText(metrics()) === BRAND,
+    'メモが空なのに共有の文がハッシュタグだけになっていない', buildShareText(metrics()));
   for(const [label, filler] of [['全角', 'あ'.repeat(TEXT_CAPACITY)], ['半角', 'a'.repeat(TEXT_CAPACITY*2)],
                                 ['全角・枠いっぱい', 'あ'.repeat(TEXT_COLS*TEXT_LINES)]]){
     captionInput.value = filler;
-    const st = buildShareText(metrics().lines);
+    const st = buildShareText(metrics());
     console.assert(st.startsWith(filler[0]), `${label}で埋めたメモが共有の文に入っていない`, st);
     console.assert(st.endsWith(BRAND), `${label}のとき共有の文にハッシュタグが付いていない`, st);
-    console.assert(st.split('\n').slice(0,-1).join('\n') === metrics().lines.join('\n'),
+    console.assert(st.split('\n').slice(0,-1).join('\n') === metrics().lines.join(''),
       `${label}のとき共有の文が画像の本文と食い違う`, st);
+    console.assert(!st.slice(0, -BRAND.length-1).includes('\n'),
+      `${label}のとき、枠で折り返しただけの改行が共有の文に残っている`, st);
     console.assert(xWeight(st) <= 280, `${label}で埋めるとXの上限を超える`, xWeight(st));
   }
+  // 自分で入れた改行は残す。折り返しの改行だけ外すので、行数は段落の数と揃う
+  captionInput.value = 'いち\nに\nさん';
+  console.assert(buildShareText(metrics()) === 'いち\nに\nさん\n' + BRAND,
+    '自分で入れた改行が共有の文で保たれていない', buildShareText(metrics()));
   // メモがあれば選択を出す。共有ごと出ない端末では囲いの方で消えている
   captionInput.value = 'テスト';
   updateShareText();

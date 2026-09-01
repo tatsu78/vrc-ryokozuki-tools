@@ -273,6 +273,9 @@
   }
   .avatar-btn.has-img{border-style:solid;border-color:var(--teal);}
   .avatar-btn.has-img svg{display:none;}
+  /* 記号だけでは「押せる」と伝わらないので、言葉でも添える */
+  .avatar-field{flex:none;display:flex;flex-direction:column;align-items:center;gap:5px;}
+  .avatar-field small{font-size:10px;line-height:1;color:var(--ui-mut);}
 
   /* ＠は入力欄の外に出して、打たなくてよいことを見せる */
   .id-field{
@@ -446,7 +449,10 @@
 
   <div class="inputs">
     <div class="who-row">
-      <button type="button" id="avatarBtn" class="avatar-btn" title="アイコンを選ぶ（任意）" aria-label="アイコンを選ぶ（任意）"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.2" r="4.2"/><path d="M3.6 22a8.4 8.4 0 0 1 16.8 0z"/></svg></button>
+      <span class="avatar-field">
+        <button type="button" id="avatarBtn" class="avatar-btn" title="アイコンを選ぶ（任意）" aria-label="アイコンを選ぶ（任意）"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.2" r="4.2"/><path d="M3.6 22a8.4 8.4 0 0 1 16.8 0z"/></svg></button>
+        <small aria-hidden="true">アイコン</small>
+      </span>
       <input id="nameInput" type="text" maxlength="40" placeholder="名前（必須）">
       <div class="id-field">
         <span aria-hidden="true">@</span>

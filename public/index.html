@@ -308,13 +308,13 @@
   }
   .layout-btn svg{fill:currentColor;display:block;}
   .layout-btn small{font-size:11px;opacity:0.8;}
-  .layout-btn,.mode-btn{
+  .layout-btn,.mode-btn,.sheet-btn{
     background:var(--ui-card);color:var(--ui-text);
     border:1px solid var(--ui-line);border-radius:20px;
     padding:8px 16px;
     font-family:'Zen Kaku Gothic New',sans-serif;font-size:13px;cursor:pointer;
   }
-  .layout-btn.active,.mode-btn.active{
+  .layout-btn.active,.mode-btn.active,.sheet-btn.active{
     background:var(--teal);border-color:var(--teal);color:#f1ede1;
   }
   /* 対応形式。折りたたまずに出すぶん、写真の枠に添う控えめな一行にする */
@@ -326,6 +326,13 @@
     text-align:center;color:var(--ui-mut);
     font-size:11px;letter-spacing:0.08em;margin:18px 0 -4px;
   }
+  /* 作る画像の切り替え。プレビューより上に置く（ここから下にあるものはすべて、
+     選ばれている組のもの、という並びにするため） */
+  .sheet-label{margin-top:0;}
+  .sheet-row{margin:8px 0 12px;}
+  .sheet-btn{min-width:60px;}
+  /* 組を減らす操作は目立たせない。.forget-btn の見た目を借りて、中央に置くところだけ変える */
+  .sheet-drop:not([hidden]){margin:0 auto 10px;}
 
   .stamp-btn{
     margin:28px auto 0;
@@ -438,9 +445,16 @@
       <li>写真の右下のボタンでトリミング、右上の <b>✕</b> で削除できます</li>
       <li>名前を入れます（必須）。メモは推奨、アイコン・X の ID は任意です</li>
       <li><b>作成</b>を押すと画像ができます。スマホは<b>共有</b>から送信・保存、PCは<b>ダウンロード</b>で保存できます</li>
+      <li>写真が4枚に収まらないときは、いちばん上の <b>＋</b> で作る画像を増やせます。名前とアイコンは共通で、写真とメモは画像ごとに入れます（<b>作成</b>はいま見ている画像だけを作ります）</li>
     </ol>
     <p class="note">※ PCからXに投稿するときは、<b>メモをコピー</b>でメモとハッシュタグを写して投稿欄に貼れます</p>
   </details>
+
+  <!-- 1組＝出力画像1枚ぶんの写真。4枚に収まらないときは組を足して、同じ名前・アイコンのまま
+       2枚目を作る。組ごとに持つのは 写真・トリミング・レイアウト・メモ -->
+  <p class="controls-label sheet-label">作る画像</p>
+  <div class="controls sheet-row" id="sheetRow"></div>
+  <button type="button" id="dropSheetBtn" class="forget-btn sheet-drop" hidden></button>
 
   <div class="panel-frame">
     <div class="grid" id="grid"></div>
@@ -694,6 +708,8 @@ const avatarBtn = document.getElementById('avatarBtn');
 const forgetBtn = document.getElementById('forgetBtn');
 const createBtn = document.getElementById('createBtn');
 const layoutRow = document.getElementById('layoutRow');
+const sheetRow = document.getElementById('sheetRow');
+const dropSheetBtn = document.getElementById('dropSheetBtn');
 const counter = document.getElementById('counter');
 const hint = document.querySelector('.hint');
 let activeSlot = null;
@@ -1646,7 +1662,80 @@ function layoutIcon(L){
   return `<svg viewBox="0 0 ${S} ${S}" width="28" height="28" aria-hidden="true">${rects}</svg>`;
 }
 
+// -- 作る画像（組）--------------------------------------------------------
+// 写真が4枚に収まらないときは、投稿する画像そのものを増やす。1組＝画像1枚ぶんの写真で、
+// いま編集している組は state に置いたままにし、切り替えるときだけ控えと入れ替える。
+// こうすると写真を読む側（プレビュー・トリミング・compose）は何も変わらない。
+// 組ごとに持つのは 写真・トリミング・レイアウト・メモ。名前・XのID・アイコン・写真の入れ方は
+// 全部の組で共通なので、2枚目を作るために打ち直す必要がない
+const MAX_SHEETS = 4;      // Xの1投稿に載る画像の上限
+// 各組の控え。いま見ている組のぶんは中身が state に居るので、ここの値は古い
+const sheets = [null];
+let sheetIndex = 0;
+
+const blankPhotos = ()=>({
+  images: [null,null,null,null],
+  focal: [0,0,0,0].map(()=>({x:0.5, y:0.5})),
+  zoom: [1,1,1,1],
+});
+const snapSheet = ()=>({
+  layout: state.layout, caption: captionInput.value,
+  images: state.images.slice(),
+  focal: state.focal.map(f=>({...f})),
+  zoom: state.zoom.slice(),
+});
+// 控えを state に載せる。写真の配列はそのまま渡す（次に離れるときに写し直される）
+function loadSheet(i){
+  sheetIndex = i;
+  const s = sheets[i];
+  state.layout = s.layout;
+  state.images = s.images; state.focal = s.focal; state.zoom = s.zoom;
+  captionInput.value = s.caption;
+  renderControls(); renderPreview(); updateCounter();
+}
+function openSheet(i){
+  sheets[sheetIndex] = snapSheet();
+  loadSheet(i);
+}
+function addSheet(){
+  // レイアウトとメモは今の組から写して始める。同じ文で通すならそのまま、変えるなら
+  // 消して打てばいい（「共通にするか組ごとにするか」を選ばせずに済む）
+  sheets.push({layout: state.layout, caption: captionInput.value, ...blankPhotos()});
+  openSheet(sheets.length - 1);
+}
+function dropSheet(){
+  // 写真が入っている組は、押し間違いで4枚まとめて消えるので一度訊く
+  if(state.images.some(Boolean)
+     && !confirm(`${sheetIndex+1}枚目の写真をすべて外します。よろしいですか？`)) return;
+  state.images.forEach(releaseImage);
+  sheets.splice(sheetIndex, 1);
+  loadSheet(0);            // 番号の詰め直しを考えずに済むよう、いつも先頭へ戻る
+}
+function renderSheets(){
+  sheetRow.innerHTML = '';
+  sheets.forEach((_, i)=>{
+    const b = document.createElement('button');
+    b.className = 'sheet-btn' + (i === sheetIndex ? ' active' : '');
+    b.textContent = `${i+1}枚目`;
+    b.addEventListener('click', ()=>{ if(i !== sheetIndex) openSheet(i); });
+    sheetRow.appendChild(b);
+  });
+  if(sheets.length < MAX_SHEETS){
+    const add = document.createElement('button');
+    add.className = 'sheet-btn';
+    add.textContent = '＋';
+    add.title = '作る画像を増やす';
+    add.setAttribute('aria-label', '作る画像を増やす');
+    add.addEventListener('click', addSheet);
+    sheetRow.appendChild(add);
+  }
+  dropSheetBtn.hidden = sheets.length < 2;
+  dropSheetBtn.textContent = `${sheetIndex+1}枚目をやめる`;
+}
+dropSheetBtn.addEventListener('click', dropSheet);
+
 function renderControls(){
+  renderSheets();
   layoutRow.innerHTML = '';
   LAYOUTS.forEach(L=>{
     const b = document.createElement('button');
@@ -1751,11 +1840,15 @@ const shareGroup = document.getElementById('shareGroup');
 document.getElementById('resultClose').addEventListener('click', ()=> resultOverlay.classList.remove('open'));
 
 // ダウンロードでも共有でも同じ名前で渡す
-// 何枚作っても上書きにならないよう、作成した時刻を末尾に付ける（端末の時計で十分）
+// 何枚作っても上書きにならないよう、作成した時刻を末尾に付ける（端末の時計で十分）。
+// 組が2つ以上あるときは、そのあとに組の番号も付ける。作った順と投稿の順は別物なので
+// （2枚目を先に作り直すこともある）、時刻だけだと並べ直したときに入れ替わる。
+// Xに添付する順番は添付する人が決めるものなので、名前で見分けが付けば足りる
 function outName(){
   const d = new Date(), p = n => String(n).padStart(2, '0');
   return 'ryokozuki_' + d.getFullYear() + p(d.getMonth()+1) + p(d.getDate())
-    + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds()) + '.jpg';
+    + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds())
+    + (sheets.length > 1 ? '_' + (sheetIndex + 1) : '') + '.jpg';
 }
 // 画像に添える文。送り先がXなら投稿欄に、LINEなどなら本文に入る。
 // 名前は上のバーで読めるので渡さない。メモは画像に焼いた行を渡すが、枠の幅で折り返しただけの
@@ -2768,6 +2861,45 @@ function selftest(){
   console.assert(shrunk.length < 120*1024, 'アイコンが重すぎる', shrunk.length);
   if(stored === null) localStorage.removeItem(PROFILE_KEY); else localStorage.setItem(PROFILE_KEY, stored);
   updateForget();
+  // 作る画像（組）。切り替えても写真とメモが残り、＋ は今の組から写して始まること
+  {
+    const sheetSave = sheets.slice(), idxSave = sheetIndex;
+    sheets.length = 1; sheetIndex = 0;
+    Object.assign(state, blankPhotos());
+    state.layout = 'p2';
+    const a = fake(3000,2000), b = fake(2000,3000);
+    state.images[0] = a; state.images[1] = b;
+    captionInput.value = 'いちまいめ';
+    addSheet();
+    console.assert(sheets.length === 2 && sheetIndex === 1, '＋ で組が増えない', sheets.length, sheetIndex);
+    console.assert(state.layout === 'p2' && captionInput.value === 'いちまいめ',
+      '＋ で始めた組にレイアウトとメモが写っていない', state.layout, captionInput.value);
+    console.assert(!state.images.some(Boolean), '＋ で始めた組に前の組の写真が残っている');
+    state.images[0] = fake(2400,1800); state.zoom[0] = 2;
+    captionInput.value = 'にまいめ';
+    openSheet(0);
+    console.assert(state.images[0] === a && state.images[1] === b && captionInput.value === 'いちまいめ',
+      '1枚目に戻ると写真かメモが失われる');
+    console.assert(state.zoom[0] === 1, '2枚目のトリミングが1枚目に混ざっている', state.zoom[0]);
+    openSheet(1);
+    console.assert(state.images[0] !== a && state.zoom[0] === 2 && captionInput.value === 'にまいめ',
+      '2枚目に戻ると写真かメモが失われる');
+    // 組が2つ以上あるときは、出力の名前で何枚目か分かること（1つだけなら付けない）
+    console.assert(/^ryokozuki_[0-9]{14}_2[.]jpg$/.test(outName()),
+      '2枚目なのに出力の名前に組の番号が付かない', outName());
+    // 上限まで増やすと ＋ が消えること（Xの1投稿に載る枚数）
+    addSheet(); addSheet();
+    console.assert(sheets.length === MAX_SHEETS && sheetRow.children.length === MAX_SHEETS,
+      `${MAX_SHEETS}組まで増やしても ＋ が消えない`, sheets.length, sheetRow.children.length);
+    // やめると組が減り、先頭に戻ること（写真が無い組なので確認は出ない）
+    dropSheet();
+    console.assert(sheets.length === MAX_SHEETS - 1 && sheetIndex === 0,
+      '組をやめても減らない', sheets.length, sheetIndex);
+    console.assert(state.images[0] === a && captionInput.value === 'いちまいめ',
+      'やめたあとに戻る先が1枚目でない');
+    sheets.length = 0; sheets.push(...sheetSave); sheetIndex = idxSave;
+  }
+
   Object.assign(state, save);
   [captionInput.value, nameInput.value, xidInput.value] = keep;
   if(keepAvatar) setAvatar(keepAvatar);   // 試しに入れたアイコンを、元のものへ戻す

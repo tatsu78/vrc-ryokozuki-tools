@@ -171,7 +171,7 @@
     <ol>
       <li>画像を追加します。まとめて選べます（ドラッグ&amp;ドロップも可）</li>
       <li><b>▲▼</b> で順番を入れ替え、<b>✕</b> で外せます</li>
-      <li>1枚あたりの秒数と、写真の見せ方を選びます。<b>全体と1枚ずつ</b>を選ぶと、画像の全体を映したあと、その画像に入っている写真を1枚ずつ大きく映します</li>
+      <li>1枚あたりの秒数と、写真の見せ方を選びます。<b>全体と1枚ずつ</b>を選ぶと、画像の全体を映したあと、その画像に入っている写真を1枚ずつ大きく映します。最後にもう一度全体を映したいときは<b>全体→1枚ずつ→全体</b>を選びます</li>
       <li>写真の枚数は自動で読み取ります（一覧に出ます）。合っていなければ、その行で<b>レイアウトを選び直せます</b>。Xから保存し直した画像など、小さく縮んだものは読み取れないことがあります</li>
       <li><b>作成</b>を押すと録画が始まります。<b>動画の長さと同じだけ時間がかかるので、この画面を開いたまま待ってください</b></li>
       <li>できあがったら<b>共有</b>か<b>ダウンロード</b>で保存します</li>
@@ -287,6 +287,7 @@ const cellsOf = it => it.layout ? layoutCells(it.layout) : it.cells;
 const MODES = [
   {id:'whole',       label:'画像の全体'},
   {id:'whole+cells', label:'全体と1枚ずつ'},
+  {id:'whole+cells+whole', label:'全体→1枚ずつ→全体'},
 ];
 const SECONDS = [1, 2, 3];
 
@@ -752,6 +753,12 @@ if(new URLSearchParams(location.search).get('selftest') === '1'){
   ok(is(s[0], A, WHOLE) && is(s[1], A, state.items[0].cells[0]) && is(s[2], A, state.items[0].cells[1]),
      '全体と1枚ずつ：A全体→A写真1→A写真2の順');
   ok(is(s[3], B, WHOLE), '全体と1枚ずつ：4コマ目からB');
+
+  state.mode = 'whole+cells+whole';
+  s = slides();
+  ok(s.length === 8, '全体→1枚ずつ→全体：1枚につき 全体＋マス目の数＋全体');
+  ok(is(s[0], A, WHOLE) && is(s[3], A, WHOLE) && is(s[4], B, WHOLE),
+     '全体→1枚ずつ→全体：A全体→A写真1→A写真2→A全体→B全体の順');
 
   // マス目が見つからなかった画像は、帯まるごとに読み替えて出す（コマが消えない）
   state.items = [{img:A, url:'', name:'A', cells:[], layout:null}];

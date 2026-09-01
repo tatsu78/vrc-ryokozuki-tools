@@ -1554,12 +1554,7 @@ avatarInput.addEventListener('change', e=>{
   reader.onload = ev=>{
     const img = new Image();
     img.onload = ()=>{
-      // 出力に入るアイコンは 108px 相当なので、覚えておく分は 256px に縮めておく
-      const c = document.createElement('canvas');
-      const s = Math.min(1, 256/Math.max(img.width, img.height));
-      c.width = Math.round(img.width*s); c.height = Math.round(img.height*s);
-      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-      setAvatar(c.toDataURL('image/png'));
+      setAvatar(shrinkAvatar(img));
       saveProfile();
     };
     img.src = ev.target.result;
@@ -1567,11 +1562,27 @@ avatarInput.addEventListener('change', e=>{
   reader.readAsDataURL(file);
 });
 
+// 出力に入るアイコンは 108px 相当。ただし円に切り抜くとき使われるのは短いほうの辺なので、
+// 横長でも短辺が108を割らないよう、長辺256まで見て縮める（2.37:1までなら足りる）。
+// WebPはPNGの1/5の重さで、透過も残る。非対応の端末では toDataURL が黙ってPNGを返す
+function avatarSize(w, h){
+  const s = Math.min(1, 256/Math.max(w, h));
+  return [Math.round(w*s), Math.round(h*s)];
+}
+function shrinkAvatar(img){
+  const c = document.createElement('canvas');
+  [c.width, c.height] = avatarSize(img.width, img.height);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  return c.toDataURL('image/webp', 0.9);
+}
+
 function setAvatar(url){
+  // 覚える分は先に控える。img.onload を待つと、その前に走る saveProfile() が
+  // 空のまま保存してしまい、アイコンだけ次に開いたとき戻らなかった
+  avatarURL = url;
   const img = new Image();
   img.onload = ()=>{
     state.avatar = img;
-    avatarURL = url;
     avatarBtn.classList.add('has-img');
     avatarBtn.style.backgroundImage = `url(${url})`;
     renderPreview();
@@ -2713,23 +2724,47 @@ function selftest(){
     console.assert(!hitStamp, `押印が本文に重なる ${id}`, m);
   }
 
-  // 覚えておいた名前とIDが、次に開いたときそのまま戻るか
+  // 覚えておいた名前・ID・アイコンが、次に開いたときそのまま戻るか
   const stored = localStorage.getItem(PROFILE_KEY);
+  const keepAvatar = avatarURL;
+  const testAvatar = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
   nameInput.value = 'テスト名'; xidInput.value = 'test_id';
+  setAvatar(testAvatar);   // 絵の読み込みを待たずに保存しても、アイコンが落ちないこと
   saveProfile();
-  nameInput.value = ''; xidInput.value = '';
+  nameInput.value = ''; xidInput.value = ''; avatarURL = '';
   loadProfile();
   console.assert(nameInput.value === 'テスト名' && xidInput.value === 'test_id',
                  '名前とIDが復元されない', nameInput.value, xidInput.value);
+  console.assert(avatarURL === testAvatar, 'アイコンが復元されない', avatarURL);
   forgetBtn.click();
   console.assert(getComputedStyle(forgetBtn).display === 'none',
     '覚えているものが無いのに「消す」ボタンが見えている', getComputedStyle(forgetBtn).display);
   console.assert(!localStorage.getItem(PROFILE_KEY) && !nameInput.value && forgetBtn.hidden,
                  '記憶を消しても残っている');
+
+  // 覚えておく用に縮めたアイコン。横長でも、円に切り抜く108pxに短辺が足りているか
+  for(const [w, h] of [[1200, 1200], [1600, 1200], [1920, 1080], [80, 60]]){
+    const [sw, sh] = avatarSize(w, h);
+    console.assert(Math.max(sw, sh) === Math.min(256, Math.max(w, h)),
+      `アイコンの長辺が256に収まっていない ${w}x${h}`, sw, sh);
+    console.assert(Math.min(sw, sh) >= Math.min(108, Math.min(w, h)),
+      `アイコンの短辺が108を割る（丸く切ると引き伸ばされる） ${w}x${h}`, sw, sh);
+  }
+  // 端末に覚える重さ。写真のようなアイコンでも localStorage を圧迫しないこと
+  const heavy = document.createElement('canvas');
+  heavy.width = 1200; heavy.height = 900;
+  const hx = heavy.getContext('2d'), hd = hx.createImageData(1200, 900);
+  for(let i = 0; i < hd.data.length; i += 4){
+    hd.data[i] = i % 251; hd.data[i+1] = i % 253; hd.data[i+2] = i % 257; hd.data[i+3] = 255;
+  }
+  hx.putImageData(hd, 0, 0);
+  const shrunk = shrinkAvatar(heavy);
+  console.assert(shrunk.length < 120*1024, 'アイコンが重すぎる', shrunk.length);
   if(stored === null) localStorage.removeItem(PROFILE_KEY); else localStorage.setItem(PROFILE_KEY, stored);
   updateForget();
   Object.assign(state, save);
   [captionInput.value, nameInput.value, xidInput.value] = keep;
+  if(keepAvatar) setAvatar(keepAvatar);   // 試しに入れたアイコンを、元のものへ戻す
   renderControls(); renderPreview(); updateCounter();
   // 動画作成ツールの入り口。押しても、確かめる画面を挟むまでは移動しない
   console.assert(videoGo.getAttribute('href') === 'video.html',

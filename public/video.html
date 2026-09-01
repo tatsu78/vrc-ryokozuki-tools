@@ -300,7 +300,7 @@ const MIME_TYPES = ['video/mp4;codecs=avc1.42E01E', 'video/mp4',
 const IS_IOS = /iP(hone|ad|od)/.test(navigator.userAgent)
   || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
-const state = { items: [], sec: 1, mode: 'whole+cells', frame: 0 };
+const state = { items: [], sec: 1, mode: 'whole+cells+whole', frame: 0 };
 
 const $ = id => document.getElementById(id);
 const stage = $('stage'), sctx = stage.getContext('2d');

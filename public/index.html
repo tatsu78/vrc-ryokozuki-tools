@@ -335,10 +335,13 @@
      選ぶ」もので、こちらは「編集する対象を切り替える」ものだから。同じ形だと
      [1枚目][2枚目] と レイアウトの [1枚][2枚] を取り違える */
   .sheet-tabs{
-    display:flex;gap:4px;padding:0 10px;
+    padding:0 10px;
     margin-bottom:-1px;            /* カードの上の枠線に、タブの下の枠線を重ねる */
     position:relative;z-index:1;   /* 重ねたところをタブ側が上書きできるように */
   }
+  /* :not([hidden]) が要る。class で display を指定すると hidden が効かなくなるため
+     （?sheets を打っていないときは帯ごと消す）。.forget-btn と同じ理由 */
+  .sheet-tabs:not([hidden]){display:flex;gap:4px;}
   .sheet-tab{
     display:flex;align-items:stretch;padding:0;
     border:1px solid var(--ui-line);border-radius:8px 8px 0 0;
@@ -480,7 +483,7 @@
       <li>写真の右下のボタンでトリミング、右上の <b>✕</b> で削除できます</li>
       <li>名前を入れます（必須）。メモは推奨、アイコン・X の ID は任意です</li>
       <li><b>作成</b>を押すと画像ができます。スマホは<b>共有</b>から送信・保存、PCは<b>ダウンロード</b>で保存できます</li>
-      <li>写真が4枚に収まらないときは、プレビューの上の <b>＋</b> で作る画像を増やせます。枠の中（写真・レイアウト・写真の入れ方・メモ）が画像ごと、アイコンと名前は共通です（<b>作成</b>はいま開いている画像だけを作ります）</li>
+      <li id="howtoSheets" hidden>写真が4枚に収まらないときは、プレビューの上の <b>＋</b> で作る画像を増やせます。枠の中（写真・レイアウト・写真の入れ方・メモ）が画像ごと、アイコンと名前は共通です（<b>作成</b>はいま開いている画像だけを作ります）</li>
     </ol>
     <p class="note">※ PCからXに投稿するときは、<b>メモをコピー</b>でメモとハッシュタグを写して投稿欄に貼れます</p>
   </details>
@@ -765,6 +768,7 @@ const forgetBtn = document.getElementById('forgetBtn');
 const createBtn = document.getElementById('createBtn');
 const layoutRow = document.getElementById('layoutRow');
 const sheetRow = document.getElementById('sheetRow');
+const howtoSheets = document.getElementById('howtoSheets');
 const bulkShareBtn = document.getElementById('bulkShareBtn');
 const bulkError = document.getElementById('bulkError');
 const counter = document.getElementById('counter');
@@ -1726,6 +1730,11 @@ function layoutIcon(L){
 // 組ごとに持つのは 写真・トリミング・レイアウト・メモ。名前・XのID・アイコン・写真の入れ方は
 // 全部の組で共通なので、2枚目を作るために打ち直す必要がない
 const MAX_SHEETS = 4;      // Xの1投稿に載る画像の上限
+// 組を増やせるのは、まだ自分で試している最中なので参加者には出さない。入り口の分け方は
+// ?lab と同じで、公開サイト（https）では ?sheets を自分で打った人だけ、手元では常に出す。
+// 判定は DEV と同じ1行だが、DEV の宣言はここより後ろにあるので書き下している
+const SHEETS_ON = location.protocol !== 'https:'
+               || /[?&#]sheets/.test(location.href);
 // 各組の控え。いま見ている組のぶんは中身が state に居るので、ここの値は古い
 const sheets = [null];
 let sheetIndex = 0;
@@ -1803,7 +1812,10 @@ function renderSheets(){
     }
     sheetRow.appendChild(tab);
   });
-  if(sheets.length < MAX_SHEETS){
+  // 出ていないあいだは組が増えないので、タブの並びごと出さない（1枚目だけの帯は用が無い）
+  sheetRow.hidden = !SHEETS_ON;
+  howtoSheets.hidden = !SHEETS_ON;
+  if(SHEETS_ON && sheets.length < MAX_SHEETS){
     const add = document.createElement('button');
     add.type = 'button';
     add.className = 'sheet-tab';
@@ -3025,6 +3037,12 @@ function selftest(){
     // 組が2つ以上あるときは、出力の名前で何枚目か分かること（1つだけなら付けない）
     console.assert(/^ryokozuki_[0-9]{14}_2[.]jpg$/.test(outName()),
       '2枚目なのに出力の名前に組の番号が付かない', outName());
+    // 出し分け。出していないあいだはタブの帯ごと出ず、＋ も作られない
+    console.assert(sheetRow.hidden === !SHEETS_ON,
+      '組のタブの出し方が ?sheets と噛み合っていない', sheetRow.hidden, SHEETS_ON);
+    console.assert(sheetRow.children.length === (SHEETS_ON ? 3 : 2),
+      '＋ の出し方が ?sheets と噛み合っていない', sheetRow.children.length, SHEETS_ON);
+    console.assert(howtoSheets.hidden === !SHEETS_ON, '使い方の案内が ＋ と食い違っている');
     // 上限まで増やすと ＋ が消えること（Xの1投稿に載る枚数）
     addSheet(); addSheet();
     console.assert(sheets.length === MAX_SHEETS && sheetRow.children.length === MAX_SHEETS,

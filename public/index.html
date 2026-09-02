@@ -340,17 +340,29 @@
     position:relative;z-index:1;   /* 重ねたところをタブ側が上書きできるように */
   }
   .sheet-tab{
+    display:flex;align-items:stretch;padding:0;
     border:1px solid var(--ui-line);border-radius:8px 8px 0 0;
     background:var(--ui-bg);color:var(--ui-mut);
-    padding:7px 14px;
-    font-family:'Zen Kaku Gothic New',sans-serif;font-size:13px;cursor:pointer;
+    font-family:'Zen Kaku Gothic New',sans-serif;font-size:13px;
   }
   /* 選ばれているタブはカードと同じ色で塗り、下の線をカードの色で消して地続きにする */
   .sheet-tab.active{
     background:var(--ui-card);color:var(--ui-text);border-bottom-color:var(--ui-card);
   }
-  /* 組を減らす操作は目立たせない。.forget-btn の見た目を借りて、中央に置くところだけ変える */
-  .sheet-drop:not([hidden]){margin:12px auto 0;}
+  /* タブの中身（名前と ✕）は枠を持たず、タブの色と字をそのまま継ぐ */
+  .sheet-tab > button{
+    border:0;background:none;color:inherit;font:inherit;cursor:pointer;
+    padding:7px 14px;
+  }
+  /* ＋ は中身を持たないので、自分が余白を持つ */
+  button.sheet-tab{padding:7px 14px;cursor:pointer;}
+  /* 消す ✕ は、開いている組のタブの中だけに出す。写真の ✕ と同じ記号にして、
+     「これを消す」を置き場所で示す（どの組が消えるのか迷わせない） */
+  .sheet-tab > .tab-close{
+    padding:7px 11px 7px 3px;margin-left:-9px;
+    font-size:11px;opacity:0.65;
+  }
+  .sheet-tab > .tab-close:hover{opacity:1;}
   /* まとめて共有（お試し）。ふつうの共有と取り違えないよう、作成ボタンの下に別に置く */
   .bulk-btn:not([hidden]){display:block;margin:14px auto 0;}
 
@@ -496,6 +508,13 @@
     <div class="grid" id="grid"></div>
     <p class="formats">JPEG・PNG に対応（HEIC は一部環境のみ）</p>
 
+    <div class="inputs">
+      <!-- maxlength は「文字数」で数えるので、半角だけの場合に備えて上限は半角ぶん（全角125文字＝半角250文字）で取る。
+           全角で書いた場合の上限は文字数カウンタと折り返しで示す -->
+      <textarea id="caption" maxlength="250" rows="5" placeholder="メモ（推奨・全角125文字・5行まで）"></textarea>
+      <div class="counter" id="counter"></div>
+    </div>
+
     <p class="controls-label">レイアウト</p>
     <div class="controls" id="layoutRow"></div>
 
@@ -504,15 +523,6 @@
       <button class="mode-btn active" data-mode="cover">切り抜く（推奨）</button>
       <button class="mode-btn" data-mode="contain">全体を見せる</button>
     </div>
-
-    <div class="inputs">
-      <!-- maxlength は「文字数」で数えるので、半角だけの場合に備えて上限は半角ぶん（全角125文字＝半角250文字）で取る。
-           全角で書いた場合の上限は文字数カウンタと折り返しで示す -->
-      <textarea id="caption" maxlength="250" rows="5" placeholder="メモ（推奨・全角125文字・5行まで）"></textarea>
-      <div class="counter" id="counter"></div>
-    </div>
-
-    <button type="button" id="dropSheetBtn" class="forget-btn sheet-drop" hidden></button>
   </div>
 
   <button class="stamp-btn" id="createBtn">
@@ -739,7 +749,6 @@ const forgetBtn = document.getElementById('forgetBtn');
 const createBtn = document.getElementById('createBtn');
 const layoutRow = document.getElementById('layoutRow');
 const sheetRow = document.getElementById('sheetRow');
-const dropSheetBtn = document.getElementById('dropSheetBtn');
 const bulkShareBtn = document.getElementById('bulkShareBtn');
 const bulkError = document.getElementById('bulkError');
 const counter = document.getElementById('counter');
@@ -1746,14 +1755,29 @@ function dropSheet(){
 function renderSheets(){
   sheetRow.innerHTML = '';
   sheets.forEach((_, i)=>{
+    const tab = document.createElement('div');
+    tab.className = 'sheet-tab' + (i === sheetIndex ? ' active' : '');
     const b = document.createElement('button');
-    b.className = 'sheet-tab' + (i === sheetIndex ? ' active' : '');
+    b.type = 'button';
     b.textContent = `${i+1}枚目`;
     b.addEventListener('click', ()=>{ if(i !== sheetIndex) openSheet(i); });
-    sheetRow.appendChild(b);
+    tab.appendChild(b);
+    // 消せるのは開いている組だけ。増やす ＋ と同じ並びに置いて、対になる操作だと見せる
+    if(i === sheetIndex && sheets.length > 1){
+      const x = document.createElement('button');
+      x.type = 'button';
+      x.className = 'tab-close';
+      x.textContent = '✕';
+      x.title = `${i+1}枚目をやめる`;
+      x.setAttribute('aria-label', `${i+1}枚目をやめる`);
+      x.addEventListener('click', dropSheet);
+      tab.appendChild(x);
+    }
+    sheetRow.appendChild(tab);
   });
   if(sheets.length < MAX_SHEETS){
     const add = document.createElement('button');
+    add.type = 'button';
     add.className = 'sheet-tab';
     add.textContent = '＋';
     add.title = '作る画像を増やす';
@@ -1761,14 +1785,11 @@ function renderSheets(){
     add.addEventListener('click', addSheet);
     sheetRow.appendChild(add);
   }
-  dropSheetBtn.hidden = sheets.length < 2;
-  dropSheetBtn.textContent = `${sheetIndex+1}枚目をやめる`;
   // まとめて共有は、組が2つ以上あって、この端末が画像を共有できるときだけ
   bulkShareBtn.hidden = !(CAN_SHARE_FILES && sheets.length > 1);
   bulkShareBtn.textContent = `${sheets.length}枚まとめて共有（お試し）`;
   bulkError.textContent = '';
 }
-dropSheetBtn.addEventListener('click', dropSheet);
 
 function renderControls(){
   renderSheets();

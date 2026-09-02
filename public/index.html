@@ -78,7 +78,9 @@
   .howto .note{margin:0;padding:0 16px 12px;color:var(--ui-mut);line-height:1.7;}
   .howto b{color:var(--ui-text);}
 
-  /* 紙色は出力画像そのものにだけ使う。台紙まで紙色にすると書き出し範囲が分からなくなる */
+  /* 組のカード。上のタブで切り替わる中身（写真・レイアウト・写真の入れ方・メモ）を
+     まとめて囲う。この枠の中だけが組で入れ替わり、外にあるもの（投稿者）は動かない。
+     紙色は出力画像そのものにだけ使う。台紙まで紙色にすると書き出し範囲が分からなくなる */
   .panel-frame{
     background:var(--ui-card);
     border:1px solid var(--ui-line);
@@ -308,7 +310,7 @@
   }
   .layout-btn svg{fill:currentColor;display:block;}
   .layout-btn small{font-size:11px;opacity:0.8;}
-  .layout-btn,.mode-btn{
+  .layout-btn,.mode-btn,.sheet-btn{
     background:var(--ui-card);color:var(--ui-text);
     border:1px solid var(--ui-line);border-radius:20px;
     padding:8px 16px;
@@ -326,6 +328,43 @@
     text-align:center;color:var(--ui-mut);
     font-size:11px;letter-spacing:0.08em;margin:18px 0 -4px;
   }
+  /* 投稿者はカードの外（上）。組を変えても動かないものだと、位置で示す */
+  .who-block{margin:0 0 14px;}
+  /* 組のタブ。カードの上端に接続し、選ばれているものだけカードと地続きに見せる。
+     レイアウトや写真の入れ方（丸いピル）と同じ形にしないのは、あちらが「この組の設定を
+     選ぶ」もので、こちらは「編集する対象を切り替える」ものだから。同じ形だと
+     [1枚目][2枚目] と レイアウトの [1枚][2枚] を取り違える */
+  .sheet-tabs{
+    display:flex;gap:4px;padding:0 10px;
+    margin-bottom:-1px;            /* カードの上の枠線に、タブの下の枠線を重ねる */
+    position:relative;z-index:1;   /* 重ねたところをタブ側が上書きできるように */
+  }
+  .sheet-tab{
+    display:flex;align-items:stretch;padding:0;
+    border:1px solid var(--ui-line);border-radius:8px 8px 0 0;
+    background:var(--ui-bg);color:var(--ui-mut);
+    font-family:'Zen Kaku Gothic New',sans-serif;font-size:13px;
+  }
+  /* 選ばれているタブはカードと同じ色で塗り、下の線をカードの色で消して地続きにする */
+  .sheet-tab.active{
+    background:var(--ui-card);color:var(--ui-text);border-bottom-color:var(--ui-card);
+  }
+  /* タブの中身（名前と ✕）は枠を持たず、タブの色と字をそのまま継ぐ */
+  .sheet-tab > button{
+    border:0;background:none;color:inherit;font:inherit;cursor:pointer;
+    padding:7px 14px;
+  }
+  /* ＋ は中身を持たないので、自分が余白を持つ */
+  button.sheet-tab{padding:7px 14px;cursor:pointer;}
+  /* 消す ✕ は、開いている組のタブの中だけに出す。写真の ✕ と同じ記号にして、
+     「これを消す」を置き場所で示す（どの組が消えるのか迷わせない） */
+  .sheet-tab > .tab-close{
+    padding:7px 11px 7px 3px;margin-left:-9px;
+    font-size:11px;opacity:0.65;
+  }
+  .sheet-tab > .tab-close:hover{opacity:1;}
+  /* まとめて共有（お試し）。ふつうの共有と取り違えないよう、作成ボタンの下に別に置く */
+  .bulk-btn:not([hidden]){display:block;margin:14px auto 0;}
 
   .stamp-btn{
     margin:28px auto 0;
@@ -371,6 +410,9 @@
   /* 上の .overlay-card img が display:block を当てるので、hidden だけでは消えない */
   .shot .stamp-drop[hidden]{display:none;}
   .overlay-card p{color:var(--ui-text);font-size:13px;line-height:1.6;margin:14px 0 4px;}
+  /* 訊いていることと、その結果として何が起きるかは行を分ける（1行に混ぜると
+     真ん中で折り返して読みにくい）。結果のほうは添えるだけなので小さく */
+  .overlay-card .drop-note{color:var(--ui-mut);font-size:12px;margin:2px 0 0;}
   .overlay-actions{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;align-items:flex-start;margin-top:14px;}
   .overlay-actions a,.overlay-actions button{
     font-family:'Zen Kaku Gothic New',sans-serif;font-size:13px;
@@ -438,16 +480,14 @@
       <li>写真の右下のボタンでトリミング、右上の <b>✕</b> で削除できます</li>
       <li>名前を入れます（必須）。メモは推奨、アイコン・X の ID は任意です</li>
       <li><b>作成</b>を押すと画像ができます。スマホは<b>共有</b>から送信・保存、PCは<b>ダウンロード</b>で保存できます</li>
+      <li>写真が4枚に収まらないときは、プレビューの上の <b>＋</b> で作る画像を増やせます。枠の中（写真・レイアウト・写真の入れ方・メモ）が画像ごと、アイコンと名前は共通です（<b>作成</b>はいま開いている画像だけを作ります）</li>
     </ol>
     <p class="note">※ PCからXに投稿するときは、<b>メモをコピー</b>でメモとハッシュタグを写して投稿欄に貼れます</p>
   </details>
 
-  <div class="panel-frame">
-    <div class="grid" id="grid"></div>
-  </div>
-  <p class="formats">JPEG・PNG に対応（HEIC は一部環境のみ）</p>
-
-  <div class="inputs">
+  <!-- 投稿者。一度入れれば端末が覚えていて、組を変えても動かない。
+       だから組のカードより上に置いて、位置で「共通のもの」だと示す -->
+  <div class="inputs who-block">
     <div class="who-row">
       <span class="avatar-field">
         <button type="button" id="avatarBtn" class="avatar-btn" title="アイコンを選ぶ（任意）" aria-label="アイコンを選ぶ（任意）"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.2" r="4.2"/><path d="M3.6 22a8.4 8.4 0 0 1 16.8 0z"/></svg></button>
@@ -462,19 +502,30 @@
     </div>
     <p class="field-error" id="xidError" role="alert"></p>
     <button type="button" id="forgetBtn" class="forget-btn" hidden>この端末に覚えた名前とアイコンを消す</button>
-    <!-- maxlength は「文字数」で数えるので、半角だけの場合に備えて上限は半角ぶん（全角125文字＝半角250文字）で取る。
-         全角で書いた場合の上限は文字数カウンタと折り返しで示す -->
-    <textarea id="caption" maxlength="250" rows="5" placeholder="メモ（推奨・全角125文字・5行まで）"></textarea>
-    <div class="counter" id="counter"></div>
   </div>
 
-  <p class="controls-label">レイアウト</p>
-  <div class="controls" id="layoutRow"></div>
+  <!-- 1組＝出力画像1枚ぶん。4枚に収まらないときは組を足して、同じ名前・アイコンのまま
+       2枚目を作る。タブから下のカードの中だけが、組を切り替えると入れ替わる -->
+  <div class="sheet-tabs" id="sheetRow"></div>
+  <div class="panel-frame">
+    <div class="grid" id="grid"></div>
+    <p class="formats">JPEG・PNG に対応（HEIC は一部環境のみ）</p>
 
-  <p class="controls-label">写真の入れ方</p>
-  <div class="controls">
-    <button class="mode-btn active" data-mode="cover">切り抜く（推奨）</button>
-    <button class="mode-btn" data-mode="contain">全体を見せる</button>
+    <div class="inputs">
+      <!-- maxlength は「文字数」で数えるので、半角だけの場合に備えて上限は半角ぶん（全角125文字＝半角250文字）で取る。
+           全角で書いた場合の上限は文字数カウンタと折り返しで示す -->
+      <textarea id="caption" maxlength="250" rows="5" placeholder="メモ（推奨・全角125文字・5行まで）"></textarea>
+      <div class="counter" id="counter"></div>
+    </div>
+
+    <p class="controls-label">レイアウト</p>
+    <div class="controls" id="layoutRow"></div>
+
+    <p class="controls-label">写真の入れ方</p>
+    <div class="controls">
+      <button class="mode-btn active" data-mode="cover">切り抜く（推奨）</button>
+      <button class="mode-btn" data-mode="contain">全体を見せる</button>
+    </div>
   </div>
 
   <button class="stamp-btn" id="createBtn">
@@ -482,6 +533,12 @@
     <small>CREATE</small>
   </button>
   <p class="create-error" id="createError" role="alert"></p>
+
+  <!-- 全部の組をまとめて共有する（お試し）。Xに添付される順番が保たれるかは受け取る側
+       次第なので、ふつうの共有とは別のボタンにして、実機で確かめられるようにしてある -->
+  <button type="button" id="bulkShareBtn" class="sheet-btn bulk-btn" hidden></button>
+  <p class="create-error" id="bulkError" role="alert"></p>
+
   <p class="hint"></p>
 </main>
 
@@ -493,6 +550,19 @@
 <input type="file" id="fileInput" accept="image/*" multiple>
 <input type="file" id="avatarInput" accept="image/*">
 <canvas id="workCanvas" style="display:none"></canvas>
+
+<!-- 組を消す前の確認。押し間違いで写真ごと消えるので、必ず一度訊く。
+     主役は「戻る」（teal で塗るほう）で、開いたときの焦点もそちらに当てる -->
+<div class="overlay" id="dropOverlay">
+  <div class="overlay-card">
+    <p id="dropAsk"></p>
+    <p id="dropNote" class="drop-note" hidden>入れた写真も一緒に外れます</p>
+    <div class="overlay-actions">
+      <button type="button" id="dropGo" class="ghost">消す</button>
+      <button type="button" id="dropCancel" class="primary">戻る</button>
+    </div>
+  </div>
+</div>
 
 <!-- 動画作成ツールへ行く前の1クッション。中身は「進むか、戻るか」だけ -->
 <div class="overlay" id="videoOverlay">
@@ -694,6 +764,9 @@ const avatarBtn = document.getElementById('avatarBtn');
 const forgetBtn = document.getElementById('forgetBtn');
 const createBtn = document.getElementById('createBtn');
 const layoutRow = document.getElementById('layoutRow');
+const sheetRow = document.getElementById('sheetRow');
+const bulkShareBtn = document.getElementById('bulkShareBtn');
+const bulkError = document.getElementById('bulkError');
 const counter = document.getElementById('counter');
 const hint = document.querySelector('.hint');
 let activeSlot = null;
@@ -1646,7 +1719,108 @@ function layoutIcon(L){
   return `<svg viewBox="0 0 ${S} ${S}" width="28" height="28" aria-hidden="true">${rects}</svg>`;
 }
 
+// -- 作る画像（組）--------------------------------------------------------
+// 写真が4枚に収まらないときは、投稿する画像そのものを増やす。1組＝画像1枚ぶんの写真で、
+// いま編集している組は state に置いたままにし、切り替えるときだけ控えと入れ替える。
+// こうすると写真を読む側（プレビュー・トリミング・compose）は何も変わらない。
+// 組ごとに持つのは 写真・トリミング・レイアウト・メモ。名前・XのID・アイコン・写真の入れ方は
+// 全部の組で共通なので、2枚目を作るために打ち直す必要がない
+const MAX_SHEETS = 4;      // Xの1投稿に載る画像の上限
+// 各組の控え。いま見ている組のぶんは中身が state に居るので、ここの値は古い
+const sheets = [null];
+let sheetIndex = 0;
+
+const blankPhotos = ()=>({
+  images: [null,null,null,null],
+  focal: [0,0,0,0].map(()=>({x:0.5, y:0.5})),
+  zoom: [1,1,1,1],
+});
+const snapSheet = ()=>({
+  layout: state.layout, mode: state.mode, caption: captionInput.value,
+  images: state.images.slice(),
+  focal: state.focal.map(f=>({...f})),
+  zoom: state.zoom.slice(),
+});
+// 控えを state に載せる。写真の配列はそのまま渡す（次に離れるときに写し直される）
+function loadSheet(i){
+  sheetIndex = i;
+  const s = sheets[i];
+  state.layout = s.layout; state.mode = s.mode;
+  state.images = s.images; state.focal = s.focal; state.zoom = s.zoom;
+  captionInput.value = s.caption;
+  renderControls(); renderPreview(); updateCounter();
+}
+function openSheet(i){
+  sheets[sheetIndex] = snapSheet();
+  loadSheet(i);
+}
+function addSheet(){
+  // レイアウトと写真の入れ方は今の組から写す（枚数の見当も好みも同じことが多い）。
+  // メモは空で始める。同じ文が2枚に焼かれると複製に見えるし、写しても結局は打ち直す
+  sheets.push({layout: state.layout, mode: state.mode, caption: '', ...blankPhotos()});
+  openSheet(sheets.length - 1);
+}
+// 消す前に必ず一度訊く。押し間違いで写真ごと消えるうえ、写真の入っていない組でも、
+// 消えたことに気づかないまま作業を続けるほうが困る
+const dropOverlay = document.getElementById('dropOverlay');
+const dropAsk = document.getElementById('dropAsk');
+const dropNote = document.getElementById('dropNote');
+const dropGo = document.getElementById('dropGo');
+const dropCancel = document.getElementById('dropCancel');
+function askDropSheet(){
+  dropAsk.textContent = `${sheetIndex + 1}枚目を消しますか？`;
+  dropNote.hidden = !state.images.some(Boolean);
+  dropOverlay.classList.add('open');
+  dropCancel.focus();      // 主役に焦点を当てる。Enter を叩けば消さない側になる
+}
+function dropSheet(){
+  state.images.forEach(releaseImage);
+  sheets.splice(sheetIndex, 1);
+  loadSheet(0);            // 番号の詰め直しを考えずに済むよう、いつも先頭へ戻る
+}
+dropGo.addEventListener('click', ()=>{ dropOverlay.classList.remove('open'); dropSheet(); });
+dropCancel.addEventListener('click', ()=> dropOverlay.classList.remove('open'));
+function renderSheets(){
+  sheetRow.innerHTML = '';
+  sheets.forEach((_, i)=>{
+    const tab = document.createElement('div');
+    tab.className = 'sheet-tab' + (i === sheetIndex ? ' active' : '');
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = `${i+1}枚目`;
+    b.addEventListener('click', ()=>{ if(i !== sheetIndex) openSheet(i); });
+    tab.appendChild(b);
+    // 消せるのは開いている組だけ。増やす ＋ と同じ並びに置いて、対になる操作だと見せる
+    if(i === sheetIndex && sheets.length > 1){
+      const x = document.createElement('button');
+      x.type = 'button';
+      x.className = 'tab-close';
+      x.textContent = '✕';
+      x.title = `${i+1}枚目をやめる`;
+      x.setAttribute('aria-label', `${i+1}枚目をやめる`);
+      x.addEventListener('click', askDropSheet);
+      tab.appendChild(x);
+    }
+    sheetRow.appendChild(tab);
+  });
+  if(sheets.length < MAX_SHEETS){
+    const add = document.createElement('button');
+    add.type = 'button';
+    add.className = 'sheet-tab';
+    add.textContent = '＋';
+    add.title = '作る画像を増やす';
+    add.setAttribute('aria-label', '作る画像を増やす');
+    add.addEventListener('click', addSheet);
+    sheetRow.appendChild(add);
+  }
+  // まとめて共有は、組が2つ以上あって、この端末が画像を共有できるときだけ
+  bulkShareBtn.hidden = !(CAN_SHARE_FILES && sheets.length > 1);
+  bulkShareBtn.textContent = `${sheets.length}枚まとめて共有（お試し）`;
+  bulkError.textContent = '';
+}
+
 function renderControls(){
+  renderSheets();
   layoutRow.innerHTML = '';
   LAYOUTS.forEach(L=>{
     const b = document.createElement('button');
@@ -1751,11 +1925,15 @@ const shareGroup = document.getElementById('shareGroup');
 document.getElementById('resultClose').addEventListener('click', ()=> resultOverlay.classList.remove('open'));
 
 // ダウンロードでも共有でも同じ名前で渡す
-// 何枚作っても上書きにならないよう、作成した時刻を末尾に付ける（端末の時計で十分）
+// 何枚作っても上書きにならないよう、作成した時刻を末尾に付ける（端末の時計で十分）。
+// 組が2つ以上あるときは、そのあとに組の番号も付ける。作った順と投稿の順は別物なので
+// （2枚目を先に作り直すこともある）、時刻だけだと並べ直したときに入れ替わる。
+// Xに添付する順番は添付する人が決めるものなので、名前で見分けが付けば足りる
 function outName(){
   const d = new Date(), p = n => String(n).padStart(2, '0');
   return 'ryokozuki_' + d.getFullYear() + p(d.getMonth()+1) + p(d.getDate())
-    + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds()) + '.jpg';
+    + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds())
+    + (sheets.length > 1 ? '_' + (sheetIndex + 1) : '') + '.jpg';
 }
 // 画像に添える文。送り先がXなら投稿欄に、LINEなどなら本文に入る。
 // 名前は上のバーで読めるので渡さない。メモは画像に焼いた行を渡すが、枠の幅で折り返しただけの
@@ -1883,6 +2061,56 @@ resultShare.addEventListener('click', async ()=>{
     shareError.textContent = IS_IOS
       ? '共有できませんでした。画像を長押しして「写真に追加」を選んでください。'
       : '共有できませんでした。ダウンロードから保存してください。';
+  }
+});
+
+// -- まとめて共有（お試し）------------------------------------------------
+// 全部の組を作って、1回の共有でまとめて渡す。配列の順番は OS までは保たれるが、
+// 受け取ったXが添付順に使うか、名前や日時で並べ直すかは向こうの実装で保証が無い。
+// 実機で確かめるための入り口なので、1枚ずつのふつうの共有とは別のボタンにしてある
+
+// まとめて共有できない理由。名前とIDは全部の組で共通なので、組ごとに見るのは写真だけ
+function bulkProblems(){
+  sheets[sheetIndex] = snapSheet();      // 控えを最新にしてから全部の組を見る
+  const p = [];
+  sheets.forEach((s, i)=>{
+    const need = LAYOUTS.find(L=>L.id === s.layout).count;
+    if(s.images.slice(0, need).some(img=>!img)) p.push(`${i+1}枚目の写真がそろっていません`);
+  });
+  if(!nameInput.value.trim()) p.push('名前を入力してください');
+  if(xidProblem()) p.push('XのIDを直してください');
+  return p;
+}
+
+// 全部の組を作って File に移す。押印は組ごとに振り直す（同じ絵が並ぶと写しに見える）。
+// iOS は共有をタップの延長でしか開かないので、ここは最後まで同期で回す。
+// 添える文は1枚目のメモ（投稿は1つなので、組ごとのメモを並べても読めない）
+function composeAll(){
+  const back = sheetIndex, files = [];
+  let text = BRAND;
+  for(let i = 0; i < sheets.length; i++){
+    openSheet(i);
+    rollStamp();
+    if(i === 0) text = buildShareText(metrics());
+    files.push(dataUrlToFile(compose(), outName()));
+  }
+  openSheet(back);
+  return {files, text};
+}
+
+bulkShareBtn.addEventListener('click', async ()=>{
+  const p = bulkProblems();
+  bulkError.textContent = p.join('　');
+  if(p.length) return;
+  const {files, text} = composeAll();
+  // 文を受け取らない共有先もあるので、断られたら画像だけで開く
+  const withText = {files, text};
+  const data = navigator.canShare(withText) ? withText : {files};
+  try{
+    await navigator.share(data);
+  }catch(err){
+    if(err && err.name === 'AbortError') return;   // 共有シートを閉じただけ
+    bulkError.textContent = 'まとめて共有できませんでした。1枚ずつ作成して共有してください。';
   }
 });
 
@@ -2233,7 +2461,7 @@ function buildLab(){
   foot.append(reset, close,
     Object.assign(document.createElement('small'), {textContent:'Shift+L で開閉'}));
   box.appendChild(foot);
-  document.querySelector('.panel-frame').after(box);
+  grid.after(box);   // プレビューの直後。カードの後ろだとメモの下に出てしまう
   renderPreview();   // 押印の可動域を出すために描き直す
 
   // 写真がどれだけ小さくなるかを数字で出す。見るのは areaW×photoH（写真に使える領域）で、
@@ -2768,6 +2996,85 @@ function selftest(){
   console.assert(shrunk.length < 120*1024, 'アイコンが重すぎる', shrunk.length);
   if(stored === null) localStorage.removeItem(PROFILE_KEY); else localStorage.setItem(PROFILE_KEY, stored);
   updateForget();
+  // 作る画像（組）。切り替えても写真とメモが残り、＋ は今の組から写して始まること
+  {
+    const sheetSave = sheets.slice(), idxSave = sheetIndex;
+    sheets.length = 1; sheetIndex = 0;
+    Object.assign(state, blankPhotos());
+    state.layout = 'p2'; state.mode = 'contain';
+    const a = fake(3000,2000), b = fake(2000,3000);
+    state.images[0] = a; state.images[1] = b;
+    captionInput.value = 'いちまいめ';
+    addSheet();
+    console.assert(sheets.length === 2 && sheetIndex === 1, '＋ で組が増えない', sheets.length, sheetIndex);
+    console.assert(state.layout === 'p2', '＋ で始めた組にレイアウトが写っていない', state.layout);
+    console.assert(state.mode === 'contain', '＋ で始めた組に写真の入れ方が写っていない', state.mode);
+    console.assert(captionInput.value === '', '＋ で始めた組に前の組のメモが残っている', captionInput.value);
+    console.assert(!state.images.some(Boolean), '＋ で始めた組に前の組の写真が残っている');
+    state.images[0] = fake(2400,1800); state.zoom[0] = 2;
+    state.mode = 'cover';
+    captionInput.value = 'にまいめ';
+    openSheet(0);
+    console.assert(state.images[0] === a && state.images[1] === b && captionInput.value === 'いちまいめ',
+      '1枚目に戻ると写真かメモが失われる');
+    console.assert(state.zoom[0] === 1, '2枚目のトリミングが1枚目に混ざっている', state.zoom[0]);
+    console.assert(state.mode === 'contain', '2枚目の写真の入れ方が1枚目に混ざっている', state.mode);
+    openSheet(1);
+    console.assert(state.images[0] !== a && state.zoom[0] === 2 && captionInput.value === 'にまいめ',
+      '2枚目に戻ると写真かメモが失われる');
+    // 組が2つ以上あるときは、出力の名前で何枚目か分かること（1つだけなら付けない）
+    console.assert(/^ryokozuki_[0-9]{14}_2[.]jpg$/.test(outName()),
+      '2枚目なのに出力の名前に組の番号が付かない', outName());
+    // 上限まで増やすと ＋ が消えること（Xの1投稿に載る枚数）
+    addSheet(); addSheet();
+    console.assert(sheets.length === MAX_SHEETS && sheetRow.children.length === MAX_SHEETS,
+      `${MAX_SHEETS}組まで増やしても ＋ が消えない`, sheets.length, sheetRow.children.length);
+    // 消すときは必ず一度訊き、「戻る」を主役にしていること
+    askDropSheet();
+    console.assert(dropOverlay.classList.contains('open'), '組を消すのに確認が出ない');
+    console.assert(document.activeElement === dropCancel,
+      '確認で「戻る」に焦点が当たっていない', document.activeElement);
+    dropCancel.click();
+    console.assert(!dropOverlay.classList.contains('open') && sheets.length === MAX_SHEETS,
+      '「戻る」で閉じない、または組が消えている', sheets.length);
+    // 消すと組が減り、先頭に戻ること
+    askDropSheet();
+    dropGo.click();
+    console.assert(sheets.length === MAX_SHEETS - 1 && sheetIndex === 0,
+      '組を消しても減らない', sheets.length, sheetIndex);
+    console.assert(state.images[0] === a && captionInput.value === 'いちまいめ',
+      'やめたあとに戻る先が1枚目でない');
+    sheets.length = 0; sheets.push(...sheetSave); sheetIndex = idxSave;
+  }
+
+  // まとめて共有（お試し）。全部の組が作られ、渡す順と名前が組の順に並ぶこと。
+  // 写真は canvas をそのまま使う（drawImage が受け取れて、実際に描けるため）
+  {
+    const sheetSave = sheets.slice(), idxSave = sheetIndex, nmSave = nameInput.value;
+    sheets.length = 1; sheetIndex = 0;
+    Object.assign(state, blankPhotos());
+    state.layout = 'p1';
+    nameInput.value = 'たびっち';
+    captionInput.value = '';
+    const photo = (w,h)=>{ const c = document.createElement('canvas'); c.width = w; c.height = h;
+                           c.getContext('2d').fillRect(0, 0, w, h); return c; };
+    console.assert(bulkProblems().length === 1, '写真の入っていない組が見逃される', bulkProblems());
+    state.images[0] = photo(1200, 800);
+    addSheet();
+    console.assert(/^2枚目/.test(bulkProblems()[0] || ''),
+      '足したばかりの組の写真不足が出ない', bulkProblems());
+    state.images[0] = photo(800, 1200);
+    console.assert(bulkProblems().length === 0, 'そろっているのにまとめて共有できない', bulkProblems());
+    const {files} = composeAll();
+    console.assert(files.length === 2, 'まとめて共有に渡す枚数が組の数と違う', files.length);
+    console.assert(/_1[.]jpg$/.test(files[0].name) && /_2[.]jpg$/.test(files[1].name),
+      '渡す順番が組の順になっていない', files.map(f=>f.name));
+    console.assert(files.every(f=>f.type === 'image/jpeg' && f.size > 1024),
+      '渡しているものが画像になっていない', files.map(f=>f.size));
+    console.assert(sheetIndex === 1, 'まとめて共有のあと、見ている組が元に戻っていない', sheetIndex);
+    sheets.length = 0; sheets.push(...sheetSave); sheetIndex = idxSave; nameInput.value = nmSave;
+  }
+
   Object.assign(state, save);
   [captionInput.value, nameInput.value, xidInput.value] = keep;
   if(keepAvatar) setAvatar(keepAvatar);   // 試しに入れたアイコンを、元のものへ戻す

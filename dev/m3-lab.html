@@ -1,0 +1,397 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Material 3 Expressive の検討 | 旅行好き写真画像作成ツール</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700;900&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+ body{background:#f2ece1;margin:0;padding:20px 20px 60px;color:#15131c;
+      font:500 15px "Zen Kaku Gothic New",sans-serif;}
+ h1{font-size:20px;margin:0 0 6px;}
+ h2{font-size:16px;margin:30px 0 4px;border-top:2px solid #15131c;padding-top:10px;}
+ p.note{color:#6d6757;font-size:13px;line-height:1.8;max-width:820px;margin:6px 0 14px;}
+ strong{color:#15131c;}
+ mark{background:#ffe680;padding:0 4px;border-radius:3px;}
+ code{background:#e8e1d3;padding:2px 6px;border-radius:4px;font-size:13px;}
+ .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;
+      background:#e8e1d3;border-radius:10px;padding:12px 14px;max-width:820px;margin:0 0 18px;}
+ .bar span{font-size:12px;color:#6d6757;margin-right:2px;}
+ .bar button{font:inherit;font-size:13px;padding:6px 14px;border-radius:20px;cursor:pointer;
+             border:1px solid #bdb5a2;background:#f2ece1;color:#15131c;}
+ .bar button.on{background:#15131c;color:#f2ece1;border-color:#15131c;}
+ .panes{display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start;}
+ figure{margin:0;}
+ figure[hidden]{display:none;}
+ figcaption{font-weight:700;font-size:13px;margin:0 0 6px;}
+ figcaption span{display:block;font-weight:400;font-size:12px;color:#6d6757;line-height:1.5;}
+ iframe{border:1px solid #bdb5a2;border-radius:12px;background:#15131c;display:block;}
+ table{border-collapse:collapse;font-size:13px;max-width:820px;margin:8px 0 0;}
+ th,td{border:1px solid #cfc7b4;padding:6px 10px;text-align:left;vertical-align:top;}
+ th{background:#e8e1d3;white-space:nowrap;}
+</style>
+</head>
+<body>
+
+<h1>Material 3 Expressive の検討</h1>
+<p class="note">
+  操作画面を M3 Expressive にするかどうかを決めるためのページ。
+  <strong>本体ではない</strong>ので、ここを直しても <code>index.html</code> の出力は変わらない。<br>
+  <mark>出力画像（搭乗券）は変えない</mark>という前提なので、3列とも
+  <strong>まん中のプレビューは同じもの</strong>にしてある。違うのはその周りだけ。
+  <mark>押印（作成ボタン）は変えてよい</mark>ので、A と B では Material の作成ボタンに置き換えてある。
+</p>
+
+<div class="bar">
+  <span>並べる</span>
+  <button class="on" data-pane="0">現状</button>
+  <button class="on" data-pane="1">A：BeerCSS</button>
+  <button class="on" data-pane="2">B：手書き</button>
+  <span style="margin-left:12px">幅</span>
+  <button class="on" data-w="375">スマホ 375</button>
+  <button data-w="560">広め 560</button>
+</div>
+
+<div class="panes" id="panes">
+  <figure data-i="0">
+    <figcaption>現状<span>実物（<code>public/index.html</code>）をそのまま読み込んでいる</span></figcaption>
+    <iframe id="now" src="../public/index.html" title="現状"></iframe>
+  </figure>
+  <figure data-i="1">
+    <figcaption>A：BeerCSS<span>M3 Expressive を名乗るCSSフレームワーク。CDNから読む</span></figcaption>
+    <iframe id="a" title="A"></iframe>
+  </figure>
+  <figure data-i="2">
+    <figcaption>B：手書きの M3<span>依存なし。既存CSSに M3 の色・形・動きだけ入れた場合</span></figcaption>
+    <iframe id="b" title="B"></iframe>
+  </figure>
+</div>
+
+<h2>見るところ</h2>
+<table>
+  <tr><th>点</th><th>見かた</th></tr>
+  <tr><td>紙との相性</td><td>プレビュー（紙色）の周りが、画像を邪魔していないか。面を明るくすると出力画像と地続きになって、どこまでが画像か分からなくなる</td></tr>
+  <tr><td>押印を捨てた影響</td><td>作成が Material のボタンになると、搭乗券らしさが操作画面から消える。それでよいか</td></tr>
+  <tr><td>タブ</td><td>組の切り替えだと分かるか。レイアウトの「1枚 / 2枚」と取り違えないか</td></tr>
+  <tr><td>メモの幅</td><td>全角30文字ちょうどで折り返る必要がある。枠の余白が変わったぶんは字の大きさで吸収されるので、細くなりすぎていないか</td></tr>
+  <tr><td>字の詰まり</td><td>M3 の字送りは欧文前提。和文が間延びしていないか</td></tr>
+</table>
+
+<h2>採るときのコスト</h2>
+<table>
+  <tr><th></th><th>A：BeerCSS</th><th>B：手書き</th></tr>
+  <tr><td>依存</td><td>CDN 3本（CSS・JS・material-dynamic-colors）とアイコン字。落ちるとレイアウトごと崩れる</td><td>なし</td></tr>
+  <tr><td>差分</td><td>既存CSSの大半を捨て、マークアップをクラスで書き直す</td><td>色と形の変数を足して、既存の値を差し替える</td></tr>
+  <tr><td>M3らしさ</td><td>本物。部品が公式の形で揃う</td><td>近いが、細部は自分で決めることになる</td></tr>
+  <tr><td>押印</td><td>Extended FAB に置き換わる</td><td>残すも消すも選べる</td></tr>
+</table>
+
+<script>
+// ------------------------------------------------------------------
+// 2つの案は iframe に入れる。BeerCSS は body や :root ごと塗り替えるので、
+// 同じ書類に置くと B 側まで巻き込まれて、見比べにならない
+// ------------------------------------------------------------------
+
+// 出力画像の見本。3列とも同じものを出す（出力は変えない、という前提を目で示すため）。
+// 本物の canvas ではなく、比率と色だけ写した見本
+const MOCK = `
+<div class="mock">
+  <div class="mock-bar">
+    <span class="mock-ava"></span><span class="mock-name">たびっち</span>
+    <span class="mock-tag">#VRC旅行好き写真</span>
+  </div>
+  <div class="mock-paper">
+    <div class="mock-cells"><span></span><span></span><span></span><span></span></div>
+    <div class="mock-perf"></div>
+    <div class="mock-memo">ヴェネツィアとフィレンツェ、<br>楽しかったです</div>
+  </div>
+</div>`;
+
+// 見本の色と形。出力画像そのものなので、A でも B でも 1px も変えない
+const MOCK_CSS = `
+.mock{aspect-ratio:1/1;background:#1a7ff0;overflow:hidden;position:relative;
+      font-family:"Zen Kaku Gothic New",sans-serif;border-radius:2px;}
+.mock .mock-bar{height:34px;display:flex;align-items:center;gap:6px;padding:0 10px;
+                color:#fff;font-size:11px;font-weight:700;line-height:1;}
+.mock .mock-tag{margin-left:auto;}
+.mock .mock-ava{width:18px;height:18px;border-radius:50%;flex:none;
+                background:rgba(255,255,255,.35);}
+.mock .mock-paper{position:absolute;inset:34px 8px 0;background:#f2ece1;
+                  border-radius:8px 8px 0 0;padding:8px;}
+.mock .mock-cells{display:grid;grid-template-columns:1fr 1fr;gap:4px 3px;}
+.mock .mock-cells > span{display:block;width:auto;height:auto;aspect-ratio:3/2;
+                         background:#e2dac9;border-radius:2px;}
+.mock .mock-perf{margin:9px -2px;height:0;border-top:2px dotted #1a7ff0;}
+.mock .mock-memo{margin:0;color:#15131c;font-size:9px;line-height:1.7;font-weight:500;}`;
+
+// ------------------------------------------------------------------
+// A：BeerCSS。M3 Expressive を取り込んでいるCSSフレームワークで、
+// ビルド不要・CDNのみ。部品は公式の書き方どおりに置く
+// ------------------------------------------------------------------
+const A = `
+<link href="https://cdn.jsdelivr.net/npm/beercss@5.0.3/dist/cdn/beer.min.css" rel="stylesheet">
+<script type="module" src="https://cdn.jsdelivr.net/npm/beercss@5.0.3/dist/cdn/beer.min.js"><\/script>
+<script type="module" src="https://cdn.jsdelivr.net/npm/material-dynamic-colors@1.1.4/dist/cdn/material-dynamic-colors.min.js"><\/script>
+<style>
+ body{padding:14px;}
+ ${MOCK_CSS}
+ .lab-h{font-size:11px;letter-spacing:.08em;opacity:.7;margin:18px 0 6px;}
+</style>
+<body class="dark">
+<main class="responsive">
+
+  <nav class="no-space" style="align-items:center;gap:8px;margin-bottom:14px">
+    <button class="circle transparent border"><i>person</i></button>
+    <div class="field label border max"><input type="text" value="たびっち"><label class="active">名前</label></div>
+  </nav>
+  <div class="field label border prefix"><i>alternate_email</i><input type="text" placeholder=" "><label>X の ID</label></div>
+
+  <div class="tabs left-align">
+    <a class="active">1枚目 <i>close</i></a>
+    <a>2枚目</a>
+    <a><i>add</i></a>
+  </div>
+
+  <article class="no-elevate">
+    ${MOCK}
+    <p class="small-text center-align">JPEG・PNG に対応（HEIC は一部環境のみ）</p>
+
+    <div class="field label border textarea">
+      <textarea>ヴェネツィアとフィレンツェ、
+楽しかったです</textarea>
+      <label class="active">メモ</label>
+    </div>
+    <p class="small-text right-align">2 / 5 行（22 / 125）</p>
+
+    <p class="lab-h center-align">レイアウト</p>
+    <nav class="group center-align">
+      <button class="left-round border">1枚</button>
+      <button class="border">2枚</button>
+      <button class="border">3枚</button>
+      <button class="right-round fill">4枚</button>
+    </nav>
+
+    <p class="lab-h center-align">写真の入れ方</p>
+    <nav class="group center-align">
+      <button class="left-round fill"><i>crop</i><span>切り抜く</span></button>
+      <button class="right-round border"><i>fit_screen</i><span>全体を見せる</span></button>
+    </nav>
+  </article>
+
+  <nav class="center-align" style="margin:20px 0 14px">
+    <button class="extend circle extra"><i>local_post_office</i><span>作成</span></button>
+  </nav>
+  <nav class="center-align">
+    <button class="border" data-ui="#dlg">2枚まとめて共有（お試し）</button>
+  </nav>
+
+  <p class="lab-h center-align">出来上がりのボタン</p>
+  <nav class="center-align wrap">
+    <button class="fill"><i>share</i><span>共有</span></button>
+    <button class="border">ダウンロード</button>
+    <button class="transparent">閉じる</button>
+  </nav>
+
+  <dialog id="dlg">
+    <h5>2枚目を消しますか？</h5>
+    <p>入れた写真も一緒に外れます</p>
+    <nav class="right-align">
+      <button class="transparent" data-ui="#dlg">消す</button>
+      <button class="fill" data-ui="#dlg">戻る</button>
+    </nav>
+  </dialog>
+
+</main>
+<script type="module">
+  // 色は搭乗券の teal（#3e7c74）を種にして、M3 のトーナルパレットを作らせる
+  await new Promise(r=> setTimeout(r, 400));
+  try{ await ui("theme", "#3e7c74"); }catch(e){}
+<\/script>`;
+
+// ------------------------------------------------------------------
+// B：手書き。依存なしで、M3 Expressive の作法だけを入れる
+//   ・面はトーナル（影ではなく明度差で持ち上げる）
+//   ・角丸は段階を持ち、上を厚めに取る
+//   ・押すと形が変わる（Expressive の肝）
+//   ・強弱は字の太さで付ける
+// ------------------------------------------------------------------
+const B = `
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+ /* teal（#3e7c74）を種にした、暗いほうのトーナルパレット。M3 の役割名で持つ */
+ :root{
+   --primary:#7ad6c7; --on-primary:#00382f;
+   --secondary-container:#324b47; --on-secondary-container:#cfe9e3;
+   --surface:#0e1413; --surface-container-low:#161d1c;
+   --surface-container-high:#242c2b;
+   --on-surface:#dee4e1; --on-surface-var:#b9c4c0;
+   --outline:#89938f;
+   /* 形の段階 */
+   --r-xs:8px; --r-s:12px; --r-m:16px; --r-l:24px; --r-xl:32px; --r-full:999px;
+   /* 弾む動き */
+   --spring:cubic-bezier(.2,1.1,.3,1);
+ }
+ *{box-sizing:border-box;}
+ body{margin:0;padding:14px;background:var(--surface);color:var(--on-surface);
+      font:500 14px "Zen Kaku Gothic New",sans-serif;}
+ ${MOCK_CSS}
+ .head{font-size:11px;letter-spacing:.08em;color:var(--on-surface-var);
+       text-align:center;margin:20px 0 8px;}
+
+ /* 組のカード。角丸を大きく取り、影ではなく明度差で持ち上げる */
+ .card{background:var(--surface-container-low);border-radius:var(--r-xl);padding:12px;}
+
+ /* 投稿者 */
+ .who{display:flex;gap:10px;align-items:center;margin-bottom:16px;}
+ .ava{width:44px;height:44px;border-radius:var(--r-full);flex:none;
+      background:var(--secondary-container);color:var(--on-secondary-container);
+      display:flex;align-items:center;justify-content:center;font-size:20px;}
+
+ /* 文字を入れる枠（M3 の outlined text field） */
+ .tf{position:relative;flex:1;min-width:0;}
+ .tf input,.tf textarea{
+   width:100%;background:transparent;color:var(--on-surface);
+   border:1px solid var(--outline);border-radius:var(--r-xs);
+   font:inherit;padding:14px 12px 10px;outline:none;resize:vertical;}
+ .tf textarea{border-radius:var(--r-s);line-height:1.7;}
+ .tf input:focus,.tf textarea:focus{border-color:var(--primary);border-width:2px;padding:13px 11px 9px;}
+ .tf label{position:absolute;left:9px;top:-7px;padding:0 4px;font-size:11px;
+           background:var(--surface);color:var(--on-surface-var);}
+ .card .tf label{background:var(--surface-container-low);}
+ .support{display:flex;justify-content:flex-end;font-size:11px;
+          color:var(--on-surface-var);margin:4px 6px 0;}
+
+ /* 組のタブ（M3 の primary tabs）。下に丸い指示子を置く */
+ .tabs{display:flex;gap:2px;margin-bottom:6px;}
+ .tab{flex:1;background:none;border:0;color:var(--on-surface-var);font:inherit;
+      padding:12px 8px 12px;cursor:pointer;position:relative;
+      border-radius:var(--r-s) var(--r-s) 0 0;
+      display:flex;align-items:center;justify-content:center;gap:6px;}
+ .tab.on{color:var(--primary);font-weight:700;}
+ .tab.on::after{content:"";position:absolute;left:24%;right:24%;bottom:0;height:3px;
+                border-radius:3px 3px 0 0;background:var(--primary);}
+ .tab .x{font-size:11px;opacity:.85;}
+
+ /* レイアウトと写真の入れ方（M3 の segmented button） */
+ .seg{display:flex;justify-content:center;gap:2px;}
+ .seg button{
+   background:none;color:var(--on-surface);font:inherit;cursor:pointer;
+   border:1px solid var(--outline);border-radius:var(--r-xs);
+   padding:11px 15px;line-height:1;
+   transition:border-radius .25s var(--spring), background .18s;}
+ .seg button:first-child{border-radius:var(--r-full) var(--r-xs) var(--r-xs) var(--r-full);}
+ .seg button:last-child{border-radius:var(--r-xs) var(--r-full) var(--r-full) var(--r-xs);}
+ .seg button.on{background:var(--secondary-container);color:var(--on-secondary-container);
+                border-color:transparent;font-weight:700;}
+ /* Expressive の肝。押すと角が変わる */
+ .seg button:active{border-radius:var(--r-s);}
+
+ /* ボタン */
+ .btn{font:inherit;font-weight:700;cursor:pointer;border:0;padding:12px 24px;
+      border-radius:var(--r-full);background:var(--primary);color:var(--on-primary);
+      transition:border-radius .28s var(--spring), transform .28s var(--spring);}
+ .btn:active{border-radius:var(--r-s);transform:scale(.97);}
+ .btn.outline{background:none;color:var(--on-surface);border:1px solid var(--outline);}
+ .btn.text{background:none;color:var(--primary);padding:12px 14px;}
+ .btn.big{font-size:19px;padding:22px 44px;border-radius:var(--r-xl);}
+ .row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;}
+
+ /* 確認（M3 の dialog）。角丸を大きく取り、動作は右下にまとめる */
+ .scrim{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;
+        align-items:center;justify-content:center;padding:20px;}
+ .scrim.open{display:flex;}
+ .dlg{background:var(--surface-container-high);border-radius:var(--r-xl);padding:24px;max-width:320px;}
+ .dlg h2{margin:0 0 8px;font-size:19px;font-weight:500;}
+ .dlg p{margin:0 0 20px;color:var(--on-surface-var);font-size:13px;line-height:1.7;}
+ .dlg .row{justify-content:flex-end;}
+</style>
+<body>
+
+<div class="who">
+  <div class="ava">＋</div>
+  <div class="tf"><input type="text" value="たびっち"><label>名前</label></div>
+</div>
+<div class="tf" style="margin-bottom:18px"><input type="text" placeholder="@ は不要です"><label>X の ID</label></div>
+
+<div class="tabs">
+  <button class="tab on">1枚目 <span class="x">✕</span></button>
+  <button class="tab">2枚目</button>
+  <button class="tab" style="flex:0 0 46px">＋</button>
+</div>
+
+<div class="card">
+  ${MOCK}
+  <p style="text-align:center;font-size:11px;color:var(--on-surface-var);margin:10px 0 16px">
+    JPEG・PNG に対応（HEIC は一部環境のみ）</p>
+
+  <div class="tf">
+    <textarea rows="4">ヴェネツィアとフィレンツェ、
+楽しかったです</textarea>
+    <label>メモ</label>
+  </div>
+  <p class="support">2 / 5 行（22 / 125）</p>
+
+  <p class="head">レイアウト</p>
+  <div class="seg">
+    <button>1枚</button><button>2枚</button><button>3枚</button><button class="on">✓ 4枚</button>
+  </div>
+
+  <p class="head">写真の入れ方</p>
+  <div class="seg">
+    <button class="on">✓ 切り抜く</button><button>全体を見せる</button>
+  </div>
+</div>
+
+<div class="row" style="margin:22px 0 14px"><button class="btn big">作成</button></div>
+<div class="row">
+  <button class="btn outline" onclick="document.querySelector('.scrim').classList.add('open')">
+    2枚まとめて共有（お試し）</button>
+</div>
+
+<p class="head">出来上がりのボタン</p>
+<div class="row">
+  <button class="btn">共有</button>
+  <button class="btn outline">ダウンロード</button>
+  <button class="btn text">閉じる</button>
+</div>
+
+<div class="scrim" onclick="this.classList.remove('open')">
+  <div class="dlg">
+    <h2>2枚目を消しますか？</h2>
+    <p>入れた写真も一緒に外れます</p>
+    <div class="row">
+      <button class="btn text">消す</button>
+      <button class="btn">戻る</button>
+    </div>
+  </div>
+</div>`;
+
+document.getElementById('a').srcdoc = A;
+document.getElementById('b').srcdoc = B;
+
+// 幅と高さ。高さは中身に合わせず3列とも同じ丈にして、横に見比べられるようにする
+let W = 375;
+const H = 900;
+function sizeAll(){
+  document.querySelectorAll('#panes iframe').forEach(f=>{
+    f.style.width = W + 'px'; f.style.height = H + 'px';
+  });
+}
+sizeAll();
+
+document.querySelectorAll('.bar button').forEach(b=>{
+  b.addEventListener('click', ()=>{
+    if(b.dataset.w){
+      W = +b.dataset.w;
+      document.querySelectorAll('.bar button[data-w]').forEach(o=> o.classList.toggle('on', o === b));
+      sizeAll();
+      return;
+    }
+    b.classList.toggle('on');
+    document.querySelector('#panes figure[data-i="' + b.dataset.pane + '"]').hidden = !b.classList.contains('on');
+  });
+});
+</script>
+</body>
+</html>

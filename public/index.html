@@ -85,7 +85,9 @@
     background:var(--ui-card);
     border:1px solid var(--ui-line);
     border-radius:10px;
-    padding:12px;
+    /* 下だけ広いのは、いちばん下に来る「写真の入れ方」のボタンが、カードの縁に
+       近すぎて詰まって見えるため。中の区切り（見出しの上下）が18pxなので、それに揃える */
+    padding:12px 12px 18px;
     box-shadow:0 20px 40px -12px rgba(0,0,0,0.6);
   }
   /* プレビューは出力比そのままの台紙。中身は canvas と同じ数値を % にして置くので、

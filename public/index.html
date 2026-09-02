@@ -78,7 +78,9 @@
   .howto .note{margin:0;padding:0 16px 12px;color:var(--ui-mut);line-height:1.7;}
   .howto b{color:var(--ui-text);}
 
-  /* 紙色は出力画像そのものにだけ使う。台紙まで紙色にすると書き出し範囲が分からなくなる */
+  /* 組のカード。上のタブで切り替わる中身（写真・レイアウト・写真の入れ方・メモ）を
+     まとめて囲う。この枠の中だけが組で入れ替わり、外にあるもの（投稿者）は動かない。
+     紙色は出力画像そのものにだけ使う。台紙まで紙色にすると書き出し範囲が分からなくなる */
   .panel-frame{
     background:var(--ui-card);
     border:1px solid var(--ui-line);
@@ -314,7 +316,7 @@
     padding:8px 16px;
     font-family:'Zen Kaku Gothic New',sans-serif;font-size:13px;cursor:pointer;
   }
-  .layout-btn.active,.mode-btn.active,.sheet-btn.active{
+  .layout-btn.active,.mode-btn.active{
     background:var(--teal);border-color:var(--teal);color:#f1ede1;
   }
   /* 対応形式。折りたたまずに出すぶん、写真の枠に添う控えめな一行にする */
@@ -326,13 +328,29 @@
     text-align:center;color:var(--ui-mut);
     font-size:11px;letter-spacing:0.08em;margin:18px 0 -4px;
   }
-  /* 作る画像の切り替え。プレビューより上に置く（ここから下にあるものはすべて、
-     選ばれている組のもの、という並びにするため） */
-  .sheet-label{margin-top:0;}
-  .sheet-row{margin:8px 0 12px;}
-  .sheet-btn{min-width:60px;}
+  /* 投稿者はカードの外（上）。組を変えても動かないものだと、位置で示す */
+  .who-block{margin:0 0 14px;}
+  /* 組のタブ。カードの上端に接続し、選ばれているものだけカードと地続きに見せる。
+     レイアウトや写真の入れ方（丸いピル）と同じ形にしないのは、あちらが「この組の設定を
+     選ぶ」もので、こちらは「編集する対象を切り替える」ものだから。同じ形だと
+     [1枚目][2枚目] と レイアウトの [1枚][2枚] を取り違える */
+  .sheet-tabs{
+    display:flex;gap:4px;padding:0 10px;
+    margin-bottom:-1px;            /* カードの上の枠線に、タブの下の枠線を重ねる */
+    position:relative;z-index:1;   /* 重ねたところをタブ側が上書きできるように */
+  }
+  .sheet-tab{
+    border:1px solid var(--ui-line);border-radius:8px 8px 0 0;
+    background:var(--ui-bg);color:var(--ui-mut);
+    padding:7px 14px;
+    font-family:'Zen Kaku Gothic New',sans-serif;font-size:13px;cursor:pointer;
+  }
+  /* 選ばれているタブはカードと同じ色で塗り、下の線をカードの色で消して地続きにする */
+  .sheet-tab.active{
+    background:var(--ui-card);color:var(--ui-text);border-bottom-color:var(--ui-card);
+  }
   /* 組を減らす操作は目立たせない。.forget-btn の見た目を借りて、中央に置くところだけ変える */
-  .sheet-drop:not([hidden]){margin:0 auto 10px;}
+  .sheet-drop:not([hidden]){margin:12px auto 0;}
   /* まとめて共有（お試し）。ふつうの共有と取り違えないよう、作成ボタンの下に別に置く */
   .bulk-btn:not([hidden]){display:block;margin:14px auto 0;}
 
@@ -447,23 +465,14 @@
       <li>写真の右下のボタンでトリミング、右上の <b>✕</b> で削除できます</li>
       <li>名前を入れます（必須）。メモは推奨、アイコン・X の ID は任意です</li>
       <li><b>作成</b>を押すと画像ができます。スマホは<b>共有</b>から送信・保存、PCは<b>ダウンロード</b>で保存できます</li>
-      <li>写真が4枚に収まらないときは、いちばん上の <b>＋</b> で作る画像を増やせます。名前とアイコンは共通で、写真とメモは画像ごとに入れます（<b>作成</b>はいま見ている画像だけを作ります）</li>
+      <li>写真が4枚に収まらないときは、プレビューの上の <b>＋</b> で作る画像を増やせます。枠の中（写真・レイアウト・写真の入れ方・メモ）が画像ごと、アイコンと名前は共通です（<b>作成</b>はいま開いている画像だけを作ります）</li>
     </ol>
     <p class="note">※ PCからXに投稿するときは、<b>メモをコピー</b>でメモとハッシュタグを写して投稿欄に貼れます</p>
   </details>
 
-  <!-- 1組＝出力画像1枚ぶんの写真。4枚に収まらないときは組を足して、同じ名前・アイコンのまま
-       2枚目を作る。組ごとに持つのは 写真・トリミング・レイアウト・メモ -->
-  <p class="controls-label sheet-label">作る画像</p>
-  <div class="controls sheet-row" id="sheetRow"></div>
-  <button type="button" id="dropSheetBtn" class="forget-btn sheet-drop" hidden></button>
-
-  <div class="panel-frame">
-    <div class="grid" id="grid"></div>
-  </div>
-  <p class="formats">JPEG・PNG に対応（HEIC は一部環境のみ）</p>
-
-  <div class="inputs">
+  <!-- 投稿者。一度入れれば端末が覚えていて、組を変えても動かない。
+       だから組のカードより上に置いて、位置で「共通のもの」だと示す -->
+  <div class="inputs who-block">
     <div class="who-row">
       <span class="avatar-field">
         <button type="button" id="avatarBtn" class="avatar-btn" title="アイコンを選ぶ（任意）" aria-label="アイコンを選ぶ（任意）"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.2" r="4.2"/><path d="M3.6 22a8.4 8.4 0 0 1 16.8 0z"/></svg></button>
@@ -478,19 +487,32 @@
     </div>
     <p class="field-error" id="xidError" role="alert"></p>
     <button type="button" id="forgetBtn" class="forget-btn" hidden>この端末に覚えた名前とアイコンを消す</button>
-    <!-- maxlength は「文字数」で数えるので、半角だけの場合に備えて上限は半角ぶん（全角125文字＝半角250文字）で取る。
-         全角で書いた場合の上限は文字数カウンタと折り返しで示す -->
-    <textarea id="caption" maxlength="250" rows="5" placeholder="メモ（推奨・全角125文字・5行まで）"></textarea>
-    <div class="counter" id="counter"></div>
   </div>
 
-  <p class="controls-label">レイアウト</p>
-  <div class="controls" id="layoutRow"></div>
+  <!-- 1組＝出力画像1枚ぶん。4枚に収まらないときは組を足して、同じ名前・アイコンのまま
+       2枚目を作る。タブから下のカードの中だけが、組を切り替えると入れ替わる -->
+  <div class="sheet-tabs" id="sheetRow"></div>
+  <div class="panel-frame">
+    <div class="grid" id="grid"></div>
+    <p class="formats">JPEG・PNG に対応（HEIC は一部環境のみ）</p>
 
-  <p class="controls-label">写真の入れ方</p>
-  <div class="controls">
-    <button class="mode-btn active" data-mode="cover">切り抜く（推奨）</button>
-    <button class="mode-btn" data-mode="contain">全体を見せる</button>
+    <p class="controls-label">レイアウト</p>
+    <div class="controls" id="layoutRow"></div>
+
+    <p class="controls-label">写真の入れ方</p>
+    <div class="controls">
+      <button class="mode-btn active" data-mode="cover">切り抜く（推奨）</button>
+      <button class="mode-btn" data-mode="contain">全体を見せる</button>
+    </div>
+
+    <div class="inputs">
+      <!-- maxlength は「文字数」で数えるので、半角だけの場合に備えて上限は半角ぶん（全角125文字＝半角250文字）で取る。
+           全角で書いた場合の上限は文字数カウンタと折り返しで示す -->
+      <textarea id="caption" maxlength="250" rows="5" placeholder="メモ（推奨・全角125文字・5行まで）"></textarea>
+      <div class="counter" id="counter"></div>
+    </div>
+
+    <button type="button" id="dropSheetBtn" class="forget-btn sheet-drop" hidden></button>
   </div>
 
   <button class="stamp-btn" id="createBtn">
@@ -1689,7 +1711,7 @@ const blankPhotos = ()=>({
   zoom: [1,1,1,1],
 });
 const snapSheet = ()=>({
-  layout: state.layout, caption: captionInput.value,
+  layout: state.layout, mode: state.mode, caption: captionInput.value,
   images: state.images.slice(),
   focal: state.focal.map(f=>({...f})),
   zoom: state.zoom.slice(),
@@ -1698,7 +1720,7 @@ const snapSheet = ()=>({
 function loadSheet(i){
   sheetIndex = i;
   const s = sheets[i];
-  state.layout = s.layout;
+  state.layout = s.layout; state.mode = s.mode;
   state.images = s.images; state.focal = s.focal; state.zoom = s.zoom;
   captionInput.value = s.caption;
   renderControls(); renderPreview(); updateCounter();
@@ -1708,9 +1730,9 @@ function openSheet(i){
   loadSheet(i);
 }
 function addSheet(){
-  // レイアウトだけ今の組から写す（枚数の見当は同じことが多い）。メモは空で始める。
-  // 同じ文が2枚に焼かれると複製に見えるし、写しても結局は消して打ち直すことになる
-  sheets.push({layout: state.layout, caption: '', ...blankPhotos()});
+  // レイアウトと写真の入れ方は今の組から写す（枚数の見当も好みも同じことが多い）。
+  // メモは空で始める。同じ文が2枚に焼かれると複製に見えるし、写しても結局は打ち直す
+  sheets.push({layout: state.layout, mode: state.mode, caption: '', ...blankPhotos()});
   openSheet(sheets.length - 1);
 }
 function dropSheet(){
@@ -1725,14 +1747,14 @@ function renderSheets(){
   sheetRow.innerHTML = '';
   sheets.forEach((_, i)=>{
     const b = document.createElement('button');
-    b.className = 'sheet-btn' + (i === sheetIndex ? ' active' : '');
+    b.className = 'sheet-tab' + (i === sheetIndex ? ' active' : '');
     b.textContent = `${i+1}枚目`;
     b.addEventListener('click', ()=>{ if(i !== sheetIndex) openSheet(i); });
     sheetRow.appendChild(b);
   });
   if(sheets.length < MAX_SHEETS){
     const add = document.createElement('button');
-    add.className = 'sheet-btn';
+    add.className = 'sheet-tab';
     add.textContent = '＋';
     add.title = '作る画像を増やす';
     add.setAttribute('aria-label', '作る画像を増やす');
@@ -2390,7 +2412,7 @@ function buildLab(){
   foot.append(reset, close,
     Object.assign(document.createElement('small'), {textContent:'Shift+L で開閉'}));
   box.appendChild(foot);
-  document.querySelector('.panel-frame').after(box);
+  grid.after(box);   // プレビューの直後。カードの後ろだとメモの下に出てしまう
   renderPreview();   // 押印の可動域を出すために描き直す
 
   // 写真がどれだけ小さくなるかを数字で出す。見るのは areaW×photoH（写真に使える領域）で、
@@ -2930,21 +2952,24 @@ function selftest(){
     const sheetSave = sheets.slice(), idxSave = sheetIndex;
     sheets.length = 1; sheetIndex = 0;
     Object.assign(state, blankPhotos());
-    state.layout = 'p2';
+    state.layout = 'p2'; state.mode = 'contain';
     const a = fake(3000,2000), b = fake(2000,3000);
     state.images[0] = a; state.images[1] = b;
     captionInput.value = 'いちまいめ';
     addSheet();
     console.assert(sheets.length === 2 && sheetIndex === 1, '＋ で組が増えない', sheets.length, sheetIndex);
     console.assert(state.layout === 'p2', '＋ で始めた組にレイアウトが写っていない', state.layout);
+    console.assert(state.mode === 'contain', '＋ で始めた組に写真の入れ方が写っていない', state.mode);
     console.assert(captionInput.value === '', '＋ で始めた組に前の組のメモが残っている', captionInput.value);
     console.assert(!state.images.some(Boolean), '＋ で始めた組に前の組の写真が残っている');
     state.images[0] = fake(2400,1800); state.zoom[0] = 2;
+    state.mode = 'cover';
     captionInput.value = 'にまいめ';
     openSheet(0);
     console.assert(state.images[0] === a && state.images[1] === b && captionInput.value === 'いちまいめ',
       '1枚目に戻ると写真かメモが失われる');
     console.assert(state.zoom[0] === 1, '2枚目のトリミングが1枚目に混ざっている', state.zoom[0]);
+    console.assert(state.mode === 'contain', '2枚目の写真の入れ方が1枚目に混ざっている', state.mode);
     openSheet(1);
     console.assert(state.images[0] !== a && state.zoom[0] === 2 && captionInput.value === 'にまいめ',
       '2枚目に戻ると写真かメモが失われる');

@@ -410,6 +410,9 @@
   /* 上の .overlay-card img が display:block を当てるので、hidden だけでは消えない */
   .shot .stamp-drop[hidden]{display:none;}
   .overlay-card p{color:var(--ui-text);font-size:13px;line-height:1.6;margin:14px 0 4px;}
+  /* 訊いていることと、その結果として何が起きるかは行を分ける（1行に混ぜると
+     真ん中で折り返して読みにくい）。結果のほうは添えるだけなので小さく */
+  .overlay-card .drop-note{color:var(--ui-mut);font-size:12px;margin:2px 0 0;}
   .overlay-actions{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;align-items:flex-start;margin-top:14px;}
   .overlay-actions a,.overlay-actions button{
     font-family:'Zen Kaku Gothic New',sans-serif;font-size:13px;
@@ -547,6 +550,19 @@
 <input type="file" id="fileInput" accept="image/*" multiple>
 <input type="file" id="avatarInput" accept="image/*">
 <canvas id="workCanvas" style="display:none"></canvas>
+
+<!-- 組を消す前の確認。押し間違いで写真ごと消えるので、必ず一度訊く。
+     主役は「戻る」（teal で塗るほう）で、開いたときの焦点もそちらに当てる -->
+<div class="overlay" id="dropOverlay">
+  <div class="overlay-card">
+    <p id="dropAsk"></p>
+    <p id="dropNote" class="drop-note" hidden>入れた写真も一緒に外れます</p>
+    <div class="overlay-actions">
+      <button type="button" id="dropGo" class="ghost">消す</button>
+      <button type="button" id="dropCancel" class="primary">戻る</button>
+    </div>
+  </div>
+</div>
 
 <!-- 動画作成ツールへ行く前の1クッション。中身は「進むか、戻るか」だけ -->
 <div class="overlay" id="videoOverlay">
@@ -1744,14 +1760,26 @@ function addSheet(){
   sheets.push({layout: state.layout, mode: state.mode, caption: '', ...blankPhotos()});
   openSheet(sheets.length - 1);
 }
+// 消す前に必ず一度訊く。押し間違いで写真ごと消えるうえ、写真の入っていない組でも、
+// 消えたことに気づかないまま作業を続けるほうが困る
+const dropOverlay = document.getElementById('dropOverlay');
+const dropAsk = document.getElementById('dropAsk');
+const dropNote = document.getElementById('dropNote');
+const dropGo = document.getElementById('dropGo');
+const dropCancel = document.getElementById('dropCancel');
+function askDropSheet(){
+  dropAsk.textContent = `${sheetIndex + 1}枚目を消しますか？`;
+  dropNote.hidden = !state.images.some(Boolean);
+  dropOverlay.classList.add('open');
+  dropCancel.focus();      // 主役に焦点を当てる。Enter を叩けば消さない側になる
+}
 function dropSheet(){
-  // 写真が入っている組は、押し間違いで4枚まとめて消えるので一度訊く
-  if(state.images.some(Boolean)
-     && !confirm(`${sheetIndex+1}枚目の写真をすべて外します。よろしいですか？`)) return;
   state.images.forEach(releaseImage);
   sheets.splice(sheetIndex, 1);
   loadSheet(0);            // 番号の詰め直しを考えずに済むよう、いつも先頭へ戻る
 }
+dropGo.addEventListener('click', ()=>{ dropOverlay.classList.remove('open'); dropSheet(); });
+dropCancel.addEventListener('click', ()=> dropOverlay.classList.remove('open'));
 function renderSheets(){
   sheetRow.innerHTML = '';
   sheets.forEach((_, i)=>{
@@ -1770,7 +1798,7 @@ function renderSheets(){
       x.textContent = '✕';
       x.title = `${i+1}枚目をやめる`;
       x.setAttribute('aria-label', `${i+1}枚目をやめる`);
-      x.addEventListener('click', dropSheet);
+      x.addEventListener('click', askDropSheet);
       tab.appendChild(x);
     }
     sheetRow.appendChild(tab);
@@ -3001,10 +3029,19 @@ function selftest(){
     addSheet(); addSheet();
     console.assert(sheets.length === MAX_SHEETS && sheetRow.children.length === MAX_SHEETS,
       `${MAX_SHEETS}組まで増やしても ＋ が消えない`, sheets.length, sheetRow.children.length);
-    // やめると組が減り、先頭に戻ること（写真が無い組なので確認は出ない）
-    dropSheet();
+    // 消すときは必ず一度訊き、「戻る」を主役にしていること
+    askDropSheet();
+    console.assert(dropOverlay.classList.contains('open'), '組を消すのに確認が出ない');
+    console.assert(document.activeElement === dropCancel,
+      '確認で「戻る」に焦点が当たっていない', document.activeElement);
+    dropCancel.click();
+    console.assert(!dropOverlay.classList.contains('open') && sheets.length === MAX_SHEETS,
+      '「戻る」で閉じない、または組が消えている', sheets.length);
+    // 消すと組が減り、先頭に戻ること
+    askDropSheet();
+    dropGo.click();
     console.assert(sheets.length === MAX_SHEETS - 1 && sheetIndex === 0,
-      '組をやめても減らない', sheets.length, sheetIndex);
+      '組を消しても減らない', sheets.length, sheetIndex);
     console.assert(state.images[0] === a && captionInput.value === 'いちまいめ',
       'やめたあとに戻る先が1枚目でない');
     sheets.length = 0; sheets.push(...sheetSave); sheetIndex = idxSave;

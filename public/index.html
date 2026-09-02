@@ -1708,9 +1708,9 @@ function openSheet(i){
   loadSheet(i);
 }
 function addSheet(){
-  // レイアウトとメモは今の組から写して始める。同じ文で通すならそのまま、変えるなら
-  // 消して打てばいい（「共通にするか組ごとにするか」を選ばせずに済む）
-  sheets.push({layout: state.layout, caption: captionInput.value, ...blankPhotos()});
+  // レイアウトだけ今の組から写す（枚数の見当は同じことが多い）。メモは空で始める。
+  // 同じ文が2枚に焼かれると複製に見えるし、写しても結局は消して打ち直すことになる
+  sheets.push({layout: state.layout, caption: '', ...blankPhotos()});
   openSheet(sheets.length - 1);
 }
 function dropSheet(){
@@ -2936,8 +2936,8 @@ function selftest(){
     captionInput.value = 'いちまいめ';
     addSheet();
     console.assert(sheets.length === 2 && sheetIndex === 1, '＋ で組が増えない', sheets.length, sheetIndex);
-    console.assert(state.layout === 'p2' && captionInput.value === 'いちまいめ',
-      '＋ で始めた組にレイアウトとメモが写っていない', state.layout, captionInput.value);
+    console.assert(state.layout === 'p2', '＋ で始めた組にレイアウトが写っていない', state.layout);
+    console.assert(captionInput.value === '', '＋ で始めた組に前の組のメモが残っている', captionInput.value);
     console.assert(!state.images.some(Boolean), '＋ で始めた組に前の組の写真が残っている');
     state.images[0] = fake(2400,1800); state.zoom[0] = 2;
     captionInput.value = 'にまいめ';

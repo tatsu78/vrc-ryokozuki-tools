@@ -627,7 +627,7 @@
     </div>
     <p class="share-error" id="shareError" role="alert"></p>
     <div class="copy-area" id="copyArea" hidden>
-      <p>PCで投稿される方はこちらからメモをコピーできます</p>
+      <p id="copyNote">PCで投稿される方はこちらからメモをコピーできます</p>
       <button type="button" id="resultCopy"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg><span id="resultCopyLabel">メモをコピー</span></button>
     </div>
   </div>
@@ -1950,6 +1950,7 @@ const resultDownload = document.getElementById('resultDownload');
 const resultShare = document.getElementById('resultShare');
 const resultCopy = document.getElementById('resultCopy');
 const copyArea = document.getElementById('copyArea');
+const copyNote = document.getElementById('copyNote');
 const resultCopyLabel = document.getElementById('resultCopyLabel');
 const saveNote = document.getElementById('saveNote');
 const shareError = document.getElementById('shareError');
@@ -2160,14 +2161,20 @@ shotNext.addEventListener("click", ()=> showShot(shotIndex + 1));
 // コマ送りと注意書きは、組が2つ以上あるときだけ。共有できない端末には
 // 共有の話をしても仕方がないので、そのときはダウンロードの話にする
 function updateShotNote(){
-  const multi = shots.length > 1;
+  const multi = shots.length > 1, n = shots.length;
   shotNav.hidden = shotNote.hidden = !multi;
-  resultDownload.textContent = multi ? `${shots.length}枚ともダウンロード` : "ダウンロード";
+  // コピーできるのは1枚目のメモ（共有に渡す文と同じもの）。組が1つならそう断る必要もない
+  copyNote.textContent = multi
+    ? "PCで投稿される方はこちらから1枚目のメモをコピーできます"
+    : "PCで投稿される方はこちらからメモをコピーできます";
   if(!multi) return;
-  shotNote.textContent = CAN_SHARE_FILES
-    ? `共有すると${shots.length}枚とも渡されます。`
-      + (shareText === BRAND ? "" : "投稿に添える文は、1枚目のメモだけです。")
-    : `ダウンロードは${shots.length}枚ともまとめて保存されます（ブラウザが確認してきたら許可してください）。`;
+  // 何枚出ていくかは、共有とダウンロードで言い方が違う。
+  // メモが1枚目だけという話は、どちらで投稿する人にも要る（コピーする文も1枚目のもの）
+  const how = CAN_SHARE_FILES
+    ? `共有すると${n}枚とも渡されます。`
+    : `ダウンロードすると${n}枚ともまとめて保存されます（ブラウザが確認してきたら許可してください）。`;
+  const memo = shareText === BRAND ? "" : "投稿に添える文は、1枚目のメモだけです。";
+  shotNote.textContent = how + memo;
 }
 
 
@@ -3146,8 +3153,10 @@ function selftest(){
     shots = made; showShot(0); updateShotNote();
     console.assert(!shotNav.hidden && shotAt.textContent === '1 / 2',
       'コマ送りが出ていない', shotNav.hidden, shotAt.textContent);
-    console.assert(/^2枚とも/.test(resultDownload.textContent),
-      'まとめて保存することがボタンに出ていない', resultDownload.textContent);
+    console.assert(resultDownload.textContent === 'ダウンロード',
+      'ダウンロードのボタンの字を枚数で変えている', resultDownload.textContent);
+    console.assert(/1枚目のメモ/.test(copyNote.textContent),
+      'コピーできるのが1枚目のメモだと書いていない', copyNote.textContent);
     showShot(1);
     console.assert(shotIndex === 1 && resultDownload.download === made[1].name,
       'コマ送りでダウンロードの中身が変わっていない', resultDownload.download);
@@ -3155,16 +3164,17 @@ function selftest(){
     console.assert(shotIndex === 0, 'コマ送りが端で反対側へ回らない', shotIndex);
     console.assert(!shotNote.hidden && shotNote.textContent.length > 0,
       '2枚以上あるのに断りが出ていない', shotNote.textContent);
-    // メモがあるときは「1枚目のメモだけ」と断ること（この検査ではメモが空なので入れ替えて見る）
+    // メモがあるときは「1枚目のメモだけ」と断ること。共有が使えるかによらず出す
+    // （この検査ではメモが空なので、入れ替えて見る）
     const textSave = shareText;
     shareText = 'ひとこと' + String.fromCharCode(10) + BRAND;
     updateShotNote();
-    console.assert(!CAN_SHARE_FILES || /1枚目/.test(shotNote.textContent),
+    console.assert(/1枚目のメモだけ/.test(shotNote.textContent),
       'メモが1枚目だけという断りが出ていない', shotNote.textContent);
     shareText = textSave;
     shots = shotsSave; shotIndex = shotIndexSave; updateShotNote();
-    console.assert(resultDownload.textContent === 'ダウンロード',
-      '組が1つに戻ってもボタンの字が枚数のままになっている', resultDownload.textContent);
+    console.assert(!/1枚目/.test(copyNote.textContent),
+      '組が1つに戻ってもコピーの案内が枚数のままになっている', copyNote.textContent);
     sheets.length = 0; sheets.push(...sheetSave); sheetIndex = idxSave; nameInput.value = nmSave;
   }
 

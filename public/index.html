@@ -2139,18 +2139,35 @@ function showShot(i, src){
   shotAt.textContent = (shotIndex + 1) + " / " + shots.length;
   resultImg.src = src || shot.dataUrl;
 }
+
+// 組が2つ以上あるときは、ダウンロードもまとめて保存する。a を1つずつ作って押すだけ。
+// 間を空けないと端末によっては2枚目以降が落ちる。ブラウザが「複数のファイルを
+// ダウンロードしますか」と訊いてくることがあるので、下の断りでそれも伝えている
+const DOWNLOAD_GAP = 150;
+resultDownload.addEventListener('click', e=>{
+  if(shots.length < 2) return;           // 1枚なら href のまま端末に任せる
+  e.preventDefault();
+  shots.forEach((shot, i)=> setTimeout(()=>{
+    const a = document.createElement('a');
+    a.href = shot.dataUrl;
+    a.download = shot.name;
+    a.click();
+  }, i * DOWNLOAD_GAP));
+});
 shotPrev.addEventListener("click", ()=> showShot(shotIndex - 1));
 shotNext.addEventListener("click", ()=> showShot(shotIndex + 1));
 
 // コマ送りと注意書きは、組が2つ以上あるときだけ。共有できない端末には
 // 共有の話をしても仕方がないので、そのときはダウンロードの話にする
 function updateShotNote(){
-  shotNav.hidden = shotNote.hidden = shots.length < 2;
-  if(shots.length < 2) return;
+  const multi = shots.length > 1;
+  shotNav.hidden = shotNote.hidden = !multi;
+  resultDownload.textContent = multi ? `${shots.length}枚ともダウンロード` : "ダウンロード";
+  if(!multi) return;
   shotNote.textContent = CAN_SHARE_FILES
     ? `共有すると${shots.length}枚とも渡されます。`
       + (shareText === BRAND ? "" : "投稿に添える文は、1枚目のメモだけです。")
-    : "ダウンロードは、いま見ている画像が保存されます。";
+    : `ダウンロードは${shots.length}枚ともまとめて保存されます（ブラウザが確認してきたら許可してください）。`;
 }
 
 
@@ -3129,6 +3146,8 @@ function selftest(){
     shots = made; showShot(0); updateShotNote();
     console.assert(!shotNav.hidden && shotAt.textContent === '1 / 2',
       'コマ送りが出ていない', shotNav.hidden, shotAt.textContent);
+    console.assert(/^2枚とも/.test(resultDownload.textContent),
+      'まとめて保存することがボタンに出ていない', resultDownload.textContent);
     showShot(1);
     console.assert(shotIndex === 1 && resultDownload.download === made[1].name,
       'コマ送りでダウンロードの中身が変わっていない', resultDownload.download);
@@ -3144,6 +3163,8 @@ function selftest(){
       'メモが1枚目だけという断りが出ていない', shotNote.textContent);
     shareText = textSave;
     shots = shotsSave; shotIndex = shotIndexSave; updateShotNote();
+    console.assert(resultDownload.textContent === 'ダウンロード',
+      '組が1つに戻ってもボタンの字が枚数のままになっている', resultDownload.textContent);
     sheets.length = 0; sheets.push(...sheetSave); sheetIndex = idxSave; nameInput.value = nmSave;
   }
 

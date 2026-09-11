@@ -312,7 +312,7 @@
   }
   .layout-btn svg{fill:currentColor;display:block;}
   .layout-btn small{font-size:11px;opacity:0.8;}
-  .layout-btn,.mode-btn,.sheet-btn{
+  .layout-btn,.mode-btn{
     background:var(--ui-card);color:var(--ui-text);
     border:1px solid var(--ui-line);border-radius:20px;
     padding:8px 16px;
@@ -368,8 +368,17 @@
     font-size:11px;opacity:0.65;
   }
   .sheet-tab > .tab-close:hover{opacity:1;}
-  /* まとめて共有（お試し）。ふつうの共有と取り違えないよう、作成ボタンの下に別に置く */
-  .bulk-btn:not([hidden]){display:block;margin:14px auto 0;}
+  /* 出来上がりのコマ送り。組が2つ以上あるときだけ出る（video.html の ◀ ▶ と同じ役目） */
+  .shot-nav:not([hidden]){display:flex;align-items:center;justify-content:center;gap:14px;margin:12px 0 0;}
+  .shot-nav button{
+    background:transparent;border:1px solid #4a4660;color:var(--ui-text);
+    width:34px;height:34px;border-radius:50%;font-size:12px;line-height:1;cursor:pointer;
+  }
+  .shot-nav span{color:var(--ui-text);font-size:13px;min-width:54px;text-align:center;}
+  /* .overlay-card p の指定より後に出したいので、カード側から書く */
+  .overlay-card .shot-note:not([hidden]){
+    margin:10px 0 0;color:var(--ui-mut);font-size:12px;line-height:1.7;
+  }
 
   .stamp-btn{
     margin:28px auto 0;
@@ -538,12 +547,6 @@
     <small>CREATE</small>
   </button>
   <p class="create-error" id="createError" role="alert"></p>
-
-  <!-- 全部の組をまとめて共有する（お試し）。Xに添付される順番が保たれるかは受け取る側
-       次第なので、ふつうの共有とは別のボタンにして、実機で確かめられるようにしてある -->
-  <button type="button" id="bulkShareBtn" class="sheet-btn bulk-btn" hidden></button>
-  <p class="create-error" id="bulkError" role="alert"></p>
-
   <p class="hint"></p>
 </main>
 
@@ -606,6 +609,13 @@
       <img id="resultImg" alt="合成した画像">
       <img id="stampDrop" class="stamp-drop" alt="" hidden>
     </div>
+    <!-- 組が2つ以上あるときだけ出る。作った順に全部見て回れる -->
+    <div class="shot-nav" id="shotNav" hidden>
+      <button type="button" id="shotPrev" aria-label="前の画像">◀</button>
+      <span id="shotAt"></span>
+      <button type="button" id="shotNext" aria-label="次の画像">▶</button>
+    </div>
+    <p class="shot-note" id="shotNote" hidden></p>
     <p id="saveNote" hidden>画像を<b>長押し</b>して「写真に追加」を選ぶと保存できます。</p>
     <div class="overlay-actions">
       <div class="share-group" id="shareGroup" hidden>
@@ -771,8 +781,11 @@ const createBtn = document.getElementById('createBtn');
 const layoutRow = document.getElementById('layoutRow');
 const sheetRow = document.getElementById('sheetRow');
 const howtoSheets = document.getElementById('howtoSheets');
-const bulkShareBtn = document.getElementById('bulkShareBtn');
-const bulkError = document.getElementById('bulkError');
+const shotNav = document.getElementById('shotNav');
+const shotPrev = document.getElementById('shotPrev');
+const shotNext = document.getElementById('shotNext');
+const shotAt = document.getElementById('shotAt');
+const shotNote = document.getElementById('shotNote');
 const counter = document.getElementById('counter');
 const hint = document.querySelector('.hint');
 let activeSlot = null;
@@ -1831,10 +1844,6 @@ function renderSheets(){
     add.addEventListener('click', addSheet);
     sheetRow.appendChild(add);
   }
-  // まとめて共有は、組が2つ以上あって、この端末が画像を共有できるときだけ
-  bulkShareBtn.hidden = !(CAN_SHARE_FILES && sheets.length > 1);
-  bulkShareBtn.textContent = `${sheets.length}枚まとめて共有（お試し）`;
-  bulkError.textContent = '';
 }
 
 function renderControls(){
@@ -1900,10 +1909,17 @@ function xidProblem(){
 }
 
 // 作れない理由を並べる。空なら作れる。
+// 作成は組を全部まとめて作るので、写真は全部の組ぶんを見る（名前とIDは共通）
 function createProblems(){
+  sheets[sheetIndex] = snapSheet();      // 控えを最新にしてから全部の組を見る
   const p = [];
-  const missing = state.images.slice(0, countOf()).filter(i=>!i).length;
-  if(missing) p.push(`写真があと${missing}枚必要です`);
+  sheets.forEach((sheet, i)=>{
+    const need = LAYOUTS.find(L=>L.id === sheet.layout).count;
+    const missing = sheet.images.slice(0, need).filter(img=>!img).length;
+    if(missing) p.push(sheets.length > 1
+      ? `${i+1}枚目の写真があと${missing}枚必要です`
+      : `写真があと${missing}枚必要です`);
+  });
   if(!nameInput.value.trim()) p.push('名前を入力してください');
   const x = xidProblem();
   if(x) p.push('XのIDを直してください');
@@ -2004,7 +2020,6 @@ const IS_IOS = /iP(hone|ad|od)/.test(navigator.userAgent)
   || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
 // 共有が使えるならそれが主役。使えないならダウンロードが主役（iOSを除く）。
-let resultFile = null;
 shareGroup.hidden = !CAN_SHARE_FILES;
 // iOSではダウンロードを出さない。ファイルアプリ行きで写真アプリには入らないうえ、
 // 古いiOSやアプリ内ブラウザでは押しても何も起きない。押しても目的に届かないため。
@@ -2063,12 +2078,15 @@ resultCopy.addEventListener('click', async ()=>{
 });
 
 resultShare.addEventListener('click', async ()=>{
-  if(!resultFile) return;
-  // メモを共有しない選択なら、これまでどおりハッシュタグだけを渡す
+  // いま見ているものではなく、作った全部を渡す（組が1つならこれまでと同じ1枚）
+  const files = shots.map(shot=>shot.file).filter(Boolean);
+  if(!files.length) return;
+  // メモを共有しない選択なら、これまでどおりハッシュタグだけを渡す。
+  // 組が2つ以上でも渡す文は1つで、中身は1枚目のメモ（composeAll で作っている）
   const text = shareCaption.checked ? shareText : BRAND;
   // 文を受け取らない共有先もあるので、断られたら画像だけで開く
-  const withText = {files:[resultFile], text};
-  const data = text && navigator.canShare(withText) ? withText : {files:[resultFile]};
+  const withText = {files, text};
+  const data = text && navigator.canShare(withText) ? withText : {files};
   shareError.textContent = '';
   try{
     await navigator.share(data);
@@ -2082,55 +2100,59 @@ resultShare.addEventListener('click', async ()=>{
   }
 });
 
-// -- まとめて共有（お試し）------------------------------------------------
-// 全部の組を作って、1回の共有でまとめて渡す。配列の順番は OS までは保たれるが、
-// 受け取ったXが添付順に使うか、名前や日時で並べ直すかは向こうの実装で保証が無い。
-// 実機で確かめるための入り口なので、1枚ずつのふつうの共有とは別のボタンにしてある
+// -- 出来上がり ------------------------------------------------------------
 
-// まとめて共有できない理由。名前とIDは全部の組で共通なので、組ごとに見るのは写真だけ
-function bulkProblems(){
-  sheets[sheetIndex] = snapSheet();      // 控えを最新にしてから全部の組を見る
-  const p = [];
-  sheets.forEach((s, i)=>{
-    const need = LAYOUTS.find(L=>L.id === s.layout).count;
-    if(s.images.slice(0, need).some(img=>!img)) p.push(`${i+1}枚目の写真がそろっていません`);
-  });
-  if(!nameInput.value.trim()) p.push('名前を入力してください');
-  if(xidProblem()) p.push('XのIDを直してください');
-  return p;
-}
-
-// 全部の組を作って File に移す。押印は組ごとに振り直す（同じ絵が並ぶと写しに見える）。
-// iOS は共有をタップの延長でしか開かないので、ここは最後まで同期で回す。
-// 添える文は1枚目のメモ（投稿は1つなので、組ごとのメモを並べても読めない）
+// 全部の組を作る。押印は組ごとに振り直す（同じ絵が並ぶと写しに見える）。
+// iOS は共有をタップの延長でしか開かないので、共有のときに作るのではなく、
+// ここで File まで作っておいて、共有では渡すだけにする。
+// 投稿に添える文は1枚目のメモ（投稿は1つなので、組ごとのメモを並べても読めない）
 function composeAll(){
-  const back = sheetIndex, files = [];
-  let text = BRAND;
+  const back = sheetIndex, multi = sheets.length > 1, out = [];
   for(let i = 0; i < sheets.length; i++){
-    openSheet(i);
+    if(multi) openSheet(i);
     rollStamp();
-    if(i === 0) text = buildShareText(metrics());
-    files.push(dataUrlToFile(compose(), outName()));
+    if(i === 0) updateShareText();
+    const shot = {name: outName()};
+    // 押印を落とす演出は1枚目にだけ掛けるので、押す前の絵もそこだけ作る。
+    // 演出に使う押印の絵と傾きも、そのとき振ったものを持っておく（あとで振り直すため）
+    if(i === 0 && !REDUCED_MOTION){
+      shot.bare = compose(false);
+      shot.stampArt = stampUrl();
+      shot.stampDeg = stamp.deg;
+    }
+    shot.dataUrl = compose();
+    shot.file = CAN_SHARE_FILES ? dataUrlToFile(shot.dataUrl, shot.name) : null;
+    out.push(shot);
   }
-  openSheet(back);
-  return {files, text};
+  if(multi) openSheet(back);
+  return out;
 }
 
-bulkShareBtn.addEventListener('click', async ()=>{
-  const p = bulkProblems();
-  bulkError.textContent = p.join('　');
-  if(p.length) return;
-  const {files, text} = composeAll();
-  // 文を受け取らない共有先もあるので、断られたら画像だけで開く
-  const withText = {files, text};
-  const data = navigator.canShare(withText) ? withText : {files};
-  try{
-    await navigator.share(data);
-  }catch(err){
-    if(err && err.name === 'AbortError') return;   // 共有シートを閉じただけ
-    bulkError.textContent = 'まとめて共有できませんでした。1枚ずつ作成して共有してください。';
-  }
-});
+// 出来上がりの表示。組が2つ以上あるときは、コマ送りで全部見て回れる。
+// 共有はいま見ているものではなく、作った全部を渡す（ダウンロードは見ているもの）
+let shots = [], shotIndex = 0;
+function showShot(i, src){
+  shotIndex = (i + shots.length) % shots.length;   // 端まで行ったら反対の端へ回る
+  const shot = shots[shotIndex];
+  resultDownload.href = shot.dataUrl;
+  resultDownload.download = shot.name;
+  shotAt.textContent = (shotIndex + 1) + " / " + shots.length;
+  resultImg.src = src || shot.dataUrl;
+}
+shotPrev.addEventListener("click", ()=> showShot(shotIndex - 1));
+shotNext.addEventListener("click", ()=> showShot(shotIndex + 1));
+
+// コマ送りと注意書きは、組が2つ以上あるときだけ。共有できない端末には
+// 共有の話をしても仕方がないので、そのときはダウンロードの話にする
+function updateShotNote(){
+  shotNav.hidden = shotNote.hidden = shots.length < 2;
+  if(shots.length < 2) return;
+  shotNote.textContent = CAN_SHARE_FILES
+    ? `共有すると${shots.length}枚とも渡されます。`
+      + (shareText === BRAND ? "" : "投稿に添える文は、1枚目のメモだけです。")
+    : "ダウンロードは、いま見ている画像が保存されます。";
+}
+
 
 createBtn.addEventListener('click', ()=>{
   if(createProblems().length){
@@ -2140,39 +2162,32 @@ createBtn.addEventListener('click', ()=>{
     createError.scrollIntoView({block:'nearest', behavior:'smooth'});
     return;
   }
-  // 押した瞬間の時刻で押し直す。プレビューも同じ絵に描き替えて、出力と食い違わせない
-  rollStamp();
-  const bare = compose(false);     // 押す前（演出の1コマ目）
-  const dataUrl = compose();       // 押した後。保存も共有もこちら
-  updateShareText();
-  if(REDUCED_MOTION){
-    resultImg.src = dataUrl;
-  } else {
-    // 枠の高さは絵が出るまで 0。押印は割合で置くので、出てから落とし始める
-    resultImg.addEventListener('load', ()=> playStamp(dataUrl), {once: true});
-    resultImg.src = bare;
-  }
-  const name = outName();
-  resultDownload.href = dataUrl;
-  resultDownload.download = name;
-  resultFile = CAN_SHARE_FILES ? dataUrlToFile(dataUrl, name) : null;
+  // 押した瞬間に全部の組を作る。押印もここで押し直すので、プレビューと食い違わない
+  shots = composeAll();
+  updateShotNote();
+  const first = shots[0];
+  // 枠の高さは絵が出るまで 0。押印は割合で置くので、出てから落とし始める
+  if(first.bare) resultImg.addEventListener("load", ()=> playStamp(first), {once: true});
+  showShot(0, first.bare);
   shareError.textContent = '';
   // 前の画像でコピーした跡が残っていると、新しい画像の文を写したように見えてしまう
   resetCopyLabel();
   resultOverlay.classList.add('open');
 });
 
+
 // 出来上がりの上に押印を落とす。画像は押印を抜いた絵から始めて、演出が終わってから
 // 押印入りに差し替える
 const REDUCED_MOTION = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const STAMP_MS = 360;   // 押印が下りてくるまで
-function playStamp(finalUrl){
+function playStamp(shot){
   const m = metrics();
-  stampDrop.src = stampUrl();
+  // 押印は組ごとに振り直しているので、絵と傾きは1枚目を作ったときのものを使う
+  stampDrop.src = shot.stampArt;
   stampDrop.style.left = pw(m, m.stampX - m.stampR); stampDrop.style.top = ph(m, m.stampY - m.stampR);
   stampDrop.style.width = pw(m, m.stampR*2); stampDrop.style.height = ph(m, m.stampR*2);
   stampDrop.hidden = false;
-  const turn = `rotate(${stamp.deg}deg)`;
+  const turn = `rotate(${shot.stampDeg}deg)`;
   // 素の状態を「着いたところ」にしておく。animate は終わると素の状態へ戻るので、
   // ここを空のままにすると、最後の一瞬だけ回転していない押印が現れて二重に見える
   stampDrop.style.transform = turn;
@@ -2192,8 +2207,10 @@ function playStamp(finalUrl){
   // アニメが止まったまま解決せず、押印を重ねただけの状態で残ってしまう。
   // 重ねを外すのは差し替えた絵が出てから。先に外すと一瞬だけ押印が消える
   setTimeout(()=>{
+    // 演出の途中で別の組へ送られていたら、そちらの絵を上書きしない
+    if(shots[shotIndex] !== shot){ stampDrop.hidden = true; return; }
     resultImg.addEventListener('load', ()=>{ stampDrop.hidden = true; }, {once: true});
-    resultImg.src = finalUrl;
+    resultImg.src = shot.dataUrl;
   }, STAMP_MS);
 }
 
@@ -2697,7 +2714,9 @@ function selftest(){
     }
   }
 
-  // 作れない条件をひと通り
+  // 作れない条件をひと通り。createProblems は全部の組を見るので、組は1つに固定する
+  const pSheets = sheets.slice(), pIdx = sheetIndex;
+  sheets.length = 1; sheetIndex = 0;
   state.layout = 'p4';
   const four = [fake(3000,2000),fake(3000,2000),fake(3000,2000),fake(3000,2000)];
   const problems = (imgs, nm)=>{ state.images = imgs; nameInput.value = nm; return createProblems(); };
@@ -2709,6 +2728,7 @@ function selftest(){
     '不足枚数が文言に出ていない', problems([four[0],four[1],four[2],null], 'x')[0]);
   state.layout = 'p2';
   console.assert(problems([four[0],four[1],null,null], 'x').length === 0, '2枚レイアウトで後ろの空きが不足扱いになっている');
+  sheets.length = 0; sheets.push(...pSheets); sheetIndex = pIdx;
 
   // 共有まわり：出力の中身がそのままFileに移っているか
   const probe = dataUrlToFile('data:image/jpeg;base64,' + btoa('ryokozuki'), outName());
@@ -3074,7 +3094,7 @@ function selftest(){
     sheets.length = 0; sheets.push(...sheetSave); sheetIndex = idxSave;
   }
 
-  // まとめて共有（お試し）。全部の組が作られ、渡す順と名前が組の順に並ぶこと。
+  // 作成は組を全部まとめて作る。並ぶ順と名前が組の順になり、コマ送りで見て回れること。
   // 写真は canvas をそのまま使う（drawImage が受け取れて、実際に描けるため）
   {
     const sheetSave = sheets.slice(), idxSave = sheetIndex, nmSave = nameInput.value;
@@ -3085,20 +3105,45 @@ function selftest(){
     captionInput.value = '';
     const photo = (w,h)=>{ const c = document.createElement('canvas'); c.width = w; c.height = h;
                            c.getContext('2d').fillRect(0, 0, w, h); return c; };
-    console.assert(bulkProblems().length === 1, '写真の入っていない組が見逃される', bulkProblems());
+    console.assert(createProblems().length === 1, '写真の入っていない組が見逃される', createProblems());
     state.images[0] = photo(1200, 800);
     addSheet();
-    console.assert(/^2枚目/.test(bulkProblems()[0] || ''),
-      '足したばかりの組の写真不足が出ない', bulkProblems());
+    console.assert(/^2枚目/.test(createProblems()[0] || ''),
+      '足したばかりの組の写真不足が出ない', createProblems());
     state.images[0] = photo(800, 1200);
-    console.assert(bulkProblems().length === 0, 'そろっているのにまとめて共有できない', bulkProblems());
-    const {files} = composeAll();
-    console.assert(files.length === 2, 'まとめて共有に渡す枚数が組の数と違う', files.length);
-    console.assert(/_1[.]jpg$/.test(files[0].name) && /_2[.]jpg$/.test(files[1].name),
-      '渡す順番が組の順になっていない', files.map(f=>f.name));
-    console.assert(files.every(f=>f.type === 'image/jpeg' && f.size > 1024),
-      '渡しているものが画像になっていない', files.map(f=>f.size));
-    console.assert(sheetIndex === 1, 'まとめて共有のあと、見ている組が元に戻っていない', sheetIndex);
+    console.assert(createProblems().length === 0, 'そろっているのに作成できない', createProblems());
+    const made = composeAll();
+    console.assert(made.length === 2, '作る枚数が組の数と違う', made.length);
+    console.assert(/_1[.]jpg$/.test(made[0].name) && /_2[.]jpg$/.test(made[1].name),
+      '並ぶ順が組の順になっていない', made.map(shot=>shot.name));
+    console.assert(made.every(shot=>shot.dataUrl.startsWith('data:image/jpeg') && shot.dataUrl.length > 1024),
+      '作ったものが画像になっていない', made.map(shot=>shot.dataUrl.length));
+    console.assert(made.every(shot=>!CAN_SHARE_FILES || (shot.file && shot.file.type === "image/jpeg")),
+      '共有に渡す File が作られていない');
+    // 押印を落とす演出の材料は1枚目にだけ要る
+    console.assert(!!made[0].bare === !REDUCED_MOTION && !made[1].bare,
+      '押印の演出の材料が1枚目以外にも作られている');
+    console.assert(sheetIndex === 1, 'まとめて作ったあと、見ている組が元に戻っていない', sheetIndex);
+    // コマ送り。端まで行ったら反対の端へ回り、ダウンロードは見ているものになること
+    const shotsSave = shots.slice(), shotIndexSave = shotIndex;
+    shots = made; showShot(0); updateShotNote();
+    console.assert(!shotNav.hidden && shotAt.textContent === '1 / 2',
+      'コマ送りが出ていない', shotNav.hidden, shotAt.textContent);
+    showShot(1);
+    console.assert(shotIndex === 1 && resultDownload.download === made[1].name,
+      'コマ送りでダウンロードの中身が変わっていない', resultDownload.download);
+    showShot(2);
+    console.assert(shotIndex === 0, 'コマ送りが端で反対側へ回らない', shotIndex);
+    console.assert(!shotNote.hidden && shotNote.textContent.length > 0,
+      '2枚以上あるのに断りが出ていない', shotNote.textContent);
+    // メモがあるときは「1枚目のメモだけ」と断ること（この検査ではメモが空なので入れ替えて見る）
+    const textSave = shareText;
+    shareText = 'ひとこと' + String.fromCharCode(10) + BRAND;
+    updateShotNote();
+    console.assert(!CAN_SHARE_FILES || /1枚目/.test(shotNote.textContent),
+      'メモが1枚目だけという断りが出ていない', shotNote.textContent);
+    shareText = textSave;
+    shots = shotsSave; shotIndex = shotIndexSave; updateShotNote();
     sheets.length = 0; sheets.push(...sheetSave); sheetIndex = idxSave; nameInput.value = nmSave;
   }
 

@@ -2143,7 +2143,7 @@ function showShot(i, src){
 
 // 組が2つ以上あるときは、ダウンロードもまとめて保存する。a を1つずつ作って押すだけ。
 // 間を空けないと端末によっては2枚目以降が落ちる。ブラウザが「複数のファイルを
-// ダウンロードしますか」と訊いてくることがあるので、下の断りでそれも伝えている
+// ダウンロードしますか」と訊いてくることがあるが、そのときは画面に出ているので断らない
 const DOWNLOAD_GAP = 150;
 resultDownload.addEventListener('click', e=>{
   if(shots.length < 2) return;           // 1枚なら href のまま端末に任せる
@@ -2161,20 +2161,16 @@ shotNext.addEventListener("click", ()=> showShot(shotIndex + 1));
 // コマ送りと注意書きは、組が2つ以上あるときだけ。共有できない端末には
 // 共有の話をしても仕方がないので、そのときはダウンロードの話にする
 function updateShotNote(){
-  const multi = shots.length > 1, n = shots.length;
-  shotNav.hidden = shotNote.hidden = !multi;
+  const multi = shots.length > 1;
+  shotNav.hidden = !multi;
   // コピーできるのは1枚目のメモ（共有に渡す文と同じもの）。組が1つならそう断る必要もない
   copyNote.textContent = multi
     ? "PCで投稿される方はこちらから1枚目のメモをコピーできます"
     : "PCで投稿される方はこちらからメモをコピーできます";
-  if(!multi) return;
-  // 何枚出ていくかは、共有とダウンロードで言い方が違う。
-  // メモが1枚目だけという話は、どちらで投稿する人にも要る（コピーする文も1枚目のもの）
-  const how = CAN_SHARE_FILES
-    ? `共有すると${n}枚とも渡されます。`
-    : `ダウンロードすると${n}枚ともまとめて保存されます（ブラウザが確認してきたら許可してください）。`;
-  const memo = shareText === BRAND ? "" : "投稿に添える文は、1枚目のメモだけです。";
-  shotNote.textContent = how + memo;
+  // 画像は全部出ていくがメモは1枚目のものだけ、という食い違いだけを断る。
+  // 何枚出ていくかは見れば分かるし、メモが無ければ言うことも無い
+  shotNote.hidden = !multi || shareText === BRAND;
+  shotNote.textContent = "共有されるテキストは1枚目のメモのみです";
 }
 
 
@@ -3162,15 +3158,14 @@ function selftest(){
       'コマ送りでダウンロードの中身が変わっていない', resultDownload.download);
     showShot(2);
     console.assert(shotIndex === 0, 'コマ送りが端で反対側へ回らない', shotIndex);
-    console.assert(!shotNote.hidden && shotNote.textContent.length > 0,
-      '2枚以上あるのに断りが出ていない', shotNote.textContent);
-    // メモがあるときは「1枚目のメモだけ」と断ること。共有が使えるかによらず出す
-    // （この検査ではメモが空なので、入れ替えて見る）
+    // メモが無ければ断ることも無い（この検査ではメモが空）
+    console.assert(shotNote.hidden, 'メモが無いのに断りが出ている', shotNote.textContent);
+    // メモがあるときは、共有に乗るのが1枚目のぶんだけだと断ること
     const textSave = shareText;
     shareText = 'ひとこと' + String.fromCharCode(10) + BRAND;
     updateShotNote();
-    console.assert(/1枚目のメモだけ/.test(shotNote.textContent),
-      'メモが1枚目だけという断りが出ていない', shotNote.textContent);
+    console.assert(!shotNote.hidden && /1枚目のメモのみ/.test(shotNote.textContent),
+      'メモが1枚目だけという断りが出ていない', shotNote.hidden, shotNote.textContent);
     shareText = textSave;
     shots = shotsSave; shotIndex = shotIndexSave; updateShotNote();
     console.assert(!/1枚目/.test(copyNote.textContent),

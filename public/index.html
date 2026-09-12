@@ -483,7 +483,7 @@
 </header>
 
 <main>
-  <details class="howto">
+  <details class="howto" id="howto" open>
     <summary>使い方</summary>
     <ol>
       <li>レイアウトを選びます（枚数と並びが決まります）</li>
@@ -1683,6 +1683,18 @@ function setAvatar(url){
   };
   img.src = url;
 }
+
+// 使い方は初めての人に開いて出す。一度閉じた人には次からも閉じたまま出す
+// （毎回たたみ直させないため）。覚えるのはこの端末のブラウザの中だけ
+const HOWTO_KEY = 'ryokozuki-howto';
+const howto = document.getElementById('howto');
+function restoreHowto(){
+  try{ howto.open = localStorage.getItem(HOWTO_KEY) !== 'closed'; }catch(e){}
+}
+howto.addEventListener('toggle', ()=>{
+  try{ localStorage.setItem(HOWTO_KEY, howto.open ? 'open' : 'closed'); }catch(e){}
+});   // 容量オーバーやプライベートモードでは黙って諦める
+restoreHowto();
 
 // 名前・XのID・アイコンはこの端末に覚えておく（毎回入れ直さなくていいように）
 let avatarURL = '';
@@ -3155,6 +3167,25 @@ function selftest(){
   [captionInput.value, nameInput.value, xidInput.value] = keep;
   if(keepAvatar) setAvatar(keepAvatar);   // 試しに入れたアイコンを、元のものへ戻す
   renderControls(); renderPreview(); updateCounter();
+  // 使い方。初めての人には開いて出し、一度閉じた人には閉じたまま出すこと
+  {
+    const keepHowto = (()=>{ try{ return localStorage.getItem(HOWTO_KEY); }catch(e){ return null; } })();
+    try{
+      localStorage.setItem(HOWTO_KEY, 'closed'); restoreHowto();
+      console.assert(!howto.open, '閉じたと覚えているのに、次も開いてしまう');
+      localStorage.removeItem(HOWTO_KEY); restoreHowto();
+      console.assert(howto.open, '初めての人に使い方が開いて出ない');
+      // details の toggle は非同期に飛ぶので、ここでは自分で鳴らして中身を見る
+      howto.open = false; howto.dispatchEvent(new Event('toggle'));
+      console.assert(localStorage.getItem(HOWTO_KEY) === 'closed', '閉じたことを覚えていない');
+      howto.open = true; howto.dispatchEvent(new Event('toggle'));
+      console.assert(localStorage.getItem(HOWTO_KEY) === 'open', '開き直したことを覚えていない');
+      if(keepHowto === null) localStorage.removeItem(HOWTO_KEY);
+      else localStorage.setItem(HOWTO_KEY, keepHowto);
+      restoreHowto();
+    }catch(e){}   // 覚えられない端末では、この検査そのものが要らない
+  }
+
   // 動画作成ツールの入り口。押しても、確かめる画面を挟むまでは移動しない
   console.assert(videoGo.getAttribute('href') === 'video.html',
     '「進む」の行き先が video.html でない', videoGo.getAttribute('href'));

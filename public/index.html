@@ -2110,11 +2110,12 @@ function composeAll(){
     if(i === 0) updateShareText();
     const shot = {name: outName()};
     // 押印を落とす演出は1枚目にだけ掛けるので、押す前の絵もそこだけ作る。
-    // 演出に使う押印の絵と傾きも、そのとき振ったものを持っておく（あとで振り直すため）
+    // 押印の絵と、そのとき振った値（傾き・ずれ）もまるごと持っておく。ずれは metrics() が
+    // 押印の位置を出すのに読むので、持たずに後で読むと最後の組の振れで落ちて絵とずれる
     if(i === 0 && !REDUCED_MOTION){
       shot.bare = compose(false);
       shot.stampArt = stampUrl();
-      shot.stampDeg = stamp.deg;
+      shot.stamp = stamp;
     }
     shot.dataUrl = compose();
     shot.file = CAN_SHARE_FILES ? dataUrlToFile(shot.dataUrl, shot.name) : null;
@@ -2195,14 +2196,22 @@ createBtn.addEventListener('click', ()=>{
 // 押印入りに差し替える
 const REDUCED_MOTION = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const STAMP_MS = 360;   // 押印が下りてくるまで
-function playStamp(shot){
+// 演出で押印を置く場所。押印のずれ（dx・dy）は metrics() が読むので、
+// いまの振れではなく、その絵を作ったときの振れに戻してから測る
+function stampBox(shot){
+  const now = stamp;
+  stamp = shot.stamp;
   const m = metrics();
-  // 押印は組ごとに振り直しているので、絵と傾きは1枚目を作ったときのものを使う
+  stamp = now;
+  return m;
+}
+function playStamp(shot){
+  const m = stampBox(shot);
   stampDrop.src = shot.stampArt;
   stampDrop.style.left = pw(m, m.stampX - m.stampR); stampDrop.style.top = ph(m, m.stampY - m.stampR);
   stampDrop.style.width = pw(m, m.stampR*2); stampDrop.style.height = ph(m, m.stampR*2);
   stampDrop.hidden = false;
-  const turn = `rotate(${shot.stampDeg}deg)`;
+  const turn = `rotate(${shot.stamp.deg}deg)`;
   // 素の状態を「着いたところ」にしておく。animate は終わると素の状態へ戻るので、
   // ここを空のままにすると、最後の一瞬だけ回転していない押印が現れて二重に見える
   stampDrop.style.transform = turn;
@@ -3132,6 +3141,20 @@ function selftest(){
     // 押印を落とす演出の材料は1枚目にだけ要る
     console.assert(!!made[0].bare === !REDUCED_MOTION && !made[1].bare,
       '押印の演出の材料が1枚目以外にも作られている');
+    // 演出で落とす位置は、いまの振れではなく1枚目を作ったときの振れで出すこと。
+    // （組ごとに振り直しているので、いまの振れで出すと絵の中の押印とずれる）
+    if(made[0].stamp){
+      const stampSave2 = stamp;
+      const box = stampBox(made[0]);
+      stamp = {...stamp, dx: 0, dy: 0};   const near = metrics();
+      stamp = {...stamp, dx: 1, dy: 1};   const far  = metrics();
+      console.assert(near.stampX !== far.stampX || near.stampY !== far.stampY,
+        '押印のずれが位置に効いていない（この検査が意味を持たなくなっている）');
+      const box2 = stampBox(made[0]);
+      console.assert(box.stampX === box2.stampX && box.stampY === box2.stampY,
+        '演出で落とす位置が、いまの振れに引きずられている', box.stampX, box2.stampX);
+      stamp = stampSave2;
+    }
     console.assert(sheetIndex === 1, 'まとめて作ったあと、見ている組が元に戻っていない', sheetIndex);
     // コマ送り。端まで行ったら反対の端へ回り、ダウンロードは見ているものになること
     const shotsSave = shots.slice(), shotIndexSave = shotIndex;

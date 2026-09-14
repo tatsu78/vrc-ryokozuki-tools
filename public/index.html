@@ -78,14 +78,14 @@
   .howto .note{margin:0;padding:0 16px 12px;color:var(--ui-mut);line-height:1.7;}
   .howto b{color:var(--ui-text);}
 
-  /* 組のカード。上のタブで切り替わる中身（写真・レイアウト・写真の入れ方・メモ）を
+  /* 組のカード。上のタブで切り替わる中身（写真・レイアウト・メモ）を
      まとめて囲う。この枠の中だけが組で入れ替わり、外にあるもの（投稿者）は動かない。
      紙色は出力画像そのものにだけ使う。台紙まで紙色にすると書き出し範囲が分からなくなる */
   .panel-frame{
     background:var(--ui-card);
     border:1px solid var(--ui-line);
     border-radius:10px;
-    /* 下だけ広いのは、いちばん下に来る「写真の入れ方」のボタンが、カードの縁に
+    /* 下だけ広いのは、いちばん下に来る「レイアウト」のボタンが、カードの縁に
        近すぎて詰まって見えるため。中の区切り（見出しの上下）が18pxなので、それに揃える */
     padding:12px 12px 18px;
     box-shadow:0 20px 40px -12px rgba(0,0,0,0.6);
@@ -151,7 +151,13 @@
   .cell-btn:hover{background:rgba(21,19,28,0.85);}
   .cell-btn.del{top:5px;right:5px;}
   .cell-btn.crop{bottom:5px;right:5px;}
+  /* 写真の入れ方は左下。右下のトリミングの隣に並べないのは、「全体を見せる」に
+     すると隣のトリミングが消えて、押したボタンそのものが動いて見えるため。
+     左下なら、切り替えても押した場所に居続ける */
+  .cell-btn.fit{bottom:5px;left:5px;}
   .cell-btn.crop svg{width:15px;height:15px;fill:currentColor;display:block;}
+  /* 入れ方の矢印は塗りではなく線で描くので、色は svg の stroke に付けてある */
+  .cell-btn.fit svg{width:15px;height:15px;display:block;}
 
   /* トリミング用のオーバーレイ。写真の全体を見せ、切り取る枠を動かして決める。
      暗くするのは写真の上だけ。枠の外に敷く影が画面全体に広がらないよう、
@@ -318,13 +324,13 @@
   }
   .layout-btn svg{fill:currentColor;display:block;}
   .layout-btn small{font-size:11px;opacity:0.8;}
-  .layout-btn,.mode-btn{
+  .layout-btn{
     background:var(--ui-card);color:var(--ui-text);
     border:1px solid var(--ui-line);border-radius:20px;
     padding:8px 16px;
     font-family:'Zen Kaku Gothic New',sans-serif;font-size:13px;cursor:pointer;
   }
-  .layout-btn.active,.mode-btn.active{
+  .layout-btn.active{
     background:var(--teal);border-color:var(--teal);color:#f1ede1;
   }
   /* 対応形式。折りたたまずに出すぶん、写真の枠に添う控えめな一行にする */
@@ -339,7 +345,7 @@
   /* 投稿者はカードの外（上）。組を変えても動かないものだと、位置で示す */
   .who-block{margin:0 0 14px;}
   /* 組のタブ。カードの上端に接続し、選ばれているものだけカードと地続きに見せる。
-     レイアウトや写真の入れ方（丸いピル）と同じ形にしないのは、あちらが「この組の設定を
+     レイアウト（丸いピル）と同じ形にしないのは、あちらが「この組の設定を
      選ぶ」もので、こちらは「編集する対象を切り替える」ものだから。同じ形だと
      [1枚目][2枚目] と レイアウトの [1枚][2枚] を取り違える */
   .sheet-tabs{
@@ -494,7 +500,7 @@
     <ol>
       <li>名前を入れます（必須）。アイコン・X の ID は任意です</li>
       <li>枠をタップして写真を選びます。まとめて選べます</li>
-      <li>写真の右下のボタンでトリミング、右上の <b>✕</b> で削除できます</li>
+      <li>写真の右下のボタンでトリミング、左下のボタンで<b>切り抜く／全体を見せる</b>の切り替え、右上の <b>✕</b> で削除できます</li>
       <li><b>メモ</b>（推奨）で画像にテキストを埋め込めます</li>
       <li>プレビューの上の <b>＋</b> で1度に作成する画像を増やせます</li>
     </ol>
@@ -537,12 +543,6 @@
 
     <p class="controls-label">レイアウト</p>
     <div class="controls" id="layoutRow"></div>
-
-    <p class="controls-label">写真の入れ方</p>
-    <div class="controls">
-      <button class="mode-btn active" data-mode="cover">切り抜く（推奨）</button>
-      <button class="mode-btn" data-mode="contain">全体を見せる</button>
-    </div>
   </div>
 
   <button class="stamp-btn" id="createBtn">
@@ -799,7 +799,10 @@ const LAYOUTS = [
 const GUTTER = {x:5, y:7};
 
 // 写真の入れ方。マス目の比はレイアウトで決まっているので、切るか余白を出すかの2択。
+// 写真1枚ごとに持つ（横長の3枚は切り抜き、縦に長い1枚だけ全体を見せる、ができる）
 const MODES = { cover:'切り抜く', contain:'全体を見せる' };
+const DEFAULT_MODE = 'cover';
+const otherMode = mode => mode === 'cover' ? 'contain' : 'cover';
 
 const state = {
   layout: 'p4',
@@ -808,12 +811,31 @@ const state = {
   focal: [{x:0.5,y:0.5},{x:0.5,y:0.5},{x:0.5,y:0.5},{x:0.5,y:0.5}],
   // 拡大率。1 はマス目に収まる最大の範囲を切り出す状態で、上げるほど狭く切って寄る
   zoom: [1,1,1,1],
-  mode: 'cover',
+  // 写真の入れ方。マス目ごとに持ち、写真と一緒に動く（下の removeImage）
+  modes: Array(4).fill(DEFAULT_MODE),
   avatar: null,
 };
 
 // トリミングボタンのアイコン（トンボ状の切り取り記号）
 const CROP_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 15h2V7c0-1.1-.9-2-2-2H9v2h8v8zM7 17V1H5v4H1v2h4v10c0 1.1.9 2 2 2h10v4h2v-4h4v-2H7z"/></svg>';
+
+// 写真の入れ方のボタンの絵。四隅の矢印で、押すと写真がどちらへ動くかを描く。
+//   外向き … 広げてマス目を埋める（＝切り抜く。はみ出たぶんが切れる）
+//   内向き … 縮めてマス目に収める（＝全体を見せる。余りが黒帯になる）
+// 描くのは「いまの入れ方」ではなく「押すと起きること」で、キーはその行き先。
+// 同じセルの ✕（削除）もトリミングも押すと起きることを描いているうえ、矢印は
+// とりわけ「これから動く向き」と読まれる。いまどちらなのかは、ボタンの絵ではなく
+// セルの写真そのもの（切れているか、黒帯が出ているか）が示す
+// 4本とも同じ形（矢羽根は H・V の折れ線）で、向きだけが違う
+const FIT_PATH = {
+  cover:   'M10 10L2.5 2.5M7 2.5H2.5V7M14 10L21.5 2.5M17 2.5H21.5V7'
+         + 'M10 14L2.5 21.5M7 21.5H2.5V17M14 14L21.5 21.5M17 21.5H21.5V17',
+  contain: 'M2.5 2.5L9.5 9.5M5 9.5H9.5V5M21.5 2.5L14.5 9.5M19 9.5H14.5V5'
+         + 'M2.5 21.5L9.5 14.5M5 14.5H9.5V19M21.5 21.5L14.5 14.5M19 14.5H14.5V19',
+};
+const fitIcon = d => '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor"'
+  + ` stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
+const FIT_ICON = { cover: fitIcon(FIT_PATH.cover), contain: fitIcon(FIT_PATH.contain) };
 
 const grid = document.getElementById('grid');
 const fileInput = document.getElementById('fileInput');
@@ -1028,7 +1050,9 @@ function blockGeometry(L, areaW, areaH, gx, gy){
 function metrics(){
   const {w:W, h:H} = OUTPUT;
   const L = layoutOf();
-  const fit = state.mode;
+  // 写真の入れ方はマス目ごと。寸法には効かない（マス目の比はレイアウトで決まる）ので、
+  // ここでは写して渡すだけ。描く側（プレビュー・compose）が i 番目を読む
+  const fits = state.modes.slice();
 
   // 以下の px 値は 2048px 出力を基準にした実寸。出力サイズを変えても
   // 見た目の比率が保たれるよう k を掛けている。
@@ -1148,7 +1172,7 @@ function metrics(){
           photoTop,photoSide,photoBottom,textTop,textLeft,textRight,textBottom,stampPad,stampRight,barSide,
           cardR,card,stampArea,stampLeft,photoEnd,
           codeX,codeY,codeW,codeH,codeColW,codeStep,
-          gutterX,gutterY,areaW,textAreaW,geo,blockW:geo.W,blockH:geo.H,x0,y0,fit,L,count:L.count,
+          gutterX,gutterY,areaW,textAreaW,geo,blockW:geo.W,blockH:geo.H,x0,y0,fits,L,count:L.count,
           barH,barTextY,avatarD,barFont,textSize,lineH,textW,textH,textX,textY,lines,text,photoH,perfY,
           perfDot,perfStep,notchR,
           maxLines:TEXT_LINES, cols:TEXT_COLS,
@@ -1205,8 +1229,9 @@ function renderPreview(){
   for(let i=0; i<m.count; i++){
     const r = cellRect(m, i);
     const img = state.images[i];
+    const fit = m.fits[i];
     const cell = document.createElement('div');
-    cell.className = 'cell fit-' + m.fit;
+    cell.className = 'cell fit-' + fit;
     cell.dataset.i = i;
     cell.style.left = pw(m, r.x); cell.style.top = ph(m, r.y);
     cell.style.width = pw(m, r.w); cell.style.height = ph(m, r.h);
@@ -1217,7 +1242,7 @@ function renderPreview(){
       // どちらも割合で書けるのでプレビューの実寸に依存しない
       cell.style.backgroundImage = `url("${img.src}")`;
       cell.style.backgroundRepeat = 'no-repeat';
-      if(m.fit === 'contain'){
+      if(fit === 'contain'){
         cell.style.backgroundSize = 'contain';
         cell.style.backgroundPosition = 'center';
         cell.style.backgroundColor = C.matte;
@@ -1228,9 +1253,13 @@ function renderPreview(){
       }
       cell.appendChild(cellButton('del', '✕', `${i+1}枚目を削除`, ()=> removeImage(i)));
       // 全体を見せる指定のときは切り取りが起きないので、トリミングは出さない
-      if(m.fit === 'cover'){
+      if(fit === 'cover'){
         cell.appendChild(cellButton('crop', CROP_ICON, `${i+1}枚目をトリミング`, ()=> openCrop(i)));
       }
+      // 入れ方の切り替え。トリミングと同じくマス目ごとの操作なので、同じ形で同じ列に置く。
+      // 絵は押した先（otherMode）のもの。字のほうは、いまどちらなのかも併せて言う
+      cell.appendChild(cellButton('fit', FIT_ICON[otherMode(fit)],
+        `${i+1}枚目は${MODES[fit]}（押すと${MODES[otherMode(fit)]}）`, ()=> toggleFit(i)));
     } else {
       const plus = document.createElement('div');
       plus.className = 'plus';
@@ -1367,12 +1396,21 @@ function cellButton(cls, html, label, onClick){
   return b;
 }
 
-// Xなどと同じく、消したぶんは後ろの写真が繰り上がる
+// 写真の入れ方を1枚だけ切り替える。「全体を見せる」にするとトリミングは効かなくなるが、
+// 切り抜き位置と拡大率は消さずに取っておく。切り抜くに戻したときに、決め直さずに済む
+function toggleFit(i){
+  state.modes[i] = otherMode(state.modes[i]);
+  renderPreview();
+}
+
+// Xなどと同じく、消したぶんは後ろの写真が繰り上がる。
+// 入れ方も切り抜き位置と同じで、マス目ではなく写真に付いているものなので一緒に繰り上げる
 function removeImage(i){
   releaseImage(state.images[i]);
   state.images.splice(i, 1); state.images.push(null);
   state.focal.splice(i, 1); state.focal.push({x:0.5, y:0.5});
   state.zoom.splice(i, 1); state.zoom.push(1);
+  state.modes.splice(i, 1); state.modes.push(DEFAULT_MODE);
   renderPreview();
 }
 
@@ -1726,12 +1764,14 @@ function shrinkToLimit(img){
   return c;
 }
 
-// 枠に写真を入れる。入れ直しなので、切り抜き位置と拡大率は初期値に戻す
+// 枠に写真を入れる。入れ直しなので、切り抜き位置と拡大率は初期値に戻す。
+// 入れ方も同じで、前の写真のために選んだものなので既定（切り抜く）に戻す
 function placeImage(index, img){
   releaseImage(state.images[index]);
   state.images[index] = img;
   state.focal[index] = {x:0.5, y:0.5};
   state.zoom[index] = 1;
+  state.modes[index] = DEFAULT_MODE;
   renderPreview();
 }
 
@@ -1860,7 +1900,7 @@ function layoutIcon(L){
 // 写真が4枚に収まらないときは、投稿する画像そのものを増やす。1組＝画像1枚ぶんの写真で、
 // いま編集している組は state に置いたままにし、切り替えるときだけ控えと入れ替える。
 // こうすると写真を読む側（プレビュー・トリミング・compose）は何も変わらない。
-// 組ごとに持つのは 写真・トリミング・レイアウト・メモ。名前・XのID・アイコン・写真の入れ方は
+// 組ごとに持つのは 写真・トリミング・写真の入れ方・レイアウト・メモ。名前・XのID・アイコンは
 // 全部の組で共通なので、2枚目を作るために打ち直す必要がない
 const MAX_SHEETS = 4;      // Xの1投稿に載る画像の上限
 // 各組の控え。いま見ている組のぶんは中身が state に居るので、ここの値は古い
@@ -1871,19 +1911,21 @@ const blankPhotos = ()=>({
   images: [null,null,null,null],
   focal: [0,0,0,0].map(()=>({x:0.5, y:0.5})),
   zoom: [1,1,1,1],
+  modes: Array(4).fill(DEFAULT_MODE),
 });
 const snapSheet = ()=>({
-  layout: state.layout, mode: state.mode, caption: captionInput.value,
+  layout: state.layout, caption: captionInput.value,
   images: state.images.slice(),
   focal: state.focal.map(f=>({...f})),
   zoom: state.zoom.slice(),
+  modes: state.modes.slice(),
 });
 // 控えを state に載せる。写真の配列はそのまま渡す（次に離れるときに写し直される）
 function loadSheet(i){
   sheetIndex = i;
   const s = sheets[i];
-  state.layout = s.layout; state.mode = s.mode;
-  state.images = s.images; state.focal = s.focal; state.zoom = s.zoom;
+  state.layout = s.layout;
+  state.images = s.images; state.focal = s.focal; state.zoom = s.zoom; state.modes = s.modes;
   captionInput.value = s.caption;
   renderControls(); renderPreview(); updateCounter();
 }
@@ -1892,9 +1934,10 @@ function openSheet(i){
   loadSheet(i);
 }
 function addSheet(){
-  // レイアウトと写真の入れ方は今の組から写す（枚数の見当も好みも同じことが多い）。
+  // レイアウトは今の組から写す（枚数の見当は同じことが多い）。写真の入れ方は写真に
+  // 付いているもので、始めたばかりの組には写真が無いので、写す相手がいない。
   // メモは空で始める。同じ文が2枚に焼かれると複製に見えるし、写しても結局は打ち直す
-  sheets.push({layout: state.layout, mode: state.mode, caption: '', ...blankPhotos()});
+  sheets.push({layout: state.layout, caption: '', ...blankPhotos()});
   openSheet(sheets.length - 1);
 }
 // 消す前に必ず一度訊く。押し間違いで写真ごと消えるうえ、写真の入っていない組でも、
@@ -1963,8 +2006,6 @@ function renderControls(){
     b.addEventListener('click', ()=> setState('layout', L.id));
     layoutRow.appendChild(b);
   });
-  document.querySelectorAll('.mode-btn').forEach(b=>
-    b.classList.toggle('active', b.dataset.mode === state.mode));
   updateHint();
 }
 
@@ -1977,9 +2018,6 @@ function setState(key, value){
   renderControls();
   renderPreview();
 }
-
-document.querySelectorAll('.mode-btn').forEach(b=>
-  b.addEventListener('click', ()=> setState('mode', b.dataset.mode)));
 
 // 寸法を渡せば、それを使う（打つたびに metrics() を2度回さないため）
 function updateCounter(m = metrics()){
@@ -2391,11 +2429,11 @@ function compose(withStamp = true){
   for(let i=0; i<m.count; i++){
     const r = cellRect(m, i);
     // 全体を見せる場合はマス目を埋めきらないので、余りを先に塗っておく
-    if(m.fit === 'contain'){
+    if(m.fits[i] === 'contain'){
       ctx.fillStyle = C.matte;
       ctx.fillRect(r.x, r.y, r.w, r.h);
     }
-    drawImageIn(ctx, state.images[i], r.x, r.y, r.w, r.h, m.fit, state.focal[i], state.zoom[i]);
+    drawImageIn(ctx, state.images[i], r.x, r.y, r.w, r.h, m.fits[i], state.focal[i], state.zoom[i]);
   }
 
   // ミシン目。長さ0の破線に丸い端を付けると点になる（＝穴の列）。
@@ -2732,7 +2770,8 @@ videoBack.addEventListener('click', ()=> videoOverlay.classList.remove('open'));
 if(new URLSearchParams(location.search).has('selftest')) selftest();
 
 function selftest(){
-  const save = {...state, images:state.images.slice(), focal:state.focal.map(f=>({...f})), zoom:state.zoom.slice()};
+  const save = {...state, images:state.images.slice(), focal:state.focal.map(f=>({...f})),
+                zoom:state.zoom.slice(), modes:state.modes.slice()};
   const keep = [captionInput.value, nameInput.value, xidInput.value];
   const eps = 0.01;
   const fake = (w,h)=>({width:w, height:h, src:''});
@@ -2874,6 +2913,46 @@ function selftest(){
         console.assert(win.w <= 1 + eps && win.h <= 1 + eps, `拡大時に枠が写真を超える ${id} z=${z}`, win);
       }
     }
+  }
+
+  // 写真の入れ方はマス目ごと。左下のボタンで切り替わり、隣のマス目には移らないこと
+  {
+    const imgSave = state.images.slice(), modeSave = state.modes.slice(), layoutSave = state.layout;
+    state.layout = 'p4';
+    state.images = [fake(3000,2000), fake(2000,3000), null, null];
+    state.modes = Array(4).fill('cover');
+    renderPreview();
+    const cellAt = i => grid.querySelector(`.cell[data-i="${i}"]`);
+    const btn = (i, cls) => cellAt(i).querySelector('.cell-btn.' + cls);
+    console.assert(btn(0, 'fit'), '写真の入れ方のボタンが出ていない');
+    console.assert(btn(0, 'crop'), '切り抜くのときにトリミングが出ていない');
+    console.assert(!btn(2, 'fit'), '写真の無いマス目に入れ方のボタンが出ている');
+    btn(0, 'fit').click();
+    console.assert(state.modes[0] === 'contain', 'ボタンを押しても入れ方が変わらない', state.modes[0]);
+    console.assert(state.modes[1] === 'cover', '1枚目の入れ方が2枚目にまで効いている', state.modes.join());
+    console.assert(!btn(0, 'crop'), '全体を見せるのにトリミングが出ている');
+    // ボタンの絵は「押した先」。向きが入れ替わると、押すと起きることの逆を描くことになる
+    const arrowOf = i => btn(i, 'fit').querySelector('path').getAttribute('d');
+    console.assert(arrowOf(0) === FIT_PATH.cover,
+      '全体を見せるのマス目に、内向き（＝全体を見せる）の矢印が出ている');
+    console.assert(arrowOf(1) === FIT_PATH.contain,
+      '切り抜くのマス目に、外向き（＝切り抜く）の矢印が出ている');
+    console.assert(btn(1, 'crop'), '隣のマス目のトリミングまで消えている');
+    // 描き分けも1枚ずつか（1枚目だけ余りを塗り、2枚目は切り抜いたまま）
+    console.assert(cellAt(0).style.backgroundSize === 'contain'
+                && cellAt(1).style.backgroundSize !== 'contain',
+      'プレビューの描き分けがマス目ごとになっていない',
+      cellAt(0).style.backgroundSize, cellAt(1).style.backgroundSize);
+    btn(0, 'fit').click();
+    console.assert(state.modes[0] === 'cover', 'もう一度押しても切り抜くに戻らない', state.modes[0]);
+    // 写真を消したら、入れ方も写真と一緒に繰り上がること（マス目ではなく写真に付いている）
+    state.images = [fake(3000,2000), fake(2000,3000), fake(2400,1800), null];
+    state.modes = ['cover','contain','cover','cover'];
+    removeImage(0);
+    console.assert(state.modes[0] === 'contain' && state.modes[3] === DEFAULT_MODE,
+      '写真を消すと入れ方が写真とずれる', state.modes.join());
+    state.images = imgSave; state.modes = modeSave; state.layout = layoutSave;
+    renderPreview();
   }
 
   // 作れない条件をひと通り。createProblems は全部の組を見るので、組は1つに固定する
@@ -3148,7 +3227,7 @@ function selftest(){
   for(const [wn, wx] of whos)
   for(const L of LAYOUTS)
   for(const mode of Object.keys(MODES)){
-    Object.assign(state, {images:imgs, layout:L.id, mode, avatar:null});
+    Object.assign(state, {images:imgs, layout:L.id, modes:Array(4).fill(mode), avatar:null});
     captionInput.value = text; nameInput.value = wn; xidInput.value = wx;
     const m = metrics(), id = `${name}/"${text.slice(0,5)}"/"${wn.slice(0,4)}"/${L.id}/${mode}`;
 
@@ -3250,24 +3329,26 @@ function selftest(){
     const sheetSave = sheets.slice(), idxSave = sheetIndex;
     sheets.length = 1; sheetIndex = 0;
     Object.assign(state, blankPhotos());
-    state.layout = 'p2'; state.mode = 'contain';
+    state.layout = 'p2';
     const a = fake(3000,2000), b = fake(2000,3000);
     state.images[0] = a; state.images[1] = b;
+    state.modes[1] = 'contain';        // 2枚目の写真だけ「全体を見せる」にしておく
     captionInput.value = 'いちまいめ';
     addSheet();
     console.assert(sheets.length === 2 && sheetIndex === 1, '＋ で組が増えない', sheets.length, sheetIndex);
     console.assert(state.layout === 'p2', '＋ で始めた組にレイアウトが写っていない', state.layout);
-    console.assert(state.mode === 'contain', '＋ で始めた組に写真の入れ方が写っていない', state.mode);
+    console.assert(state.modes.every(f=> f === DEFAULT_MODE),
+      '＋ で始めた組に前の組の写真の入れ方が残っている', state.modes.join());
     console.assert(captionInput.value === '', '＋ で始めた組に前の組のメモが残っている', captionInput.value);
     console.assert(!state.images.some(Boolean), '＋ で始めた組に前の組の写真が残っている');
     state.images[0] = fake(2400,1800); state.zoom[0] = 2;
-    state.mode = 'cover';
     captionInput.value = 'にまいめ';
     openSheet(0);
     console.assert(state.images[0] === a && state.images[1] === b && captionInput.value === 'いちまいめ',
       '1枚目に戻ると写真かメモが失われる');
     console.assert(state.zoom[0] === 1, '2枚目のトリミングが1枚目に混ざっている', state.zoom[0]);
-    console.assert(state.mode === 'contain', '2枚目の写真の入れ方が1枚目に混ざっている', state.mode);
+    console.assert(state.modes[1] === 'contain' && state.modes[0] === 'cover',
+      '1枚目に戻ると写真の入れ方が失われる、または2枚目のものが混ざっている', state.modes.join());
     openSheet(1);
     console.assert(state.images[0] !== a && state.zoom[0] === 2 && captionInput.value === 'にまいめ',
       '2枚目に戻ると写真かメモが失われる');

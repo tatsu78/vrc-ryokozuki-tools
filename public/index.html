@@ -134,10 +134,15 @@
     color:var(--ink);opacity:0.5;font-size:12px;
   }
   .cell .plus b{font-size:24px;font-weight:400;line-height:1;}
-  /* 何枚目の枠かは ＋ の上。写真が入っているセルでは番号を出さないので、
-     ここだけが番号の出どころになる。＋ と同じ列に積んで、枠の真ん中でまとめて読ませる。
-     字を小さくするのは、押す先（＋ とタップして追加）より前に出さないため */
-  .cell .plus .n{font-size:11px;line-height:1;letter-spacing:0.04em;}
+  /* 何枚目の枠かは左上に小さく、数字だけ。＋ と同じ列に「1枚目」と積んでいたときは、
+     枠の真ん中に3行も字が並んで、肝心の「タップして追加」まで読みにくくなっていた。
+     隅に出しておけば、順番を知りたいときだけ目をやれば済む。
+     「枚目」を落とすのは、4つ並んだ数字が互いに何なのかを説明してしまうため
+     （読み上げ用に title には「◯枚目」を入れている） */
+  .cell .plus .n{
+    position:absolute;top:5px;left:7px;
+    font-size:12px;line-height:1;opacity:0.75;
+  }
   .cell.has-img .plus{display:none;}
   .cell.dragover{outline:3px dashed var(--blue);outline-offset:-3px;}
 
@@ -1274,7 +1279,8 @@ function renderPreview(){
       if(m.count > 1){
         const n = document.createElement('span');
         n.className = 'n';
-        n.textContent = `${i+1}枚目`;
+        n.textContent = String(i+1);
+        n.title = `${i+1}枚目`;
         plus.appendChild(n);
       }
       plus.insertAdjacentHTML('beforeend', '<b>＋</b>タップして追加');
@@ -2982,7 +2988,7 @@ function selftest(){
       renderPreview();
       for(let i=0; i<n; i++){
         // 1枚のレイアウトには見分ける相手がいないので、番号は出さない
-        console.assert(numAt(i) === (n > 1 ? `${i+1}枚目` : undefined),
+        console.assert(numAt(i) === (n > 1 ? String(i+1) : undefined),
           `空いている枠の番号が違う (${L.id}/セル${i})`, numAt(i));
       }
     }
@@ -2990,10 +2996,10 @@ function selftest(){
     state.images = [fake(3000,2000), null, null, null];
     renderPreview();
     console.assert(!cellAt(0).querySelector('.plus'), '写真の入った枠に「タップして追加」が残っている');
-    console.assert(numAt(1) === '2枚目', '1枚入れたあとの空き枠が2枚目になっていない', numAt(1));
+    console.assert(numAt(1) === '2', '1枚入れたあとの空き枠が2枚目になっていない', numAt(1));
     // 消したぶんは繰り上がるので、番号も繰り上がって前から並び直すこと
     removeImage(0);
-    console.assert(numAt(0) === '1枚目', '写真を消しても空き枠の番号が繰り上がらない', numAt(0));
+    console.assert(numAt(0) === '1', '写真を消しても空き枠の番号が繰り上がらない', numAt(0));
     state.images = imgSave; state.layout = layoutSave;
     renderPreview();
   }

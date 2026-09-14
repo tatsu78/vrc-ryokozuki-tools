@@ -267,11 +267,12 @@ const PHOTO_LEFT = 16/2048, PHOTO_RIGHT = 2032/2048;
 //   index.html のコンソールで: const m = metrics(); [m.codeX, m.codeY, m.codeColW, m.codeStep]
 const CODE = {
   x: 1886/2048, y: 1628/2048, colW: 16/2048, step: 8/2048,
-  cols: 6, rows: 46, start: [3,1,1,1],
+  // ストップはスタートの鏡ではない。鏡にすると列が180°回転対称になって上下を見分けられない
+  cols: 6, rows: 46, start: [3,1,1,1], stop: [2,1,1,1,1],
 };
 const runsToBits = a => a.flatMap((n, k) => Array(n).fill(k % 2 ? 0 : 1));
 const CODE_START = runsToBits(CODE.start);
-const CODE_STOP = [...CODE_START].reverse();
+const CODE_STOP = runsToBits(CODE.stop);
 const CODE_DATA = CODE.rows - CODE_START.length - CODE_STOP.length;
 // 押印は強い青。紙とインクは青と赤の差が小さいので、この差で「押印に潰された列」を外せる
 const CODE_STAMP_BLUE = 26;
@@ -1022,6 +1023,11 @@ if(new URLSearchParams(location.search).get('selftest') === '1'){
     ok(Math.round((CODE.x + CODE.colW*CODE.cols)*2048) === 1982,
        'コード：右端が写真の右端（1982）に揃う');
     ok(CODE_DATA*2 === 68, `コード：1組は68ビット（${CODE_DATA*2}）`);
+    ok(CODE_START.length === CODE_STOP.length
+       && [...CODE_STOP].reverse().some((v, k) => v !== CODE_START[k]),
+       'コード：上下の印が鏡でない（列が180°回転対称でない）');
+    ok(CODE_START[0] === 1 && CODE_STOP[CODE_STOP.length-1] === 1,
+       'コード：外側の端がインクで締まっている');
 
     // 出力側と同じ書き方。ここを index.html の codePayload と揃えておく
     const 書く = (sec, who, i, lay)=>{

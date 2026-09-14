@@ -134,6 +134,10 @@
     color:var(--ink);opacity:0.5;font-size:12px;
   }
   .cell .plus b{font-size:24px;font-weight:400;line-height:1;}
+  /* 何枚目の枠かは ＋ の上。写真が入っているセルでは番号を出さないので、
+     ここだけが番号の出どころになる。＋ と同じ列に積んで、枠の真ん中でまとめて読ませる。
+     字を小さくするのは、押す先（＋ とタップして追加）より前に出さないため */
+  .cell .plus .n{font-size:11px;line-height:1;letter-spacing:0.04em;}
   .cell.has-img .plus{display:none;}
   .cell.dragover{outline:3px dashed var(--blue);outline-offset:-3px;}
 
@@ -1263,7 +1267,17 @@ function renderPreview(){
     } else {
       const plus = document.createElement('div');
       plus.className = 'plus';
-      plus.innerHTML = '<b>＋</b>タップして追加';
+      // 空いている枠にも「何枚目か」を出す。写真は前から詰まるので、この番号は
+      // そのままここに入る写真の番号になり、削除・トリミングの案内（「3枚目を削除」）や
+      // 断り（「あと1枚」）と同じ数え方で読める。写真を入れると番号ごと写真に置き換わる。
+      // 1枚のレイアウトでは出さない。見分ける相手のいない番号は、何も言っていない
+      if(m.count > 1){
+        const n = document.createElement('span');
+        n.className = 'n';
+        n.textContent = `${i+1}枚目`;
+        plus.appendChild(n);
+      }
+      plus.insertAdjacentHTML('beforeend', '<b>＋</b>タップして追加');
       cell.appendChild(plus);
     }
     bindCell(cell, m);
@@ -2952,6 +2966,35 @@ function selftest(){
     console.assert(state.modes[0] === 'contain' && state.modes[3] === DEFAULT_MODE,
       '写真を消すと入れ方が写真とずれる', state.modes.join());
     state.images = imgSave; state.modes = modeSave; state.layout = layoutSave;
+    renderPreview();
+  }
+
+  // 空いている枠の番号。写真が前から詰まる以上、ここの番号と実際に入る位置は
+  // いつも同じでなければならない（ずれると、断りの「あと1枚」と食い違って読める）
+  {
+    const imgSave = state.images.slice(), layoutSave = state.layout;
+    const cellAt = i => grid.querySelector(`.cell[data-i="${i}"]`);
+    const numAt = i => cellAt(i).querySelector('.plus .n')?.textContent;
+    for(const L of LAYOUTS){
+      state.layout = L.id;
+      const n = countOf();
+      state.images = Array(n).fill(null);
+      renderPreview();
+      for(let i=0; i<n; i++){
+        // 1枚のレイアウトには見分ける相手がいないので、番号は出さない
+        console.assert(numAt(i) === (n > 1 ? `${i+1}枚目` : undefined),
+          `空いている枠の番号が違う (${L.id}/セル${i})`, numAt(i));
+      }
+    }
+    state.layout = 'p4';
+    state.images = [fake(3000,2000), null, null, null];
+    renderPreview();
+    console.assert(!cellAt(0).querySelector('.plus'), '写真の入った枠に「タップして追加」が残っている');
+    console.assert(numAt(1) === '2枚目', '1枚入れたあとの空き枠が2枚目になっていない', numAt(1));
+    // 消したぶんは繰り上がるので、番号も繰り上がって前から並び直すこと
+    removeImage(0);
+    console.assert(numAt(0) === '1枚目', '写真を消しても空き枠の番号が繰り上がらない', numAt(0));
+    state.images = imgSave; state.layout = layoutSave;
     renderPreview();
   }
 

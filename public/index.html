@@ -297,6 +297,9 @@
     margin:-2px 0 0;text-align:right;
     color:#f0a08c;font-size:12px;line-height:1.6;
   }
+  /* 誤りが無いときは中身が空。高さは0でも、縦に並べる間隔（gap）は空のぶんも
+     空くので、名前の欄と「消す」の間だけ間が広く見える。空のときは畳んでおく */
+  .field-error:empty{display:none;}
   /* カウンタはメモ欄と同じ幅・同じ位置に置く（幅は JS で入る）。右端を揃えると
      メモ欄の右下に付いて見える */
   .counter{align-self:center;width:100%;text-align:right;font-size:11px;color:var(--ui-mut);margin-top:-4px;}

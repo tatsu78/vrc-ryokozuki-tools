@@ -75,7 +75,9 @@
   .howto summary::before{content:'▸ ';color:var(--teal);}
   .howto[open] summary::before{content:'▾ ';}
   .howto ol{margin:0;padding:0 16px 6px 34px;color:var(--ui-mut);line-height:1.9;}
-  .howto .note{margin:0;padding:0 16px 12px;color:var(--ui-mut);line-height:1.7;}
+  /* ※ は続きものなので行送りだけで並べ、下の余白は最後の1行だけが持つ */
+  .howto .note{margin:0;padding:0 16px;color:var(--ui-mut);line-height:1.7;}
+  .howto .note:last-child{padding-bottom:12px;}
   .howto b{color:var(--ui-text);}
 
   /* 組のカード。上のタブで切り替わる中身（写真・レイアウト・メモ）を

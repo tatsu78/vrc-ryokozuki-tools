@@ -129,6 +129,9 @@
   .stamp-btn.ready{background:var(--stamp);color:#f2ece1;}
   .stamp-btn:disabled{opacity:0.5;cursor:default;}
   .hint{text-align:center;color:var(--ui-mut);font-size:12px;margin-top:10px;line-height:1.7;}
+  /* コードから読めた「何枚目か」。一覧の名前のとなりに小さく出す */
+  .tag{display:inline-block;background:rgba(45,212,191,.16);color:var(--teal);
+       border-radius:4px;padding:1px 6px;font-size:11px;font-weight:700;white-space:nowrap;}
   .hint.bad{color:#f0a08c;}
 
   footer{margin-top:40px;color:#5c5848;font-size:11px;text-align:center;max-width:480px;line-height:1.6;}
@@ -195,6 +198,7 @@
   </div>
 
   <ul class="list" id="list"></ul>
+  <p class="hint" id="orderNote" hidden></p>
 
   <p class="controls-label">1枚あたりの秒数</p>
   <div class="controls" id="secRow"></div>
@@ -257,6 +261,90 @@ const PHOTO_TOP = 167/2048, PHOTO_BOTTOM = 1559/2048;
 //   index.html のコンソールで: const m = metrics(); [m.card.x, m.card.x + m.card.w]
 const PHOTO_LEFT = 16/2048, PHOTO_RIGHT = 2032/2048;
 
+// 並び順のコード。よんコマが半券の右端に敷いている縦向きのPDF417風のコードで、
+// Xを通ってもファイル名と違って消えない。ここを読めば並べ替えは人の手を要らなくなる。
+// 決まりは index.html の CODE と対。片方だけ変えると読めなくなる（?selftest=1 が突き合わせる）。
+//   index.html のコンソールで: const m = metrics(); [m.codeX, m.codeY, m.codeColW, m.codeStep]
+const CODE = {
+  x: 1886/2048, y: 1628/2048, colW: 16/2048, step: 8/2048,
+  cols: 6, rows: 46, start: [3,1,1,1],
+};
+const runsToBits = a => a.flatMap((n, k) => Array(n).fill(k % 2 ? 0 : 1));
+const CODE_START = runsToBits(CODE.start);
+const CODE_STOP = [...CODE_START].reverse();
+const CODE_DATA = CODE.rows - CODE_START.length - CODE_STOP.length;
+// 押印は強い青。紙とインクは青と赤の差が小さいので、この差で「押印に潰された列」を外せる
+const CODE_STAMP_BLUE = 26;
+
+function codeWhiten(cx, k){
+  let h = Math.imul(cx*128 + k + 1, 2654435761) >>> 0;
+  h ^= h >>> 15; h = Math.imul(h, 2246822519) >>> 0;
+  h ^= h >>> 13; h = Math.imul(h, 3266489917) >>> 0;
+  return (h ^ (h >>> 16)) & 1;
+}
+function crc16(bits){
+  let c = 0xffff;
+  for(const b of bits){
+    const hi = ((c >> 15) & 1) ^ b;
+    c = (c << 1) & 0xffff;
+    if(hi) c ^= 0x1021;
+  }
+  return c;
+}
+// 版3 ＋ 日時30 ＋ 人8 ＋ 何枚目か2 ＋ レイアウト2 ＋ CRC16
+function codeParse(d){
+  const get = (o, n) => { let v = 0; for(let k = 0; k < n; k++) v = v*2 + d[o+k]; return v; };
+  if(crc16(d.slice(0, 45)) !== get(45, 16)) return null;
+  if(get(0, 3) !== 1) return null;             // 知らない版は読まない
+  return {sec:get(3, 30), who:get(33, 8), i:get(41, 2) + 1, lay:get(43, 2)};
+}
+
+// 画像からコードを読む。読めなければ null。
+// 1組は2列にまたがるので、左から2列ずつ組にして、最初に通ったものを返す
+function readCode(img){
+  // canvas をそのまま渡せるようにしておく（?selftest=1 は作り物の絵で読み戻す）
+  const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+  if(!w || !h) return null;
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d', {willReadFrequently:true});
+  g.drawImage(img, 0, 0);
+  const px = g.getImageData(0, 0, w, h).data;
+  const colW = CODE.colW*w, step = CODE.step*h, x0 = CODE.x*w, y0 = CODE.y*h;
+  const samp = (cx, cy)=>{
+    const cxp = x0 + cx*colW + colW/2, cyp = y0 + cy*step + step/2;
+    const rx = Math.max(0.5, colW*0.28), ry = Math.max(0.4, step*0.26);
+    let R = 0, G = 0, B = 0, n = 0;
+    for(let dy = -ry; dy <= ry; dy++) for(let dx = -rx; dx <= rx; dx++){
+      const X = Math.round(cxp + dx), Y = Math.round(cyp + dy);
+      if(X < 0 || Y < 0 || X >= w || Y >= h) continue;
+      const o = (Y*w + X)*4; R += px[o]; G += px[o+1]; B += px[o+2]; n++;
+    }
+    return n ? {b:B/n, r:R/n, l:(.299*R + .587*G + .114*B)/n} : {b:0, r:0, l:0};
+  };
+  const halves = [];
+  for(let cx = 0; cx < CODE.cols; cx++){
+    const col = [];
+    for(let cy = 0; cy < CODE.rows; cy++) col.push(samp(cx, cy));
+    if(col.some(v => v.b - v.r > CODE_STAMP_BLUE)){ halves.push(null); continue; }
+    // 明暗の基準は列全体の分位点から取る。見張りの「明1マス」だけを頼ると、
+    // 上下を暗に挟まれているぶん縮小で潰れて基準が狂う
+    const sorted = col.map(v => v.l).sort((a, b) => a - b);
+    const dark = sorted[Math.floor(sorted.length*0.15)];
+    const light = sorted[Math.floor(sorted.length*0.85)];
+    const mods = col.map(v => Math.abs(v.l - dark) < Math.abs(v.l - light) ? 1 : 0);
+    const fits = (want, at) => want.every((v, k) => mods[at + k] === v);
+    halves.push(fits(CODE_START, 0) && fits(CODE_STOP, CODE.rows - CODE_STOP.length)
+      ? mods.slice(CODE_START.length, CODE.rows - CODE_STOP.length).map((v, k) => v ^ codeWhiten(cx, k))
+      : null);
+  }
+  for(let a = 0; a + 1 < CODE.cols; a += 2){
+    if(!halves[a] || !halves[a+1]) continue;
+    const got = codeParse([...halves[a], ...halves[a+1]]);
+    if(got) return got;
+  }
+  return null;
+}
+
 // 切り出す範囲は、画像の幅と高さを1とした割合で持つ。全体と、写真の帯まるごとの2つは
 // 画像を見なくても決まる。写真1枚ずつのぶんは findCells() が画像から探す。
 const WHOLE = {x:0, y:0, w:1, h:1};
@@ -277,6 +365,8 @@ const LAYOUT_CELLS = {
   '4枚 田の並び': [[68.8,231.8,952.8,635.2],[1026.5,231.8,952.8,635.2],
                    [68.8,874,952.8,635.2],[1026.5,874,952.8,635.2]],
 };
+// コードの中のレイアウト番号（0〜3）から表の名前へ。index.html の LAYOUTS と同じ並び
+const LAYOUT_NAMES = Object.keys(LAYOUT_CELLS);
 const layoutCells = name => LAYOUT_CELLS[name].map(([x,y,w,h])=>
   ({x: x/2048, y: y/2048, w: w/2048, h: h/2048}));
 // 手で選ばれていればそちら、なければ画像から探した結果を使う
@@ -462,17 +552,46 @@ function findCells(img){
 
 // -- 画像の出し入れ --------------------------------------------------------
 
+// コードが読めたものを、群（作った人＋作成日時）ごとにまとめ、群の中は何枚目か順に。
+// 群同士は作成日時の順に並ぶ。読めなかったものは触らず、後ろにそのまま残す
+function sortByCode(){
+  const keyed = state.items.filter(it => it.code), rest = state.items.filter(it => !it.code);
+  keyed.sort((a, b) => a.code.sec - b.code.sec || a.code.who - b.code.who || a.code.i - b.code.i);
+  state.items = [...keyed, ...rest];
+}
+// ▲▼ で手を入れたあとは自動で並べ替えない。せっかく直した順番を、
+// 画像を1枚足しただけで崩されたら困る
+let handOrdered = false;
+
 function addFiles(files){
-  for(const file of [...files].filter(f=> f.type.startsWith('image/'))){
+  const list = [...files].filter(f => f.type.startsWith('image/'));
+  if(!list.length) return;
+  // 置き場所を先に確保する。onload の中で push すると読み込みが終わった順に並び、
+  // 選んだ順が崩れる（大きい画像が後ろへ回る）
+  const items = list.map(f => ({img:null, url:'', name:f.name, cells:[], layout:null, code:null}));
+  state.items.push(...items);
+  let left = list.length;
+  const done = ()=>{
+    if(--left) return;
+    state.items = state.items.filter(it => it.img);   // 読めなかった画像は外す
+    if(!handOrdered) sortByCode();
+    render();
+  };
+  list.forEach((file, k)=>{
     const url = URL.createObjectURL(file);
     const img = new Image();
-    // マス目探しは画像1枚につき1回でいいので、入れたときに済ませて覚えておく
-    // マス目探しは画像1枚につき1回でよいので、入れたときに済ませて覚えておく。
-    // layout は手で選ばれたレイアウト。null なら探した結果をそのまま使う
-    img.onload = ()=>{ state.items.push({img, url, name:file.name, cells:findCells(img), layout:null}); render(); };
-    img.onerror = ()=> URL.revokeObjectURL(url);
+    img.onload = ()=>{
+      const it = items[k];
+      it.img = img; it.url = url;
+      it.code = readCode(img);
+      // レイアウトがコードから分かるなら、マス目探しは要らない。
+      // 探しは画像1枚につき1回でよいので、どちらにせよ入れたときに済ませて覚えておく
+      it.cells = it.code ? layoutCells(LAYOUT_NAMES[it.code.lay]) : findCells(img);
+      done();
+    };
+    img.onerror = ()=>{ URL.revokeObjectURL(url); done(); };
     img.src = url;
-  }
+  });
 }
 
 $('addBtn').addEventListener('click', ()=> fileInput.click());
@@ -500,8 +619,8 @@ listEl.addEventListener('click', e=>{
   if(!btn) return;
   const i = +btn.closest('li').dataset.i;
   const items = state.items;
-  if(btn.dataset.act === 'up' && i > 0) [items[i-1], items[i]] = [items[i], items[i-1]];
-  if(btn.dataset.act === 'down' && i < items.length-1) [items[i+1], items[i]] = [items[i], items[i+1]];
+  if(btn.dataset.act === 'up' && i > 0){ [items[i-1], items[i]] = [items[i], items[i-1]]; handOrdered = true; }
+  if(btn.dataset.act === 'down' && i < items.length-1){ [items[i+1], items[i]] = [items[i], items[i+1]]; handOrdered = true; }
   if(btn.dataset.act === 'del') URL.revokeObjectURL(items.splice(i,1)[0].url);
   render();
 });
@@ -561,11 +680,12 @@ function render(){
     <li data-i="${i}">
       <span class="no">${i+1}</span>
       <img src="${it.url}" alt="">
-      <span class="nm">${escapeText(it.name)}
+      <span class="nm">${escapeText(it.name)}${it.code ? `　<span class="tag">${it.code.i}枚目</span>` : ''}
         <select data-act="layout" aria-label="${escapeText(it.name)} のレイアウト"
                 class="${it.layout ? 'picked' : (it.cells.length ? '' : 'miss')}">
-          <option value=""${it.layout ? '' : ' selected'}>自動：${
-            it.cells.length ? `写真${it.cells.length}枚` : '枠が見つからず'}</option>
+          <option value=""${it.layout ? '' : ' selected'}>${
+            it.code ? `コードから：写真${it.cells.length}枚`
+                    : `自動：${it.cells.length ? `写真${it.cells.length}枚` : '枠が見つからず'}`}</option>
           ${Object.keys(LAYOUT_CELLS).map(name=>
             `<option value="${name}"${it.layout === name ? ' selected' : ''}>${name}</option>`).join('')}
         </select></span>
@@ -573,6 +693,14 @@ function render(){
       <button type="button" data-act="down" aria-label="下へ" ${i === state.items.length-1 ? 'disabled' : ''}>▼</button>
       <button type="button" data-act="del" class="del" aria-label="外す">✕</button>
     </li>`).join('');
+
+  // コードが読めなかった画像があるときだけ断る。読めた画像は並べ替え済みなので何も言わない
+  const blind = state.items.filter(it => !it.code).length;
+  const note = $('orderNote');
+  note.hidden = !blind;
+  note.textContent = blind === state.items.length
+    ? '並び順のコードが見つかりませんでした。一覧の並びをご確認ください。'
+    : `${blind}枚は並び順のコードが読めませんでした。その${blind}枚だけ、一覧の並びをご確認ください。`;
 
   $('secRow').innerHTML = SECONDS.map(n=>
     `<button type="button" data-key="sec" data-val="${n}" class="${state.sec === n ? 'active' : ''}">${n}秒</button>`).join('');
@@ -881,6 +1009,62 @@ if(new URLSearchParams(location.search).get('selftest') === '1'){
     ok(n === 0 || n === 1, `マス目探し：${name} でも変な位置で割らない（${n}枚）`);
   }
 
+  // -- 並び順のコード --------------------------------------------------
+  // 出力側（index.html）と同じ決まりでコードを描き、縮小＋再圧縮を通して読み戻す。
+  // 片方だけ直したときに、ここが落ちて気づけるようにしてある
+  let コード付き;
+  {
+    // 寸法は index.html の metrics() が出す値。変えたら両方を直すこと
+    ok(Math.round(CODE.x*2048) === 1886 && Math.round(CODE.y*2048) === 1628,
+       `コード：置き場所（${Math.round(CODE.x*2048)}, ${Math.round(CODE.y*2048)}）`);
+    ok(Math.round(CODE.colW*2048) === 16 && Math.round(CODE.step*2048) === 8,
+       'コード：列の幅16px・送り8px');
+    ok(Math.round((CODE.x + CODE.colW*CODE.cols)*2048) === 1982,
+       'コード：右端が写真の右端（1982）に揃う');
+    ok(CODE_DATA*2 === 68, `コード：1組は68ビット（${CODE_DATA*2}）`);
+
+    // 出力側と同じ書き方。ここを index.html の codePayload と揃えておく
+    const 書く = (sec, who, i, lay)=>{
+      const d = [], put = (v, n)=>{ for(let k = n-1; k >= 0; k--) d.push((v >>> k) & 1); };
+      put(1, 3); put(sec, 30); put(who, 8); put(i - 1, 2); put(lay, 2);
+      put(crc16(d), 16);
+      while(d.length < CODE_DATA*2) d.push(0);
+      return d;
+    };
+    コード付き = (sec, who, i, lay)=>{
+      const c = よんコマ風([]);
+      const x = c.getContext('2d');
+      x.fillStyle = '#221f28';                       // Δ195 のときの色
+      const bits = 書く(sec, who, i, lay);
+      for(let cx = 0; cx < CODE.cols; cx++){
+        const half = (cx % 2) ? bits.slice(CODE_DATA) : bits.slice(0, CODE_DATA);
+        const col = [...CODE_START, ...half.map((v, k)=> v ^ codeWhiten(cx, k)), ...CODE_STOP];
+        for(let cy = 0; cy < CODE.rows; cy++) if(col[cy])
+          x.fillRect(CODE.x*2048 + cx*CODE.colW*2048, CODE.y*2048 + cy*CODE.step*2048,
+                     CODE.colW*2048, CODE.step*2048);
+      }
+      return c;
+    };
+    const SEC = 12345678, WHO = 0xA5;
+    for(let i = 1; i <= 4; i++){
+      const got = readCode(コード付き(SEC, WHO, i, i - 1));
+      ok(got && got.i === i && got.lay === i - 1 && got.sec === SEC && got.who === WHO,
+         `コード：${i}枚目を原寸で読める`);
+    }
+    // 中身を1ビット変えたら、CRCが弾くこと（黙って違う順に並べないため）
+    {
+      const c = コード付き(SEC, WHO, 2, 3);
+      const x = c.getContext('2d');
+      x.fillStyle = '#f2ece1';                       // データの1マスを紙色で潰す
+      x.fillRect(CODE.x*2048, CODE.y*2048 + CODE_START.length*CODE.step*2048,
+                 CODE.colW*2048, CODE.step*2048);
+      const got = readCode(c);
+      ok(!got || (got.i === 2 && got.lay === 3),
+         'コード：1マス壊しても、誤った中身は返さない');
+    }
+    ok(readCode(よんコマ風([])) === null, 'コード：無い絵から拾わない');
+  }
+
   Object.assign(state, saved);
   render();
 
@@ -924,6 +1108,21 @@ if(new URLSearchParams(location.search).get('selftest') === '1'){
       // 小さいほど隙間は潰れる。見つからなくなるのは構わないが、割れすぎるのは駄目
       ok(n >= 最低 && n <= MAX_PHOTOS,
          `縮小した画像：${size}px で ${最低 ? 最低+'枚見つかる' : '割れすぎない'}（${n}枚）`);
+    }
+
+    // 並び順のコードも、縮小＋再圧縮を通して読めること。ここが本番の経路そのもの
+    // （Xに上げた画像を保存し直すと、長辺1200px前後まで縮んで再圧縮される）
+    for(const size of [2048, 1200, 680, 512]){
+      let 通った = 0;
+      for(let i = 1; i <= 4; i++){
+        const src = コード付き(12345678, 0xA5, i, 3);
+        const s = document.createElement('canvas'); s.width = s.height = size;
+        const g = s.getContext('2d'); g.imageSmoothingQuality = 'high';
+        g.drawImage(src, 0, 0, size, size);
+        const got = readCode(await load(s.toDataURL('image/jpeg', size >= 1200 ? 0.85 : 0.7)));
+        if(got && got.i === i && got.lay === 3 && got.sec === 12345678 && got.who === 0xA5) 通った++;
+      }
+      ok(通った === 4, `コード：${size}px に縮めても4枚とも読める（${通った}/4）`);
     }
   })();
 }

@@ -155,7 +155,9 @@
      すると隣のトリミングが消えて、押したボタンそのものが動いて見えるため。
      左下なら、切り替えても押した場所に居続ける */
   .cell-btn.fit{bottom:5px;left:5px;}
-  .cell-btn.crop svg,.cell-btn.fit svg{width:15px;height:15px;fill:currentColor;display:block;}
+  .cell-btn.crop svg{width:15px;height:15px;fill:currentColor;display:block;}
+  /* 入れ方の矢印は塗りではなく線で描くので、色は svg の stroke に付けてある */
+  .cell-btn.fit svg{width:15px;height:15px;display:block;}
 
   /* トリミング用のオーバーレイ。写真の全体を見せ、切り取る枠を動かして決める。
      暗くするのは写真の上だけ。枠の外に敷く影が画面全体に広がらないよう、
@@ -817,20 +819,23 @@ const state = {
 // トリミングボタンのアイコン（トンボ状の切り取り記号）
 const CROP_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 15h2V7c0-1.1-.9-2-2-2H9v2h8v8zM7 17V1H5v4H1v2h4v10c0 1.1.9 2 2 2h10v4h2v-4h4v-2H7z"/></svg>';
 
-// 写真の入れ方のボタンの絵。押すと変わる先ではなく、いまの入れ方をそのまま描く
-// （切り替わったことは、絵と一緒にプレビューの写真そのものが変わって分かる）。
-// どちらもマス目の枠は同じ大きさで、中身だけが違う：
-//   切り抜く   … 枠を写真で埋め、枠から出て切られるぶんを薄く出す
-//   全体を見せる… 写真が丸ごと枠に収まり、上下に余り（黒帯）が出る
-const FIT_FRAME = 'M3 5h18v14H3zM5 7h14v10H5z';
-const FIT_ICON = {
-  cover: '<svg viewBox="0 0 24 24" aria-hidden="true">'
-    + '<path opacity="0.45" d="M5 2h14v20H5z"/><path d="M5 7h14v10H5z"/>'
-    + `<path fill-rule="evenodd" d="${FIT_FRAME}"/></svg>`,
-  contain: '<svg viewBox="0 0 24 24" aria-hidden="true">'
-    + '<path d="M5 9h14v6H5z"/>'
-    + `<path fill-rule="evenodd" d="${FIT_FRAME}"/></svg>`,
+// 写真の入れ方のボタンの絵。四隅の矢印で、押すと写真がどちらへ動くかを描く。
+//   外向き … 広げてマス目を埋める（＝切り抜く。はみ出たぶんが切れる）
+//   内向き … 縮めてマス目に収める（＝全体を見せる。余りが黒帯になる）
+// 描くのは「いまの入れ方」ではなく「押すと起きること」で、キーはその行き先。
+// 同じセルの ✕（削除）もトリミングも押すと起きることを描いているうえ、矢印は
+// とりわけ「これから動く向き」と読まれる。いまどちらなのかは、ボタンの絵ではなく
+// セルの写真そのもの（切れているか、黒帯が出ているか）が示す
+// 4本とも同じ形（矢羽根は H・V の折れ線）で、向きだけが違う
+const FIT_PATH = {
+  cover:   'M10 10L2.5 2.5M7 2.5H2.5V7M14 10L21.5 2.5M17 2.5H21.5V7'
+         + 'M10 14L2.5 21.5M7 21.5H2.5V17M14 14L21.5 21.5M17 21.5H21.5V17',
+  contain: 'M2.5 2.5L9.5 9.5M5 9.5H9.5V5M21.5 2.5L14.5 9.5M19 9.5H14.5V5'
+         + 'M2.5 21.5L9.5 14.5M5 14.5H9.5V19M21.5 21.5L14.5 14.5M19 14.5H14.5V19',
 };
+const fitIcon = d => '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor"'
+  + ` stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
+const FIT_ICON = { cover: fitIcon(FIT_PATH.cover), contain: fitIcon(FIT_PATH.contain) };
 
 const grid = document.getElementById('grid');
 const fileInput = document.getElementById('fileInput');
@@ -1251,8 +1256,9 @@ function renderPreview(){
       if(fit === 'cover'){
         cell.appendChild(cellButton('crop', CROP_ICON, `${i+1}枚目をトリミング`, ()=> openCrop(i)));
       }
-      // 入れ方の切り替え。トリミングと同じくマス目ごとの操作なので、同じ形で同じ列に置く
-      cell.appendChild(cellButton('fit', FIT_ICON[fit],
+      // 入れ方の切り替え。トリミングと同じくマス目ごとの操作なので、同じ形で同じ列に置く。
+      // 絵は押した先（otherMode）のもの。字のほうは、いまどちらなのかも併せて言う
+      cell.appendChild(cellButton('fit', FIT_ICON[otherMode(fit)],
         `${i+1}枚目は${MODES[fit]}（押すと${MODES[otherMode(fit)]}）`, ()=> toggleFit(i)));
     } else {
       const plus = document.createElement('div');
@@ -2925,6 +2931,12 @@ function selftest(){
     console.assert(state.modes[0] === 'contain', 'ボタンを押しても入れ方が変わらない', state.modes[0]);
     console.assert(state.modes[1] === 'cover', '1枚目の入れ方が2枚目にまで効いている', state.modes.join());
     console.assert(!btn(0, 'crop'), '全体を見せるのにトリミングが出ている');
+    // ボタンの絵は「押した先」。向きが入れ替わると、押すと起きることの逆を描くことになる
+    const arrowOf = i => btn(i, 'fit').querySelector('path').getAttribute('d');
+    console.assert(arrowOf(0) === FIT_PATH.cover,
+      '全体を見せるのマス目に、内向き（＝全体を見せる）の矢印が出ている');
+    console.assert(arrowOf(1) === FIT_PATH.contain,
+      '切り抜くのマス目に、外向き（＝切り抜く）の矢印が出ている');
     console.assert(btn(1, 'crop'), '隣のマス目のトリミングまで消えている');
     // 描き分けも1枚ずつか（1枚目だけ余りを塗り、2枚目は切り抜いたまま）
     console.assert(cellAt(0).style.backgroundSize === 'contain'

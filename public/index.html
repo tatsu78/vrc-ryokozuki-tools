@@ -167,6 +167,9 @@
     cursor:grab;touch-action:none;
   }
   .crop-frame:active{cursor:grabbing;}
+  /* アイコンは出力で円に切り抜くので、枠も円で見せる（角の印は円の外に浮くので消す） */
+  .crop-frame.round{border-radius:50%;}
+  .crop-frame.round i{display:none;}
   .crop-frame i{position:absolute;width:18px;height:18px;border:3px solid #fff;}
   .crop-frame i.tl{left:0;top:0;border-right:0;border-bottom:0;}
   .crop-frame i.tr{right:0;top:0;border-left:0;border-bottom:0;}
@@ -294,6 +297,9 @@
     margin:-2px 0 0;text-align:right;
     color:#f0a08c;font-size:12px;line-height:1.6;
   }
+  /* 誤りが無いときは中身が空。高さは0でも、縦に並べる間隔（gap）は空のぶんも
+     空くので、名前の欄と「消す」の間だけ間が広く見える。空のときは畳んでおく */
+  .field-error:empty{display:none;}
   /* カウンタはメモ欄と同じ幅・同じ位置に置く（幅は JS で入る）。右端を揃えると
      メモ欄の右下に付いて見える */
   .counter{align-self:center;width:100%;text-align:right;font-size:11px;color:var(--ui-mut);margin-top:-4px;}
@@ -1378,7 +1384,8 @@ const cropImg = document.getElementById('cropImg');
 const cropFrame = document.getElementById('cropFrame');
 const cropStage = document.getElementById('cropStage');
 const cropZoom = document.getElementById('cropZoom');
-let cropIndex = null, cropBackup = null;
+// 写真とアイコンで同じ画面を使う。編集中は写しの focal/zoom を動かし、完了したときだけ done に渡す
+let crop = null;   // {img, aspect, focal, zoom, done(focal, zoom)}
 
 // 拡大率1のときに切り出される範囲を、写真に対する割合で返す。
 function cropFrameRatio(img, cellAspect){
@@ -1387,49 +1394,51 @@ function cropFrameRatio(img, cellAspect){
 }
 
 // いま切り出されている範囲（拡大率を反映した割合）
-function cropWindow(i){
-  const m = metrics(), r = cellRect(m, i);
-  const b = cropFrameRatio(state.images[i], r.w/r.h), z = state.zoom[i];
-  return {w: b.w/z, h: b.h/z};
+function cropWindow(){
+  const b = cropFrameRatio(crop.img, crop.aspect);
+  return {w: b.w/crop.zoom, h: b.h/crop.zoom};
 }
 
 function layoutCropFrame(){
-  if(cropIndex === null) return;
+  if(!crop) return;
   // 台紙を写真とぴったり同じ大きさにする。inline-block のままだと写真が
   // 高さ制限で縮んでも箱は最大幅のままになり、右側に隙間ができて影もそこに広がる
   cropStage.style.width = cropImg.clientWidth + 'px';
   cropStage.style.height = cropImg.clientHeight + 'px';
 
-  const {w, h} = cropWindow(cropIndex);
-  const f = state.focal[cropIndex];
+  const {w, h} = cropWindow();
+  const f = crop.focal;
   cropFrame.style.width  = w*100 + '%';
   cropFrame.style.height = h*100 + '%';
   cropFrame.style.left = (1-w)*100*f.x + '%';
   cropFrame.style.top  = (1-h)*100*f.y + '%';
 }
 
-function openCrop(i){
-  cropIndex = i;
-  cropBackup = {focal:{...state.focal[i]}, zoom:state.zoom[i]};
-  cropImg.src = state.images[i].src;
-  cropZoom.value = state.zoom[i];
+function startCrop(c, round){
+  crop = c;
+  cropFrame.classList.toggle('round', round);
+  cropImg.src = c.img.src;
+  cropZoom.value = c.zoom;
   layoutCropFrame();
   cropOverlay.classList.add('open');
 }
 
+function openCrop(i){
+  const m = metrics(), r = cellRect(m, i);
+  startCrop({img:state.images[i], aspect:r.w/r.h, focal:{...state.focal[i]}, zoom:state.zoom[i],
+             done:(f, z)=>{ state.focal[i] = f; state.zoom[i] = z; }}, false);
+}
+
 function closeCrop(keep){
-  if(!keep && cropIndex !== null){
-    state.focal[cropIndex] = cropBackup.focal;
-    state.zoom[cropIndex] = cropBackup.zoom;
-  }
-  cropIndex = null;
+  if(keep && crop) crop.done(crop.focal, crop.zoom);
+  crop = null;
   cropOverlay.classList.remove('open');
   renderPreview();
 }
 
 cropZoom.addEventListener('input', ()=>{
-  if(cropIndex === null) return;
-  state.zoom[cropIndex] = parseFloat(cropZoom.value);
+  if(!crop) return;
+  crop.zoom = parseFloat(cropZoom.value);
   layoutCropFrame();
 });
 cropImg.addEventListener('load', layoutCropFrame);
@@ -1439,18 +1448,18 @@ document.getElementById('cropCancel').addEventListener('click', ()=> closeCrop(f
 
 let cropDrag = null;
 cropFrame.addEventListener('pointerdown', e=>{
-  if(cropIndex === null) return;
+  if(!crop) return;
   const box = cropImg.getBoundingClientRect();
-  const {w, h} = cropWindow(cropIndex);
+  const {w, h} = cropWindow();
   // 枠が動ける余地（px）。0 の軸は動かさない
-  cropDrag = {x:e.clientX, y:e.clientY, f:{...state.focal[cropIndex]},
+  cropDrag = {x:e.clientX, y:e.clientY, f:{...crop.focal},
               tx: box.width*(1-w), ty: box.height*(1-h)};
   cropFrame.setPointerCapture(e.pointerId);
 });
 cropFrame.addEventListener('pointermove', e=>{
   if(!cropDrag) return;
   const clamp = v => Math.min(1, Math.max(0, v));
-  const f = state.focal[cropIndex];
+  const f = crop.focal;
   if(cropDrag.tx > 0.5) f.x = clamp(cropDrag.f.x + (e.clientX - cropDrag.x)/cropDrag.tx);
   if(cropDrag.ty > 0.5) f.y = clamp(cropDrag.f.y + (e.clientY - cropDrag.y)/cropDrag.ty);
   layoutCropFrame();
@@ -1744,10 +1753,13 @@ avatarInput.addEventListener('change', e=>{
   const reader = new FileReader();
   reader.onload = ev=>{
     const img = new Image();
-    img.onload = ()=>{
-      setAvatar(shrinkAvatar(img));
+    // 出力では円に切り抜くので、正方形の枠で位置と大きさを選んでもらい、その範囲だけを覚える
+    img.onload = ()=> startCrop({img, aspect:1, focal:{x:0.5, y:0.5}, zoom:1, done:(f, z)=>{
+      const b = cropFrameRatio(img, 1);
+      const sw = img.width*b.w/z, sh = img.height*b.h/z;
+      setAvatar(shrinkAvatar(img, (img.width - sw)*f.x, (img.height - sh)*f.y, sw, sh));
       saveProfile();
-    };
+    }}, true);
     img.src = ev.target.result;
   };
   reader.readAsDataURL(file);
@@ -1760,10 +1772,10 @@ function avatarSize(w, h){
   const s = Math.min(1, 256/Math.max(w, h));
   return [Math.round(w*s), Math.round(h*s)];
 }
-function shrinkAvatar(img){
+function shrinkAvatar(img, sx = 0, sy = 0, sw = img.width, sh = img.height){
   const c = document.createElement('canvas');
-  [c.width, c.height] = avatarSize(img.width, img.height);
-  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  [c.width, c.height] = avatarSize(sw, sh);
+  c.getContext('2d').drawImage(img, sx, sy, sw, sh, 0, 0, c.width, c.height);
   return c.toDataURL('image/webp', 0.9);
 }
 

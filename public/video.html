@@ -176,6 +176,7 @@
       <li><b>▲▼</b> で順番を入れ替え、<b>✕</b> で外せます</li>
       <li>1枚あたりの秒数と、写真の見せ方を選びます。<b>全体と1枚ずつ</b>を選ぶと、画像の全体を映したあと、その画像に入っている写真を1枚ずつ大きく映します。最後にもう一度全体を映したいときは<b>全体→1枚ずつ→全体</b>を選びます</li>
       <li>写真の枚数は自動で読み取ります（一覧に出ます）。合っていなければ、その行で<b>レイアウトを選び直せます</b>。Xから保存し直した画像など、小さく縮んだものは読み取れないことがあります</li>
+      <li>Xから保存した画像も、並び順のコードが読めれば自動で並びます。<b>名前を戻して保存</b>で、作ったときのファイル名に付け直して保存できます</li>
       <li><b>作成</b>を押すと録画が始まります。<b>動画の長さと同じだけ時間がかかるので、この画面を開いたまま待ってください</b></li>
       <li>できあがったら<b>共有</b>か<b>ダウンロード</b>で保存します</li>
     </ol>
@@ -199,6 +200,9 @@
 
   <ul class="list" id="list"></ul>
   <p class="hint" id="orderNote" hidden></p>
+  <div id="renameRow" hidden>
+    <div class="controls"><button type="button" id="renameBtn">名前を戻して保存</button></div>
+  </div>
 
   <p class="controls-label">1枚あたりの秒数</p>
   <div class="controls" id="secRow"></div>
@@ -269,6 +273,7 @@ const CODE = {
   x: 1886/2048, y: 1628/2048, colW: 16/2048, step: 8/2048,
   // ストップはスタートの鏡ではない。鏡にすると列が180°回転対称になって上下を見分けられない
   cols: 6, rows: 46, start: [3,1,1,1], stop: [2,1,1,1,1],
+  epoch: Date.UTC(2026, 0, 1),            // 日時の起点。index.html の CODE.epoch と同じ
 };
 const runsToBits = a => a.flatMap((n, k) => Array(n).fill(k % 2 ? 0 : 1));
 const CODE_START = runsToBits(CODE.start);
@@ -560,6 +565,19 @@ function sortByCode(){
   keyed.sort((a, b) => a.code.sec - b.code.sec || a.code.who - b.code.who || a.code.i - b.code.i);
   state.items = [...keyed, ...rest];
 }
+// Xから保存し直すとファイル名は媒体キーに変わるので、コードから作ったときの名前に戻す。
+// 日時と組の番号の決まりは index.html の outName() と対。頭だけは、Xを通った画像だと分かるよう PostedImage にしてある。日時はこの端末の時計の地域で出すので、
+// 作った人と時差があるとその分ずれる（そこまでは追わない）
+function codeName(it, items){
+  const d = new Date(CODE.epoch + it.code.sec*1000), p = n => String(n).padStart(2, '0');
+  // outName() は組の総数が2以上なら番号を付けるが、コードは総数を持たない。
+  // 2枚目以降か、同じ群がほかにも入っていれば組があったと分かる
+  const multi = it.code.i > 1 || items.some(o => o !== it && o.code
+    && o.code.sec === it.code.sec && o.code.who === it.code.who);
+  return 'PostedImage_' + d.getFullYear() + p(d.getMonth()+1) + p(d.getDate())
+    + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds())
+    + (multi ? '_' + it.code.i : '') + '.jpg';
+}
 // ▲▼ で手を入れたあとは自動で並べ替えない。せっかく直した順番を、
 // 画像を1枚足しただけで崩されたら困る
 let handOrdered = false;
@@ -576,6 +594,7 @@ function addFiles(files){
     if(--left) return;
     state.items = state.items.filter(it => it.img);   // 読めなかった画像は外す
     if(!handOrdered) sortByCode();
+    for(const it of state.items) if(it.code) it.name = codeName(it, state.items);
     render();
   };
   list.forEach((file, k)=>{
@@ -624,6 +643,15 @@ listEl.addEventListener('click', e=>{
   if(btn.dataset.act === 'down' && i < items.length-1){ [items[i+1], items[i]] = [items[i], items[i+1]]; handOrdered = true; }
   if(btn.dataset.act === 'del') URL.revokeObjectURL(items.splice(i,1)[0].url);
   render();
+});
+
+// 名前を戻した画像を保存し直す。中身は入れたファイルのまま、名前だけ変えて落とす。
+// 間を空けないと端末によっては2枚目以降が落ちる（index.html のまとめて保存と同じ）
+$('renameBtn').addEventListener('click', ()=>{
+  state.items.filter(it => it.code).forEach((it, i)=> setTimeout(()=>{
+    const a = document.createElement('a');
+    a.href = it.url; a.download = it.name; a.click();
+  }, i*150));
 });
 
 // -- 描画 ------------------------------------------------------------------
@@ -697,6 +725,7 @@ function render(){
 
   // コードが読めなかった画像があるときだけ断る。読めた画像は並べ替え済みなので何も言わない
   const blind = state.items.filter(it => !it.code).length;
+  $('renameRow').hidden = blind === state.items.length;
   const note = $('orderNote');
   note.hidden = !blind;
   note.textContent = blind === state.items.length
@@ -1069,6 +1098,16 @@ if(new URLSearchParams(location.search).get('selftest') === '1'){
          'コード：1マス壊しても、誤った中身は返さない');
     }
     ok(readCode(よんコマ風([])) === null, 'コード：無い絵から拾わない');
+
+    // 名前を戻す。日時はこの端末の地域で出すので、期待する時刻も地域の時刻で作る
+    {
+      const sec = (new Date(2026, 8, 14, 12, 34, 56) - CODE.epoch)/1000;
+      const one = {code:{sec, who:1, i:1}}, two = {code:{sec, who:1, i:2}}, other = {code:{sec, who:2, i:1}};
+      ok(codeName(one, [one, other]) === 'PostedImage_20260914123456.jpg', '名前：1枚だけの組は番号を付けない');
+      ok(codeName(one, [one, two]) === 'PostedImage_20260914123456_1.jpg'
+         && codeName(two, [one, two]) === 'PostedImage_20260914123456_2.jpg', '名前：2枚以上の組は番号を付ける');
+      ok(codeName(two, [two]) === 'PostedImage_20260914123456_2.jpg', '名前：2枚目だけ入れても番号を付ける');
+    }
   }
 
   Object.assign(state, saved);

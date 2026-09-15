@@ -176,7 +176,7 @@
       <li><b>▲▼</b> で順番を入れ替え、<b>✕</b> で外せます</li>
       <li>1枚あたりの秒数と、写真の見せ方を選びます。<b>全体と1枚ずつ</b>を選ぶと、画像の全体を映したあと、その画像に入っている写真を1枚ずつ大きく映します。最後にもう一度全体を映したいときは<b>全体→1枚ずつ→全体</b>を選びます</li>
       <li>写真の枚数は自動で読み取ります（一覧に出ます）。合っていなければ、その行で<b>レイアウトを選び直せます</b>。Xから保存し直した画像など、小さく縮んだものは読み取れないことがあります</li>
-      <li>Xから保存した画像も、並び順のコードが読めれば自動で並びます。動画を<b>ダウンロード</b>すると、その画像も作ったときのファイル名（PostedImage_…）に付け直して一緒に保存します</li>
+      <li>Xから保存した画像も、並び順のコードが読めれば自動で並びます。一覧の下の<b>画像をダウンロード</b>で、作ったときのファイル名（PostedImage_…）に付け直して保存できます。動画を作らず、名前を戻すだけにも使えます</li>
       <li><b>作成</b>を押すと録画が始まります。<b>動画の長さと同じだけ時間がかかるので、この画面を開いたまま待ってください</b></li>
       <li>できあがったら<b>共有</b>か<b>ダウンロード</b>で保存します</li>
     </ol>
@@ -200,6 +200,9 @@
 
   <ul class="list" id="list"></ul>
   <p class="hint" id="orderNote" hidden></p>
+  <div id="renameRow" hidden>
+    <div class="controls"><button type="button" id="renameBtn">画像をダウンロード（名前を戻す）</button></div>
+  </div>
 
   <p class="controls-label">1枚あたりの秒数</p>
   <div class="controls" id="secRow"></div>
@@ -642,14 +645,14 @@ listEl.addEventListener('click', e=>{
   render();
 });
 
-// 動画をダウンロードしたら、名前を戻した画像も続けて保存する。中身は入れたファイルのまま、
-// 名前だけ変えて落とす。動画は href のまま端末に任せ、画像はそのあとに間を空けて1枚ずつ。
+// 名前を戻した画像を保存する。中身は入れたファイルのまま、名前だけ変えて落とす。
+// 動画とは分けてある（名前を戻すだけに使う人もいる）。
 // 間を空けないと端末によっては2枚目以降が落ちる（index.html のまとめて保存と同じ）
-$('resultDownload').addEventListener('click', ()=>{
+$('renameBtn').addEventListener('click', ()=>{
   state.items.filter(it => it.code).forEach((it, i)=> setTimeout(()=>{
     const a = document.createElement('a');
     a.href = it.url; a.download = it.name; a.click();
-  }, (i + 1)*150));
+  }, i*150));
 });
 
 // -- 描画 ------------------------------------------------------------------
@@ -723,6 +726,7 @@ function render(){
 
   // コードが読めなかった画像があるときだけ断る。読めた画像は並べ替え済みなので何も言わない
   const blind = state.items.filter(it => !it.code).length;
+  $('renameRow').hidden = blind === state.items.length;
   const note = $('orderNote');
   note.hidden = !blind;
   note.textContent = blind === state.items.length

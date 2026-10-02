@@ -859,6 +859,12 @@ const xidError = document.getElementById('xidError');
 // 押印に入れる集会名と、下の弧に入れる礼
 const STAMP_TEXT = 'VRC旅行好き集会';
 const STAMP_EN = 'THANKS FOR SHARING!';
+// 第100回（2026/10/13）の記念押印。押した時刻がこれより前なら金の「100th」版になり、
+// 過ぎたらいつもの青に戻る。日本時間で決めるので、端末のタイムゾーンには左右されない。
+// 案の見比べは dev/stamp-100th.html（採用は「0a 同じ大きさ」）
+const ANNIV_UNTIL = Date.parse('2026-10-13T22:00:00+09:00');
+// 金。紙とのコントラスト比 2.8（青は 3.3）。これより明るい金・黄は紙に溶ける
+const STAMP_GOLD = '#b8860b';
 
 // 押印の中身の振り分け。A は地球を大きく日付を控えめに、B は地球を上に逃がして
 // 日付を最大にした状態で、STAMP_BALANCE がそのあいだの位置（0 で A、1 で B）。
@@ -890,7 +896,9 @@ function rollStamp(seed = Date.now()){
   TODAY = new Date().toLocaleDateString('sv-SE').replace(/-/g, '.');
   const rnd = prng(seed);
   // dx・dy は空きに対する割合。実際に何px動かせるかは metrics が決める
-  stamp = {seed, deg: -18 + rnd()*21, dx: rnd(), dy: rnd()};
+  // gold は押した時刻で決める（種は selftest が差し替えるので、種からは決めない）
+  // gold は押した時刻で決める（selftest は種を差し替えるので、種からは決めない）
+  stamp = {seed, deg: -18 + rnd()*21, dx: rnd(), dy: rnd(), gold: Date.now() < ANNIV_UNTIL};
 }
 rollStamp();
 // アイコン未選択のときにバーへ置く人型。枠の大きさは選択済みのときと同じ
@@ -1538,7 +1546,7 @@ const STAMP_PX = 560;          // 絵の内部解像度。出力の押印は最�
 let stampCache = null;
 
 function stampImage(){
-  const key = TODAY + '|' + STAMP_TEXT + '|' + stamp.seed;
+  const key = TODAY + '|' + STAMP_TEXT + '|' + stamp.seed + '|' + stamp.gold;
   if(stampCache && stampCache.key === key) return stampCache.canvas;
   const c = document.createElement('canvas');
   c.width = c.height = STAMP_PX;
@@ -1584,13 +1592,60 @@ function stampLine(ctx, text, font, y, maxW){
   return size;
 }
 
+
+function stampGlobe(ctx, r, gy, gr){
+  ctx.lineWidth = r*0.042;
+  ctx.beginPath(); ctx.arc(0, gy, gr, 0, Math.PI*2); ctx.stroke();
+  ctx.lineWidth = r*0.026;
+  ctx.beginPath(); ctx.ellipse(0, gy, gr*0.46, gr, 0, 0, Math.PI*2); ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(-gr, gy - gr*0.34); ctx.lineTo(gr, gy - gr*0.34);
+  ctx.moveTo(-gr, gy + gr*0.34); ctx.lineTo(gr, gy + gr*0.34);
+  ctx.stroke();
+}
+
+// 端を燕尾に切り込んだ帯の輪郭
+function bandPath(ctx, x0, x1, y0, h, notch){
+  ctx.beginPath();
+  ctx.moveTo(x0, y0); ctx.lineTo(x1, y0); ctx.lineTo(x1 - notch, y0 + h/2); ctx.lineTo(x1, y0 + h);
+  ctx.lineTo(x0, y0 + h); ctx.lineTo(x0 + notch, y0 + h/2); ctx.closePath();
+}
+
+// 記念版の中身。地球の下端に帯をかぶせ、帯に「100th」を白抜きにする。
+// ゴム印は一色なので、帯の重なりは白い隙間だけで見せる（後ろの尾 → 隙間 → 前の帯）。
+// 帯を下げて地球を現行より大きく（0.24r）取り、日付は帯の尾のあいだに置く
+function drawAnnivCenter(ctx, r){
+  stampGlobe(ctx, r, -0.22*r, 0.24*r);
+  const y0 = -0.04*r, h = 0.24*r, w = 0.52*r, tail = 0.24*r, drop = 0.10*r, gap = 0.03*r;
+  bandPath(ctx, -w - tail, -w + r*0.06, y0 + drop, h, h*0.32); ctx.fill();
+  bandPath(ctx, w - r*0.06, w + tail, y0 + drop, h, h*0.32); ctx.fill();
+  const knock = draw=>{
+    ctx.save(); ctx.globalCompositeOperation = 'destination-out'; draw(); ctx.restore();
+  };
+  knock(()=> ctx.fillRect(-w - gap, y0 - gap, (w + gap)*2, h + gap*2));
+  ctx.fillRect(-w, y0, w*2, h);
+  // 100th は同じ大きさで一続きの語として中央に。帯の幅と高さの両方に収める
+  knock(()=>{
+    ctx.font = MONO(100);
+    const wN = ctx.measureText('100').width, wT = ctx.measureText('th').width, sp = 4;
+    const s = Math.min(w*1.7/(wN + sp + wT)*100, h*0.80/0.70), u = s/100;
+    ctx.font = MONO(s);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    const base = y0 + h/2 + ctx.measureText('100').actualBoundingBoxAscent/2;
+    const x0 = -(wN + sp + wT)*u/2;
+    ctx.fillText('100', x0, base);
+    ctx.fillText('th', x0 + (wN + sp)*u, base);
+  });
+  return {dy: 0.45*r, dw: 0.80*r};
+}
+
 function drawStampArt(ctx, size){
   const r = size/2;
   const at = k=> STAMP_A[k] + (STAMP_B[k] - STAMP_A[k])*STAMP_BALANCE;
   ctx.save();
   ctx.translate(r, r);
-  ctx.strokeStyle = C.blue;
-  ctx.fillStyle = C.blue;
+  ctx.strokeStyle = ctx.fillStyle = stamp.gold ? STAMP_GOLD : C.blue;
   ctx.lineJoin = 'round';
 
   ctx.lineWidth = r*0.05;
@@ -1604,18 +1659,12 @@ function drawStampArt(ctx, size){
   arcText(ctx, STAMP_TEXT, r*STAMP_EDGE - nameSize*OUT_JP, nameSize, 0.10, false);
 
   // 中央に地球。集会のロゴ画像が用意できたらここを差し替える
-  const gy = at('gy')*r, gr = at('gr')*r;
-  ctx.lineWidth = r*0.042;
-  ctx.beginPath(); ctx.arc(0, gy, gr, 0, Math.PI*2); ctx.stroke();
-  ctx.lineWidth = r*0.026;
-  ctx.beginPath(); ctx.ellipse(0, gy, gr*0.46, gr, 0, 0, Math.PI*2); ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(-gr, gy - gr*0.34); ctx.lineTo(gr, gy - gr*0.34);
-  ctx.moveTo(-gr, gy + gr*0.34); ctx.lineTo(gr, gy + gr*0.34);
-  ctx.stroke();
+  let dy = at('dy')*r, dw = at('dw')*r;
+  if(stamp.gold) ({dy, dw} = drawAnnivCenter(ctx, r));
+  else stampGlobe(ctx, r, at('gy')*r, at('gr')*r);
 
   // 日付は直線。円の中では上に置くほど弦が短くなるので、弧より直線のほうが大きい
-  const dy = at('dy')*r, dw = at('dw')*r;
+  ctx.textAlign = 'center';
   const dh = stampLine(ctx, TODAY, MONO, dy, dw);
 
   // 下の弧に礼。長い欧文は弦が足りないので直線には置けない
@@ -3242,8 +3291,10 @@ function selftest(){
       return c.getContext('2d');
     };
     let worst = 1, worstSeed = null, ink0 = 0;
-    for(let s=0; s<12; s++){
+    // 後半の12種は第100回の金版（日付の位置が違う）で見る
+    for(let s=0; s<24; s++){
       rollStamp(s);
+      stamp.gold = s >= 12;
       const g = mk(), g2 = mk();
       const band = drawStampArt(g, STAMP_PX);
       g2.fillStyle = C.blue; g2.translate(half, half);

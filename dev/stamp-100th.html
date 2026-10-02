@@ -1,0 +1,518 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第100回の押印案 | 旅行好き写真画像作成ツール</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700;900&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+ body{background:#f2ece1;margin:0;padding:20px 16px 60px;color:#15131c;
+      font:500 15px "Zen Kaku Gothic New",sans-serif;}
+ h1{font-size:20px;margin:0 0 6px;}
+ p.note{color:#6d6757;font-size:13px;line-height:1.8;max-width:760px;margin:6px 0 14px;}
+ .row{display:flex;flex-wrap:wrap;gap:20px;}
+ figure{margin:0;text-align:center;width:260px;}
+ canvas{width:260px;height:260px;display:block;}
+ figcaption{margin-top:4px;font-weight:700;font-size:14px;}
+ h2{font-size:16px;margin:34px 0 4px;border-top:2px solid #15131c;padding-top:10px;}
+ figcaption span{display:block;font-weight:400;font-size:12px;color:#8a836e;line-height:1.6;text-align:left;}
+</style>
+</head>
+<body>
+<h1>第100回の押印案</h1>
+<p class="note">
+  <code>index.html</code> の <code>drawStampArt()</code> を第100回用に差し替える案。部品と掠れは
+  <code>stamp-lab.html</code> と同じものを使っている。<strong>本体ではない</strong>ので、直しても出力は変わらない。
+</p>
+<h2>0. R2 の位置合わせ（下弧は THANKS FOR SHARING!）</h2>
+<p class="note">帯を下げたぶん地球を大きくする。いちばん左は元の R2。</p>
+<div class="row" id="rowR2"></div>
+<h2>0a. 100th の組み方（調整3ベース）</h2>
+<div class="row" id="rowTh"></div>
+<h2>0b. 帯の文字（調整2ベース）</h2>
+<div class="row" id="rowBand2"></div>
+<h2>0c. 帯の文字（調整3ベース）</h2>
+<div class="row" id="rowBand3"></div>
+<h2>1. 色（紙 #f2ece1 の上で）</h2>
+<p class="note">押印は半券のクリーム色の紙に押される。数字は紙とのコントラスト比（WCAG。大きい字なら 3.0 以上が読める目安）。</p>
+<div class="row" id="rowColor"></div>
+<h2>2. 下弧の文言（金 #b8860b で）</h2>
+<div class="row" id="rowWord"></div>
+<h2>3. 中央を英語に（金 #b8860b で）</h2>
+<div class="row" id="rowEn"></div>
+<h2>4. リボンの案（金 #b8860b で）</h2>
+<p class="note">ゴム印は一色なので、リボンの折り返しや重なりは「塗り」と「白い隙間」だけで描いている。</p>
+<div class="row" id="rowRibbon"></div>
+<h2>5. 骨格の案（前回）</h2>
+<div class="row" id="row"></div>
+
+<script>
+const BLUE='#1a7ff0', RED='#c1442d', TEXT='VRC旅行好き集会', EN='THANKS FOR SHARING!', EN100='100TH ANNIVERSARY';
+const TODAY=new Date().toLocaleDateString('sv-SE').replace(/-/g,'.');
+const FONT=(w,s)=>`${w} ${s}px "Zen Kaku Gothic New", sans-serif`;
+const MONO=(s)=>`700 ${s}px "Space Grotesk", sans-serif`;
+const PX=560, SEED=7;
+
+// ---- index.html / stamp-lab.html と同じ部品 --------------------------------
+const STAMP_EDGE=0.875, OUT_JP=0.48, OUT_EN=0.36;
+function arcText(ctx,text,radius,size,track,bottom){
+  const chars=[...text];
+  const w=chars.map(ch=>ctx.measureText(ch).width+size*track);
+  const total=w.reduce((a,b)=>a+b,0);
+  let acc=-total/2;
+  chars.forEach((ch,i)=>{
+    const mid=acc+w[i]/2; acc+=w[i];
+    ctx.save();
+    if(bottom){ ctx.rotate(Math.PI-mid/radius); ctx.translate(0,-radius); ctx.rotate(Math.PI); }
+    else      { ctx.rotate(mid/radius);         ctx.translate(0,-radius); }
+    ctx.fillText(ch,0,0); ctx.restore();
+  });
+}
+function arcTop(ctx,r){
+  const s=r*0.185; ctx.font=FONT(900,s); ctx.textAlign='center'; ctx.textBaseline='middle';
+  arcText(ctx,TEXT,r*STAMP_EDGE-s*OUT_JP,s,0.10,false);
+}
+function arcBottom(ctx,r,text,k){
+  const s=r*(k||0.095); ctx.font=MONO(s); ctx.textAlign='center'; ctx.textBaseline='middle';
+  arcText(ctx,text,r*STAMP_EDGE-s*OUT_EN,s,0.15,true);
+}
+function fitLine(ctx,text,font,y,maxW){
+  ctx.font=font(100);
+  const s=maxW/ctx.measureText(text).width*100;
+  ctx.font=font(s); ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.fillText(text,0,y); return s;
+}
+// 数字は em の中央ではなく字面の中央で揃える（middle だと数字が下に寄る）
+function fitDigits(ctx,text,cy,maxW,font){
+  font=font||MONO;
+  ctx.font=font(100);
+  const s=maxW/ctx.measureText(text).width*100;
+  ctx.font=font(s); ctx.textAlign='center'; ctx.textBaseline='alphabetic';
+  const cap=ctx.measureText(text).actualBoundingBoxAscent;
+  ctx.fillText(text,0,cy+cap/2); return cap;
+}
+function ring(ctx,r,lw,rad){
+  ctx.lineWidth=lw==null?r*0.05:lw;
+  ctx.beginPath(); ctx.arc(0,0,rad==null?r*0.945:rad,0,Math.PI*2); ctx.stroke();
+}
+function globe(ctx,r,cx,cy,gr){
+  ctx.lineWidth=r*0.042; ctx.beginPath(); ctx.arc(cx,cy,gr,0,Math.PI*2); ctx.stroke();
+  ctx.lineWidth=r*0.026; ctx.beginPath(); ctx.ellipse(cx,cy,gr*0.46,gr,0,0,Math.PI*2); ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(cx-gr,cy-gr*0.34); ctx.lineTo(cx+gr,cy-gr*0.34);
+  ctx.moveTo(cx-gr,cy+gr*0.34); ctx.lineTo(cx+gr,cy+gr*0.34);
+  ctx.stroke();
+}
+function wavy(ctx,rad,lw,n,amp){
+  ctx.lineWidth=lw; ctx.beginPath();
+  for(let i=0;i<=n*16;i++){
+    const a=i/(n*16)*Math.PI*2, d=rad+Math.sin(a*n)*amp;
+    i?ctx.lineTo(Math.cos(a)*d,Math.sin(a)*d):ctx.moveTo(Math.cos(a)*d,Math.sin(a)*d);
+  }
+  ctx.closePath(); ctx.stroke();
+}
+function star(ctx,rad,ang,s){
+  ctx.save();ctx.rotate(ang);ctx.translate(0,-rad);ctx.beginPath();
+  for(let i=0;i<10;i++){const a=i*Math.PI/5-Math.PI/2,d=i%2?s*0.42:s;ctx.lineTo(Math.cos(a)*d,Math.sin(a)*d);}
+  ctx.closePath();ctx.fill();ctx.restore();
+}
+// 月桂樹の片枝。a0→a1 は上から時計回りの角度で、下から上へ伸びる。左は鏡で描く
+function laurel(ctx,r,R,a0,a1,n){
+  for(const side of [1,-1]){
+    ctx.save(); ctx.scale(side,1);
+    ctx.lineWidth=r*0.022; ctx.beginPath();
+    ctx.arc(0,0,R,a0-Math.PI/2,a1-Math.PI/2,true); ctx.stroke();
+    for(let i=0;i<n;i++){
+      const a=a0+(a1-a0)*(i+0.5)/n, grow=Math.atan2(-Math.sin(a),-Math.cos(a))+Math.PI/2;
+      for(const off of [1,-1]){
+        const rr=R+off*r*0.045;
+        ctx.save(); ctx.translate(Math.sin(a)*rr,-Math.cos(a)*rr); ctx.rotate(grow+off*0.55);
+        ctx.beginPath(); ctx.ellipse(0,0,r*0.028,r*0.062,0,0,Math.PI*2); ctx.fill(); ctx.restore();
+      }
+    }
+    ctx.restore();
+  }
+}
+
+// ---- 掠れ（index.html の distress と同じ） ----------------------------------
+const prng=a=>()=>{
+  a|=0; a=a+0x6D2B79F5|0;
+  let t=Math.imul(a^a>>>15,1|a);
+  t=t+Math.imul(t^t>>>7,61|t)^t;
+  return ((t^t>>>14)>>>0)/4294967296;
+};
+function inkNoise(cells,rnd){
+  const n=document.createElement('canvas'); n.width=n.height=cells;
+  const g=n.getContext('2d'), img=g.createImageData(cells,cells);
+  for(let i=0;i<cells*cells;i++) img.data[i*4+3]=rnd()*255;
+  g.putImageData(img,0,0); return n;
+}
+function distress(ctx,size,band,seed){
+  const rnd=prng(seed), amount=0.16+rnd()*0.24;
+  const field=draw=>{
+    const c=document.createElement('canvas'); c.width=c.height=size;
+    const g=c.getContext('2d'); draw(g); return g.getImageData(0,0,size,size).data;
+  };
+  const ink=field(g=>[[180,1],[56,0.35]].forEach(([cells,w])=>{g.globalAlpha=w;g.drawImage(inkNoise(cells,rnd),0,0,size,size);}));
+  const soft=field(g=>g.drawImage(inkNoise(11,rnd),0,0,size,size));
+  const hist=new Uint32Array(256);
+  for(let j=0;j<size*size;j++) hist[ink[j*4+3]]++;
+  const cutAt=share=>{let n=0;const want=size*size*share;for(let k=255;k>=0;k--){n+=hist[k];if(n>=want)return k;}return 0;};
+  const cut=cutAt(amount), cutDate=cutAt(0.13);
+  const bx0=size/2-band.w/2, bx1=size/2+band.w/2, by0=band.y-band.h/2, by1=band.y+band.h/2;
+  const m=document.createElement('canvas'); m.width=m.height=size;
+  const g=m.getContext('2d'), img=g.createImageData(size,size), d=img.data;
+  for(let y=0,j=0;y<size;y++) for(let x=0;x<size;x++,j++){
+    const c=(x>bx0&&x<bx1&&y>by0&&y<by1)?Math.max(cut,cutDate):cut;
+    const e=2.6+6.4*(soft[j*4+3]/255);
+    d[j*4+3]=Math.max(0,Math.min(255,(ink[j*4+3]-c)*e));
+  }
+  g.putImageData(img,0,0);
+  ctx.save(); ctx.globalCompositeOperation='destination-out'; ctx.drawImage(m,0,0); ctx.restore();
+}
+// 日付を置いて、掠れを固定にする帯を返す
+const date=(ctx,r,y,w)=>({y:r+y*r, w:w*r, h:fitLine(ctx,TODAY,MONO,y*r,w*r)});
+
+// ---- 案 ---------------------------------------------------------------------
+const DESIGNS={
+ '現行':['比較用。index.html の今の押印（t=0.33）',(ctx,r)=>{
+   ring(ctx,r); arcTop(ctx,r);
+   globe(ctx,r,0,-0.179*r,0.225*r);
+   const b=date(ctx,r,0.347,1.33); arcBottom(ctx,r,EN,0.094); return b;
+ }],
+ 'A. 地球を「0」に':['「100」の0を地球2つにする。骨格は現行のまま、下弧の礼も据え置き。いつもの押印の延長で、よく見ると100回',(ctx,r)=>{
+   ring(ctx,r); arcTop(ctx,r);
+   const gr=0.19*r, cy=-0.17*r, gap=0.05*r;
+   ctx.font=MONO(gr*2/0.70); ctx.textAlign='left'; ctx.textBaseline='alphabetic';
+   const w1=ctx.measureText('1').width, cap=ctx.measureText('1').actualBoundingBoxAscent;
+   const x0=-(w1+gap+gr*4+gap)/2;
+   ctx.fillText('1',x0,cy+cap/2);
+   globe(ctx,r,x0+w1+gap+gr,cy,gr);
+   globe(ctx,r,x0+w1+gap*2+gr*3,cy,gr);
+   const b=date(ctx,r,0.30,1.20); arcBottom(ctx,r,EN,0.094); return b;
+ }],
+ 'B. 「100」を主役に':['地球を外して数字を最大に。下弧を 100TH ANNIVERSARY に替える。遠目でも一番わかる',(ctx,r)=>{
+   ring(ctx,r); arcTop(ctx,r);
+   fitDigits(ctx,'100',-0.13*r,1.05*r);
+   const b=date(ctx,r,0.30,1.15); arcBottom(ctx,r,EN100); return b;
+ }],
+ 'C. 二重円＋星＋第100回':['内側に細い円を足し、弧の切れ目に星。中は小さい地球と「第100回」。記念印らしい格式',(ctx,r)=>{
+   ring(ctx,r); ring(ctx,r,r*0.02,0.655*r); arcTop(ctx,r);
+   star(ctx,0.80*r,Math.PI/2,0.07*r); star(ctx,0.80*r,-Math.PI/2,0.07*r);
+   globe(ctx,r,0,-0.40*r,0.11*r);
+   fitLine(ctx,'第100回',s=>FONT(900,s),-0.07*r,1.02*r);
+   const b=date(ctx,r,0.28,0.86); arcBottom(ctx,r,EN100); return b;
+ }],
+ 'D. 月桂樹のメダル':['外周を波打たせて記念メダル風に。「100」を月桂樹で囲む。いちばん華やか',(ctx,r)=>{
+   wavy(ctx,0.935*r,r*0.045,36,0.018*r); arcTop(ctx,r);
+   laurel(ctx,r,0.60*r,Math.PI*0.94,Math.PI*0.52,6);
+   fitDigits(ctx,'100',-0.14*r,0.78*r);
+   const b=date(ctx,r,0.25,0.78); arcBottom(ctx,r,EN100); return b;
+ }],
+ 'E. リボン帯':['中央に帯を渡して「第100回」を白抜き。地球は上に残す。帯の塗りがあるぶん掠れが映える',(ctx,r)=>{
+   ring(ctx,r); arcTop(ctx,r);
+   globe(ctx,r,0,-0.36*r,0.15*r);
+   const y0=-0.14*r, h=0.26*r, w=0.74*r, notch=0.07*r;
+   ctx.beginPath();
+   ctx.moveTo(-w,y0); ctx.lineTo(w,y0); ctx.lineTo(w-notch,y0+h/2); ctx.lineTo(w,y0+h);
+   ctx.lineTo(-w,y0+h); ctx.lineTo(-w+notch,y0+h/2); ctx.closePath(); ctx.fill();
+   ctx.save(); ctx.globalCompositeOperation='destination-out';
+   fitLine(ctx,'第100回',s=>FONT(900,s),y0+h/2,0.92*r); ctx.restore();
+   const b=date(ctx,r,0.34,0.92); arcBottom(ctx,r,EN); return b;
+ }],
+ 'F. B の二色刷り':['「100」だけ朱で重ねる。二色の記念印。朱はツールの差し色（--stamp）',(ctx,r)=>{
+   ring(ctx,r); arcTop(ctx,r);
+   ctx.save(); ctx.fillStyle=RED; fitDigits(ctx,'100',-0.13*r,1.05*r); ctx.restore();
+   const b=date(ctx,r,0.30,1.15); arcBottom(ctx,r,EN100); return b;
+ }],
+};
+
+// ---- 1. 色 -------------------------------------------------------------------
+const PAPER='#f2ece1';
+const lum=h=>{const c=[1,3,5].map(i=>parseInt(h.substr(i,2),16)/255).map(v=>v<=0.03928?v/12.92:((v+0.055)/1.055)**2.4);
+  return 0.2126*c[0]+0.7152*c[1]+0.0722*c[2];};
+const ratio=h=>{const a=lum(h),b=lum(PAPER);return ((Math.max(a,b)+0.05)/(Math.min(a,b)+0.05)).toFixed(1);};
+// 金の照り。上下が明るく中央が濃い。文字の多い中央が濃いので読める
+const GOLD='#b8860b';
+const GOLD_GRAD=(ctx,r)=>{const g=ctx.createLinearGradient(0,-r,0,r);
+  g.addColorStop(0,'#d9a521');g.addColorStop(0.45,'#8a6410');g.addColorStop(0.55,'#a87a14');g.addColorStop(1,'#d9a521');return g;};
+// 色と文言の比較は B（100主役）の骨格で見る
+function base100(ctx,r,en,numInk){
+  ring(ctx,r); arcTop(ctx,r);
+  ctx.save(); if(numInk) ctx.fillStyle=numInk; fitDigits(ctx,'100',-0.13*r,1.05*r); ctx.restore();
+  const b=date(ctx,r,0.30,1.15); arcBottom(ctx,r,en||EN100); return b;
+}
+const swatch=(hex,note)=>['コントラスト比 '+ratio(hex)+'。'+note,(c,r)=>base100(c,r),hex];
+const COLORS={
+  '現行の青 #1a7ff0':swatch('#1a7ff0','比較用'),
+  '黄 #f2c200':swatch('#f2c200','紙がクリームなので溶ける。遠目では押してあることすら分かりにくい'),
+  '山吹 #d9a521':swatch('#d9a521','黄よりは見えるが、日付や英字の細い線は薄い'),
+  '金 #b8860b':swatch('#b8860b','金に見えて、まだ読める境目'),
+  '古金 #8a6410':swatch('#8a6410','しっかり読める。少し茶色寄り'),
+  '没・金の照り（グラデ）':['上下は明るい金、中央は濃い金。比 1.9〜4.6。ゴム印は一色なので押印としては不自然',(c,r)=>base100(c,r),GOLD_GRAD],
+  '青＋金の二色刷り':['枠と文字はいつもの青、「100」だけ金。読みやすさは現行のまま特別感だけ足す',(c,r)=>base100(c,r,null,'#b8860b')],
+};
+
+// ---- 2. 下弧の文言 -------------------------------------------------------------
+const word=(t,note)=>[note,(c,r)=>base100(c,r,t),GOLD];
+const WORDS={
+  '100TH ANNIVERSARY':word('100TH ANNIVERSARY','いちばん素直'),
+  'THANKS FOR 100 MEETUPS!':word('THANKS FOR 100 MEETUPS!','今の礼の言い方を残して100回に'),
+  'HAPPY 100TH MEETUP!':word('HAPPY 100TH MEETUP!','祝う側の言い方。現行と同じ19字'),
+  '100 TRIPS TOGETHER!':word('100 TRIPS TOGETHER!','旅行好き集会らしく「一緒に100回旅した」'),
+  'CELEBRATING 100 MEETUPS':word('CELEBRATING 100 MEETUPS','記念印らしい硬めの言い方'),
+  'ANNIVERSARY':['短く大きく。中央を 100TH にするならこれ',(c,r)=>{
+    ring(c,r); arcTop(c,r); fitDigits(c,'100',-0.13*r,1.05*r);
+    const b=date(c,r,0.30,1.15); arcBottom(c,r,'ANNIVERSARY',0.11); return b;},GOLD],
+};
+
+// ---- 3. 中央を英語に -------------------------------------------------------------
+// 「100」と小さい th を並べて maxW に収める。th は数字の天に揃える
+function num100th(ctx,cy,maxW,sup){
+  const k=0.42;
+  ctx.font=MONO(100); const wN=ctx.measureText('100').width;
+  ctx.font=MONO(100*k); const wT=ctx.measureText(sup).width;
+  const s=maxW/(wN+wT+4)*100, x0=-maxW/2;
+  ctx.font=MONO(s); ctx.textBaseline='alphabetic'; ctx.textAlign='left';
+  const cap=ctx.measureText('100').actualBoundingBoxAscent;
+  ctx.fillText('100',x0,cy+cap/2);
+  ctx.font=MONO(s*k);
+  ctx.fillText(sup,x0+(wN+4)*s/100,cy-cap/2+ctx.measureText(sup).actualBoundingBoxAscent);
+}
+const ENS={
+  '100th':['「100」に上付きの th。下弧は THANKS FOR SHARING! のまま',(c,r)=>{
+    ring(c,r); arcTop(c,r); num100th(c,-0.13*r,1.10*r,'th');
+    const b=date(c,r,0.30,1.15); arcBottom(c,r,EN,0.094); return b;},GOLD],
+  '100TH ＋ ANNIVERSARY':['大文字で揃え、下弧を短くして大きく。英字の調子が揃う',(c,r)=>{
+    ring(c,r); arcTop(c,r); num100th(c,-0.13*r,1.10*r,'TH');
+    const b=date(c,r,0.30,1.15); arcBottom(c,r,'ANNIVERSARY',0.11); return b;},GOLD],
+  '100th MEETUP':['「100th」の下に MEETUP。何の100回目かが中だけで完結する',(c,r)=>{
+    ring(c,r); arcTop(c,r); num100th(c,-0.22*r,1.0*r,'th');
+    fitLine(c,'MEETUP',MONO,0.07*r,0.66*r);
+    const b=date(c,r,0.33,1.0); arcBottom(c,r,EN,0.094); return b;},GOLD],
+  'No.100':['旅券の番号風。旅のスタンプらしさが残る',(c,r)=>{
+    ring(c,r); arcTop(c,r); fitDigits(c,'No.100',-0.13*r,1.12*r);
+    const b=date(c,r,0.30,1.15); arcBottom(c,r,EN100); return b;},GOLD],
+  '地球が0 ＋ th':['前回の A（地球を0に）に th を足す。いつもの押印との地続き感がいちばん強い',(c,r)=>{
+    ring(c,r); arcTop(c,r);
+    const gr=0.17*r, cy=-0.17*r, gap=0.04*r, s=gr*2/0.70;
+    c.textAlign='left'; c.textBaseline='alphabetic';
+    c.font=MONO(s); const w1=c.measureText('1').width, cap=c.measureText('1').actualBoundingBoxAscent;
+    c.font=MONO(s*0.42); const wT=c.measureText('th').width, capT=c.measureText('th').actualBoundingBoxAscent;
+    const x0=-(w1+gap*3+gr*4+wT)/2;
+    c.font=MONO(s); c.fillText('1',x0,cy+cap/2);
+    globe(c,r,x0+w1+gap+gr,cy,gr); globe(c,r,x0+w1+gap*2+gr*3,cy,gr);
+    c.font=MONO(s*0.42); c.fillText('th',x0+w1+gap*3+gr*4,cy-cap/2+capT);
+    const b=date(c,r,0.30,1.20); arcBottom(c,r,EN100); return b;},GOLD],
+};
+
+// ---- 4. リボン -------------------------------------------------------------
+const knockout=(ctx,fn)=>{ctx.save();ctx.globalCompositeOperation='destination-out';fn();ctx.restore();};
+const JP=s=>FONT(900,s);
+// 端を切り込んだ帯の輪郭。dir=1 で切り込みが内向き（燕尾）
+function bandPath(ctx,x0,x1,y0,h,notch){
+  ctx.beginPath();
+  ctx.moveTo(x0,y0); ctx.lineTo(x1,y0); ctx.lineTo(x1-notch,y0+h/2); ctx.lineTo(x1,y0+h);
+  ctx.lineTo(x0,y0+h); ctx.lineTo(x0+notch,y0+h/2); ctx.closePath();
+}
+// 帯の文字を白抜きにする
+function bandText(ctx,text,font,cy,w){ knockout(ctx,()=>fitLine(ctx,text,font,cy,w)); }
+// 前に帯、後ろに折り返した尾。重なりは白い隙間で見せる
+function foldedRibbon(ctx,r,y0,h,w,tail,drop,text,font){
+  const gap=r*0.03;
+  bandPath(ctx,-w-tail,-w+r*0.06,y0+drop,h,h*0.32); ctx.fill();
+  bandPath(ctx,w-r*0.06,w+tail,y0+drop,h,h*0.32); ctx.fill();
+  knockout(ctx,()=>{ctx.fillRect(-w-gap,y0-gap,(w+gap)*2,h+gap*2);});
+  ctx.fillRect(-w,y0,w*2,h);
+  if(typeof text==='function') knockout(ctx,()=>text(ctx,y0+h/2,w*1.7,h));
+  else bandText(ctx,text,font,y0+h/2,w*1.7);
+}
+// 弓なりの帯。中心 (0,cy) の円環の一部で、文字も弧に沿って白抜き
+function archRibbon(ctx,cy,rIn,rOut,th,text,size){
+  const P=(a,d)=>[Math.sin(a)*d,cy-Math.cos(a)*d], mid=(rIn+rOut)/2, dn=0.06;
+  ctx.beginPath();
+  ctx.arc(0,cy,rOut,-Math.PI/2-th,-Math.PI/2+th);
+  ctx.lineTo(...P(th-dn,mid)); ctx.lineTo(...P(th,rIn));
+  ctx.arc(0,cy,rIn,-Math.PI/2+th,-Math.PI/2-th,true);
+  ctx.lineTo(...P(-th+dn,mid)); ctx.closePath(); ctx.fill();
+  knockout(ctx,()=>{ctx.save();ctx.translate(0,cy);ctx.font=MONO(size);
+    ctx.textAlign='center';ctx.textBaseline='middle';arcText(ctx,text,mid,size,0.12,false);ctx.restore();});
+}
+const RIBBONS={
+ 'R1. まっすぐな帯':['前回の E を金で。地球の下に帯、「第100回」を白抜き',(c,r)=>{
+   ring(c,r); arcTop(c,r); globe(c,r,0,-0.36*r,0.15*r);
+   bandPath(c,-0.74*r,0.74*r,-0.14*r,0.26*r,0.07*r); c.fill();
+   bandText(c,'第100回',JP,-0.01*r,0.92*r);
+   const b=date(c,r,0.34,0.92); arcBottom(c,r,EN100); return b;},GOLD],
+ 'R2. 折り返しのある帯':['帯の後ろに燕尾の尾が下がって覗く。表彰のリボンらしい形',(c,r)=>{
+   ring(c,r); arcTop(c,r); globe(c,r,0,-0.38*r,0.14*r);
+   foldedRibbon(c,r,-0.17*r,0.25*r,0.52*r,0.24*r,0.10*r,'第100回',JP);
+   const b=date(c,r,0.36,0.88); arcBottom(c,r,EN100); return b;},GOLD],
+ 'R3. 弓なりの帯':['帯を上に反らせて、文字も弧に沿わせる。動きが出る',(c,r)=>{
+   ring(c,r); arcTop(c,r); globe(c,r,0,-0.36*r,0.14*r);
+   archRibbon(c,1.2*r,1.07*r,1.33*r,0.62,'100TH',0.19*r);
+   const b=date(c,r,0.36,0.90); arcBottom(c,r,'ANNIVERSARY',0.11); return b;},GOLD],
+ 'R4. 枠をはみ出す帯':['下寄りの帯が外の円をまたいで外へ出る。メダルの帯のよう。地球は大きく残せる',(c,r)=>{
+   ring(c,r); arcTop(c,r); globe(c,r,0,-0.27*r,0.19*r);
+   const b=date(c,r,0.10,0.88);
+   const y0=0.25*r, h=0.24*r, w=0.98*r;
+   knockout(c,()=>{c.lineWidth=r*0.06; bandPath(c,-w,w,y0,h,0.08*r); c.stroke();});
+   bandPath(c,-w,w,y0,h,0.08*r); c.fill();
+   bandText(c,'第100回',JP,y0+h/2,0.8*r);
+   arcBottom(c,r,EN,0.094); return b;},GOLD],
+ 'R5. 線のリボン':['塗らずに輪郭だけの帯。字は金で刷る。白抜きより軽く、掠れても字が残る',(c,r)=>{
+   ring(c,r); arcTop(c,r); globe(c,r,0,-0.36*r,0.15*r);
+   c.lineWidth=r*0.03; bandPath(c,-0.74*r,0.74*r,-0.14*r,0.26*r,0.07*r); c.stroke();
+   fitLine(c,'第100回',JP,-0.01*r,0.86*r);
+   const b=date(c,r,0.34,0.92); arcBottom(c,r,EN100); return b;},GOLD],
+ 'R6. 英語の帯':['帯の中を 100TH ANNIVERSARY に。日付を上へ、地球を外した分だけ帯を太く',(c,r)=>{
+   ring(c,r); arcTop(c,r);
+   const b=date(c,r,-0.30,0.92);
+   foldedRibbon(c,r,-0.14*r,0.30*r,0.55*r,0.22*r,0.11*r,'100TH',MONO);
+   fitLine(c,'ANNIVERSARY',MONO,0.40*r,0.82*r);
+   arcBottom(c,r,'THANKS FOR SHARING!',0.094); return b;},GOLD],
+ 'R7. 帯＋地球が0':['帯の上に「1🌐🌐」、帯に ANNIVERSARY。英語版と地球の0を合わせた形',(c,r)=>{
+   ring(c,r); arcTop(c,r);
+   const gr=0.15*r, cy=-0.28*r, gap=0.04*r;
+   c.font=MONO(gr*2/0.70); c.textAlign='left'; c.textBaseline='alphabetic';
+   const w1=c.measureText('1').width, cap=c.measureText('1').actualBoundingBoxAscent;
+   const x0=-(w1+gap*2+gr*4)/2;
+   c.fillText('1',x0,cy+cap/2);
+   globe(c,r,x0+w1+gap+gr,cy,gr); globe(c,r,x0+w1+gap*2+gr*3,cy,gr);
+   foldedRibbon(c,r,-0.04*r,0.21*r,0.56*r,0.22*r,0.08*r,'ANNIVERSARY',MONO);
+   const b=date(c,r,0.38,0.86); arcBottom(c,r,EN,0.094); return b;},GOLD],
+};
+
+// ---- 0. R2 の位置合わせ ------------------------------------------------------
+// gy・gr は地球、y0・h は帯の上端と太さ、dy・dw は日付。どれも r に対する割合
+function r2(c,r,o){
+  ring(c,r); arcTop(c,r); globe(c,r,0,o.gy*r,o.gr*r);
+  foldedRibbon(c,r,o.y0*r,o.h*r,0.52*r,0.24*r,0.10*r,o.text||'第100回',JP);
+  const b=date(c,r,o.dy,o.dw); arcBottom(c,r,EN,0.094); return b;
+}
+const R2S={
+ '元の R2':['地球 0.14r。帯が上寄りで、下に日付と余白が溜まる',
+   (c,r)=>r2(c,r,{gy:-0.38,gr:0.14,y0:-0.17,h:0.25,dy:0.36,dw:0.88}),GOLD],
+ '調整1：少し下げる':['帯を 0.13r 下げ、地球を 0.19r に。日付は帯の尾のあいだへ',
+   (c,r)=>r2(c,r,{gy:-0.30,gr:0.19,y0:-0.04,h:0.24,dy:0.45,dw:0.80}),GOLD],
+ '調整2：もっと下げる':['帯を中心の少し下まで。地球 0.21r で現行（0.225r）に近い',
+   (c,r)=>r2(c,r,{gy:-0.27,gr:0.21,y0:0.0,h:0.22,dy:0.47,dw:0.74}),GOLD],
+ '調整3：帯を地球に掛ける':['地球の下端に帯をかぶせる。地球は現行より大きい 0.24r。重なりで奥行きが出る',
+   (c,r)=>r2(c,r,{gy:-0.22,gr:0.24,y0:-0.04,h:0.24,dy:0.45,dw:0.80}),GOLD],
+};
+
+// ---- 0b. 帯の文字 ------------------------------------------------------------
+// 帯の幅と高さの両方に収める。字面の高さは和文で em の 0.88、欧文の大文字・数字で 0.70
+function boxText(text,font,face){
+  return (ctx,cy,maxW,h)=>{
+    ctx.font=font(100);
+    const s=Math.min(maxW/ctx.measureText(text).width*100, h*0.80/face);
+    ctx.font=font(s); ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillText(text,0,cy+(font===MONO?s*0.03:0));
+  };
+}
+const jp=t=>boxText(t,JP,0.88), en=t=>boxText(t,MONO,0.70);
+// 「100th」。th を数字の天に揃える
+const sup100=sup=>(ctx,cy,maxW,h)=>{
+  const k=0.45;
+  ctx.font=MONO(100); const wN=ctx.measureText('100').width;
+  ctx.font=MONO(100*k); const wT=ctx.measureText(sup).width;
+  const s=Math.min(maxW/(wN+wT+4)*100, h*0.80/0.70), x0=-(wN+wT+4)*s/100/2;
+  ctx.font=MONO(s); ctx.textAlign='left'; ctx.textBaseline='alphabetic';
+  const cap=ctx.measureText('100').actualBoundingBoxAscent;
+  ctx.fillText('100',x0,cy+cap/2);
+  ctx.font=MONO(s*k);
+  ctx.fillText(sup,x0+(wN+4)*s/100,cy-cap/2+ctx.measureText(sup).actualBoundingBoxAscent);
+};
+const BAND_TEXTS=[
+  ['第100回',jp('第100回'),'今の案。和文で一番素直'],
+  ['祝 第100回',jp('祝 第100回'),'お祝いの気分を足す。字は少し小さくなる'],
+  ['100回目',jp('100回目'),'「第」より口語寄りでやわらかい'],
+  ['祝100回',jp('祝100回'),'短く大きく。のし紙のような言い方'],
+  ['100TH',en('100TH'),'英語。字がいちばん大きく取れる'],
+  ['100th',sup100('th'),'th を上付きに。英語の記念ロゴらしい'],
+  ['No.100',en('No.100'),'旅券の番号風。旅のスタンプらしさ'],
+  ['ANNIVERSARY',en('ANNIVERSARY'),'数字を帯から外す。100 はどこにも出ないので弱い'],
+  ['100TH MEETUP',en('100TH MEETUP'),'何の100回目かまで言う。字は小さい'],
+];
+// 「100th」の組み方違い。帯の白抜きの中で呼ばれるので、塗ったところが抜ける
+// k: th の大きさ、base: th を下に揃える、under: th に下線、skew: 斜体、
+// outline: 輪郭だけ抜く、stars: 両脇に星、sub: th の下に積む小さい字
+function th100(o){
+  o=Object.assign({sup:'th',k:0.45,base:false,under:false,skew:0,outline:false,stars:false,sub:null},o);
+  return (ctx,cy,maxW,h)=>{
+    ctx.font=MONO(100); const wN=ctx.measureText('100').width, gap=4;
+    ctx.font=MONO(100*o.k); let wT=ctx.measureText(o.sup).width;
+    if(o.sub){ ctx.font=MONO(100*o.k*0.55); wT=Math.max(wT,ctx.measureText(o.sub).width); }
+    const starW=o.stars?60:0;
+    // 「100」を帯の中心に置き、th は右へはみ出させる。幅は右半分（数字の半分＋th＋星）で決まる
+    // whole のときだけ 100th をひと続きの語として中心に置く
+    const half=o.whole?(wN+gap+wT)/2:wN/2+gap+wT+starW;
+    const s=Math.min(maxW/2/half*100, h*0.80/0.70), u=s/100;
+    const x0=o.whole?-half*u:-wN*u/2;
+    ctx.save();
+    if(o.skew){ ctx.translate(0,cy); ctx.transform(1,0,-o.skew,1,0,0); ctx.translate(0,-cy); }
+    ctx.textAlign='left'; ctx.textBaseline='alphabetic';
+    ctx.font=MONO(s);
+    const cap=ctx.measureText('100').actualBoundingBoxAscent, base=cy+cap/2;
+    const put=(t,x,y)=>{ if(o.outline){ ctx.lineWidth=s*0.07; ctx.strokeText(t,x,y); } else ctx.fillText(t,x,y); };
+    put('100',x0,base);
+    ctx.font=MONO(s*o.k);
+    const tx=x0+(wN+gap)*u, capT=ctx.measureText(o.sup).actualBoundingBoxAscent;
+    const ty=o.base?base:base-cap+capT;
+    put(o.sup,tx,ty);
+    if(o.under) ctx.fillRect(tx,ty+s*0.06,ctx.measureText(o.sup).width,s*0.06);
+    if(o.sub){ ctx.font=MONO(s*o.k*0.55); put(o.sub,tx,base); }
+    if(o.stars) for(const x of [-(half-starW*0.55)*u, (half-starW*0.55)*u]){
+      ctx.save(); ctx.translate(x,cy); ctx.beginPath();
+      for(let i=0;i<10;i++){const a=i*Math.PI/5-Math.PI/2,d=(i%2?0.42:1)*s*0.22;ctx.lineTo(Math.cos(a)*d,Math.sin(a)*d);}
+      ctx.closePath(); ctx.fill(); ctx.restore();
+    }
+    ctx.restore();
+  };
+}
+const TH_VARIANTS=[
+  ['上付き th（今の）',{},'数字の天に小さい th'],
+  ['th に下線',{under:true},'序数の古い書き方。記念の銘板っぽい'],
+  ['th を下揃え',{base:true,k:0.5},'th を数字の足元に。落ち着いた組み'],
+  ['同じ大きさ',{k:1,whole:true},'100th を一続きの語として中心に。字は小さくなるが素直に読める'],
+  ['大文字 TH',{sup:'TH',k:0.42},'英字を大文字で揃える。硬めで印章らしい'],
+  ['斜体',{skew:0.18},'右に傾ける。動きが出て、お祝いの勢いがある'],
+  ['輪郭だけ抜く',{outline:true},'字の中が金で残る。掠れても形が崩れにくい'],
+  ['両脇に星',{stars:true},'★100th★。華やかだが字は少し小さくなる'],
+  ['th の下に MEETUP',{sub:'MEETUP',k:0.42},'何の100回目かを th の下に積む'],
+];
+const thSet=()=>Object.fromEntries(TH_VARIANTS.map(([name,o,note])=>
+  [name,[note,(c,r)=>r2(c,r,Object.assign({},BASE3,{text:th100(o)})),GOLD]]));
+const BASE2={gy:-0.27,gr:0.21,y0:0.0,h:0.22,dy:0.47,dw:0.74};
+const BASE3={gy:-0.22,gr:0.24,y0:-0.04,h:0.24,dy:0.45,dw:0.80};
+const bandSet=base=>Object.fromEntries(BAND_TEXTS.map(([name,fn,note])=>
+  [name,[note,(c,r)=>r2(c,r,Object.assign({},base,{text:fn})),GOLD]]));
+
+function build(id,set){
+  const row=document.getElementById(id); row.innerHTML='';
+  for(const [name,[note,fn,color]] of Object.entries(set)){
+    const f=document.createElement('figure');
+    const c=document.createElement('canvas'); c.width=c.height=PX;
+    const ctx=c.getContext('2d'), r=PX/2;
+    ctx.save(); ctx.translate(r,r);
+    const ink=typeof color==='function'?color(ctx,r):(color||BLUE);
+    ctx.strokeStyle=ink; ctx.fillStyle=ink; ctx.lineJoin='round';
+    const band=fn(ctx,r);
+    ctx.restore();
+    distress(ctx,PX,band,SEED);
+    f.appendChild(c);
+    const cap=document.createElement('figcaption');
+    cap.innerHTML=name+'<span>'+note+'</span>';
+    f.appendChild(cap); row.appendChild(f);
+  }
+}
+function drawAll(){
+  build('rowTh',thSet()); build('rowR2',R2S); build('rowBand2',bandSet(BASE2)); build('rowBand3',bandSet(BASE3)); build('rowColor',COLORS); build('rowWord',WORDS); build('rowEn',ENS); build('rowRibbon',RIBBONS); build('row',DESIGNS);
+}
+drawAll();
+document.fonts.ready.then(drawAll);
+</script>
+</body>
+</html>

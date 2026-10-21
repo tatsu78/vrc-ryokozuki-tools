@@ -245,6 +245,13 @@ Webhook URL が未設定でも、送信に失敗しても、通知はスキッ�
 - `public/js/index.js`：画面操作・画像生成・共有などの本体処理
 - `public/js/index.selftest.js`：既存の自己テスト。`?selftest` を指定したときだけ読み込みます
 
+動画作成ツールも同じ構成です。
+
+- `public/video.html`：画面のHTML・メタ情報
+- `public/css/video.css`：画面のスタイル
+- `public/js/video.js`：画像の読み込み・並べ替え・動画生成・共有などの本体処理
+- `public/js/video.selftest.js`：既存の自己テスト。`?selftest=1` を指定したときだけ読み込みます（縮小・再圧縮の検証は非同期）
+
 `file://` での直接起動と、コンソールからの `metrics()` などの確認を保つため、JavaScript は通常のスクリプトとして読み込みます。機能別のモジュール化・状態管理の変更はまだ行っていません。
 
 ただし **共有ボタンは HTTPS（または `localhost`）でしか出ません。** Web Share API が安全なコンテキスト専用のためで、スマホから LAN の `http://192.168.x.x:8080` で開いた場合は共有が出ず、ダウンロードだけになります。実機で共有を確かめるときは HTTPS で配信されている場所（Cloudflare Pages のプレビューなど）を開いてください。

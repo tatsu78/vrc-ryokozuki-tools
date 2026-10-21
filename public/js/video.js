@@ -25,45 +25,16 @@ const PHOTO_TOP = 167/2048, PHOTO_BOTTOM = 1559/2048;
 //   index.html のコンソールで: const m = metrics(); [m.card.x, m.card.x + m.card.w]
 const PHOTO_LEFT = 16/2048, PHOTO_RIGHT = 2032/2048;
 
-// 並び順のコード。よんコマが半券の右端に敷いている縦向きのPDF417風のコードで、
-// Xを通ってもファイル名と違って消えない。ここを読めば並べ替えは人の手を要らなくなる。
-// 決まりは index.html の CODE と対。片方だけ変えると読めなくなる（?selftest=1 が突き合わせる）。
-//   index.html のコンソールで: const m = metrics(); [m.codeX, m.codeY, m.codeColW, m.codeStep]
-const CODE = {
-  x: 1886/2048, y: 1628/2048, colW: 16/2048, step: 8/2048,
-  // ストップはスタートの鏡ではない。鏡にすると列が180°回転対称になって上下を見分けられない
-  cols: 6, rows: 46, start: [3,1,1,1], stop: [2,1,1,1,1],
-  epoch: Date.UTC(2026, 0, 1),            // 日時の起点。index.html の CODE.epoch と同じ
+// 並び順コードの形式・復号は写真作成側と共通。読み取り位置だけは画像内の割合で持つ。
+// 配置変更時は index.html の metrics() と位置を照合する。
+const {start: CODE_START, stop: CODE_STOP, dataSize: CODE_DATA,
+  codeWhiten, crc16, codeParse} = ImageCode;
+const CODE = {...ImageCode.spec,
+  x: 1886/2048, y: 1628/2048,
+  colW: ImageCode.spec.colW/2048, step: ImageCode.spec.step/2048,
 };
-const runsToBits = a => a.flatMap((n, k) => Array(n).fill(k % 2 ? 0 : 1));
-const CODE_START = runsToBits(CODE.start);
-const CODE_STOP = runsToBits(CODE.stop);
-const CODE_DATA = CODE.rows - CODE_START.length - CODE_STOP.length;
 // 押印は強い青。紙とインクは青と赤の差が小さいので、この差で「押印に潰された列」を外せる
 const CODE_STAMP_BLUE = 26;
-
-function codeWhiten(cx, k){
-  let h = Math.imul(cx*128 + k + 1, 2654435761) >>> 0;
-  h ^= h >>> 15; h = Math.imul(h, 2246822519) >>> 0;
-  h ^= h >>> 13; h = Math.imul(h, 3266489917) >>> 0;
-  return (h ^ (h >>> 16)) & 1;
-}
-function crc16(bits){
-  let c = 0xffff;
-  for(const b of bits){
-    const hi = ((c >> 15) & 1) ^ b;
-    c = (c << 1) & 0xffff;
-    if(hi) c ^= 0x1021;
-  }
-  return c;
-}
-// 版3 ＋ 日時30 ＋ 人8 ＋ 何枚目か2 ＋ レイアウト2 ＋ CRC16
-function codeParse(d){
-  const get = (o, n) => { let v = 0; for(let k = 0; k < n; k++) v = v*2 + d[o+k]; return v; };
-  if(crc16(d.slice(0, 45)) !== get(45, 16)) return null;
-  if(get(0, 3) !== 1) return null;             // 知らない版は読まない
-  return {sec:get(3, 30), who:get(33, 8), i:get(41, 2) + 1, lay:get(43, 2)};
-}
 
 // 画像からコードを読む。読めなければ null。
 // 1組は2列にまたがるので、左から2列ずつ組にして、最初に通ったものを返す

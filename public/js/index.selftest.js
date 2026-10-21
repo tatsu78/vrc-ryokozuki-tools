@@ -259,7 +259,7 @@ function selftest(){
     console.assert(CODE_START[0] === 1 && CODE_STOP[CODE_STOP.length-1] === 1,
       'コードの外側の端が紙になっている');
 
-    // 書いたものが読み戻せること。読む側は video.html と同じ手順
+    // 既存v1形式の独立した読取実装。共通codecが過去と同じ形式を書いているか確認する。
     const read = bits => {
       const get = (o, n) => { let v = 0; for(let k = 0; k < n; k++) v = v*2 + bits[o+k]; return v; };
       if(crc16(bits.slice(0, 45)) !== get(45, 16)) return null;

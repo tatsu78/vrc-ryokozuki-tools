@@ -182,7 +182,7 @@ if(new URLSearchParams(location.search).get('selftest') === '1'){
     ok(CODE_START[0] === 1 && CODE_STOP[CODE_STOP.length-1] === 1,
        'コード：外側の端がインクで締まっている');
 
-    // 出力側と同じ書き方。ここを index.html の codePayload と揃えておく
+    // 既存v1形式を独立に生成する検証用実装。共通codecの変更が過去の形式を読めなくしないか確認する。
     const 書く = (sec, who, i, lay)=>{
       const d = [], put = (v, n)=>{ for(let k = n-1; k >= 0; k--) d.push((v >>> k) & 1); };
       put(1, 3); put(sec, 30); put(who, 8); put(i - 1, 2); put(lay, 2);

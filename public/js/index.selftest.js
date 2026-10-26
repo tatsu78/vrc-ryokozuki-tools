@@ -423,8 +423,8 @@ function selftest(){
   console.assert(xid('tabi pro') !== '', '空白が通ってしまう');
   xidInput.value = '';
 
-  // 押印が本文にもミシン目にも掛からず、紙に収まっているか。押印はずらすので、
-  // 振れ幅の四隅で見る（どの制約も dx・dy に対して単調なので、隅が通れば中も通る）
+  // 押印が本文・写真と重ならず紙に収まることを、振れ幅の四隅で確かめる。
+  // 各制約は dx・dy に対して単調。ミシン目との重なりは許容する。
   const stampSave = stamp;
   for(const dx of [0, 1]) for(const dy of [0, 1]){
     stamp = {...stampSave, dx, dy};
@@ -435,7 +435,7 @@ function selftest(){
       console.assert(mm2.stampR > 0, `押印が潰れている ${w}`, mm2.stampR);
       console.assert(mm2.stampX - mm2.stampR >= mm2.textX + mm2.textW - eps, `押印が本文に掛かる ${w}`);
       console.assert(mm2.stampY - mm2.stampR >= mm2.photoEnd - eps, `押印が写真に掛かる ${w}`);
-      // 押印の右下はメモや写真の余白ではなく stampPad で決まるので、そちらで見る
+      // 右は outerStamp、下は stampBottom を使い、別々の余白を検証する。
       console.assert(mm2.stampX + mm2.stampR <= mm2.W - mm2.outerStamp + eps
                   && mm2.stampY + mm2.stampR <= mm2.H - mm2.stampBottom + eps, `押印が紙からはみ出す ${w}`);
     }
@@ -565,7 +565,7 @@ function selftest(){
   console.assert(!localStorage.getItem(PROFILE_KEY) && !nameInput.value && forgetBtn.hidden,
                  '記憶を消しても残っている');
 
-  // 覚えておく用に縮めたアイコン。横長でも、円に切り抜く108pxに短辺が足りているか
+  // avatarSize() は横長の入力でも、出力アイコンの短辺に必要な解像度を保つ。
   for(const [w, h] of [[1200, 1200], [1600, 1200], [1920, 1080], [80, 60]]){
     const [sw, sh] = avatarSize(w, h);
     console.assert(Math.max(sw, sh) === Math.min(256, Math.max(w, h)),
@@ -685,7 +685,7 @@ function selftest(){
       stamp = stampSave2;
     }
     console.assert(sheetIndex === 1, 'まとめて作ったあと、見ている組が元に戻っていない', sheetIndex);
-    // コマ送り。端まで行ったら反対の端へ回り、ダウンロードは見ているものになること
+    // コマ送りと通常リンクの保存先を確かめる。複数組の保存clickは別処理。
     const shotsSave = shots.slice(), shotIndexSave = shotIndex;
     shots = made; showShot(0); updateShotNote();
     console.assert(!shotNav.hidden && shotAt.textContent === '1 / 2',

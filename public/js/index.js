@@ -1,33 +1,25 @@
 // 集会のハッシュタグ。上のバーの右端に入る。空文字にすると出ない。
 const BRAND = '#VRC旅行好き写真';
 
-// 台紙（青）のふちと、紙のカードの形。2048px 出力を基準にした実寸で、
-// 出力サイズを変えても metrics() が k を掛けて比率を保つ。
-// 見比べて決めたいときは ?lab を付けて開くとスライダーが出る（出力には何も影響しない）
+// FRAME は2048px出力を基準にした寸法。metrics() が出力サイズに合わせて拡縮する。
+// 調整パネルは出力にも反映される。使い方: docs/development.md「調整パネル」。
 const FRAME = {
   top: 0,       // バーの下から紙の上端まで。0＝帯と紙が直に接する
   side: 16,     // 左右
   bottom: 16,   // 紙の下端から画像の下端まで
   // 写真とメモの余白。写真の下（photoBottom）とメモの上（textTop）に挟まれた位置に
   // ミシン目が来る。両者を同じ値にするとミシン目が空きの真ん中を通る。
-  // メモは左詰めで右端は字数で決まるので、左だけ持つ（photoSide と揃えると写真と左端が揃う）
+  // textLeft はメモの左位置、textRight はメモ右端と押印の間隔。
   photoTop: 10, photoSide: 50, photoBottom: 18,
   textTop: 42,  textLeft: 54,  textRight: 0, textBottom: 33,
-  // 上のバーの字（アイコンの左端とハッシュタグの右端）の左右。写真とは別に持つ。
-  // 写真に揃える（＝photoSide と同じ）と、バーの青が紙のふちの何倍も空いて帯だけ浮く。
-  // 押印の右余白（stampPad）と同じにすると、右上のハッシュタグと右下の押印で縦線が通る
+  // 投稿者とハッシュタグの左右位置。写真・押印の余白とは独立。
   barSide: 20,
   // 押印はメモとは独立に、紙の右下からの距離で決める。
   // 左は「メモの右端＋textRight」までで、そこから右下いっぱいに広がる
   stampPad: 20,
-  // 押印の右の余白だけは下と分けて持つ。右端に並び順のコードを敷くぶん、押印を左へ寄せる。
-  // 下（stampPad）と共通にすると gapY まで縮んで押印そのものが小さくなるので、分けてある。
-  // stampR は min(gapX, gapY) で決まるので、gapX が gapY（430）を下回らない範囲——
-  // つまり frameSide+stampRight <= 138（押印の右端 >= 1910）なら大きさは変わらない
+  // 右余白だけで押印を左へ寄せる。下余白も広げると gapY が減って押印が縮む。
   stampRight: 98,
-  // 上のバーの字（名前・ID・ハッシュタグ・アイコン）の上下位置だけをずらす。
-  // 0 がバーの高さの中央で、正が下・負が上。これは見た目の位置だけの値で、
-  // バーの高さにも紙のカードにも写真にも一切効かない
+  // バーの字だけの上下オフセット。正は下方向で、他の寸法には影響させない。
   barTextY: 0,
   radius: 30,   // カードの角丸
   notch: 23,    // ミシン目の両端を丸く抜く切り欠きの半径
@@ -39,8 +31,7 @@ const C = { paper:'#f2ece1', paperDim:'#e2dac9', ink:'#15131c', blue:'#1a7ff0', 
             // 「全体を見せる」で写真がマス目を埋めきらないときに、余った部分を塗る色
             matte:'#000000' };
 
-// 出力サイズ。2の累乗なのでVRChatのテクスチャ圧縮に素直に乗り、
-// Xの上限4096px以内なので原寸が保持される。
+// 出力サイズ。VRChatのテクスチャに使いやすい2の累乗にする。
 const OUTPUT = { w:2048, h:2048 };
 
 // 並び順コードの形式・符号化は両ページ共通。描画色は写真作成側だけで持つ。
@@ -61,12 +52,8 @@ let codeSec = 0;
 const codeNow = () => Math.floor((Date.now() - CODE.epoch)/1000) & 0x3FFFFFFF;
 codeSec = codeNow();
 
-// 本文の確保量。全角30文字×5行ぶんの枠を常に空けておく。
-// 文字が短くても空けたままにするので、参加者ごとに写真の大きさが変わらず、
-// ワールドに並べて展示したときに位置が揃う。
-// ただし総量は枠いっぱい（30×5＝150）ではなく125で止める。この本文をそのまま共有の文にも
-// 渡すため。Xは全角1文字を2として280まで数えるので、125×2＝250に改行5とハッシュタグ16を
-// 足しても271で収まる。1行を長くしたぶんは行の使い方が自由になるだけで、総量は変わらない。
+// メモの枠は常に同じ大きさを確保し、レイアウト間で写真と本文の位置を揃える。
+// 行幅・行数と入力全体の上限は別。仕様: docs/design.md「メモと折り返し」。
 const TEXT_COLS = 30, TEXT_LINES = 5;
 const TEXT_CAPACITY = 125;   // 全角換算の総量
 // メモの字送り（2048px 出力での実寸）。余白をどう動かしても字の大きさは変えない。
@@ -84,15 +71,8 @@ const LAYOUTS = [
   {id:'p4', count:4, cols:[[3/2, 3/2],[3/2, 3/2]], order:[0,2,1,3]}, // 番号は左上→右上→左下→右下
 ];
 
-// マス目のあいだの溝。横（列と列）と縦（段と段）で別に持つ（2048px 出力での実寸）。
-// 列と列のあいだを、段と段のあいだより狭くする。どちらも5pxで同じだったときは、
-// 4枚のときに縦の隙間のほうが広く見えていたが、そちらを広い側として通す。
-//
-// 狭いほうは5pxより細くしない。video.html の「写真1枚ずつ」は隙間の筋を探して
-// 分けているので、細い筋は縮小された画像で先に潰れる。実際に4pxまで詰めると、
-// 800pxに縮めた4枚が3枚に割れた（video.html?selftest=1）。
-// 広いほうは逆に、太くしすぎると video.html の MAX_GUTTER（2048²で8px）に掛かって
-// 「筋」とみなされなくなるので、その手前で止める
+// 写真の溝（2048px出力での実寸）。動画側の検出幅と整合させること。
+// 幅の制約と縮小時の検証記録: docs/design.md「出力の配置と描画」。
 const GUTTER = {x:5, y:7};
 
 // 写真の入れ方。マス目の比はレイアウトで決まっているので、切るか余白を出すかの2択。
@@ -116,14 +96,7 @@ const state = {
 // トリミングボタンのアイコン（トンボ状の切り取り記号）
 const CROP_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 15h2V7c0-1.1-.9-2-2-2H9v2h8v8zM7 17V1H5v4H1v2h4v10c0 1.1.9 2 2 2h10v4h2v-4h4v-2H7z"/></svg>';
 
-// 写真の入れ方のボタンの絵。四隅の矢印で、押すと写真がどちらへ動くかを描く。
-//   外向き … 広げてマス目を埋める（＝切り抜く。はみ出たぶんが切れる）
-//   内向き … 縮めてマス目に収める（＝全体を見せる。余りが黒帯になる）
-// 描くのは「いまの入れ方」ではなく「押すと起きること」で、キーはその行き先。
-// 同じセルの ✕（削除）もトリミングも押すと起きることを描いているうえ、矢印は
-// とりわけ「これから動く向き」と読まれる。いまどちらなのかは、ボタンの絵ではなく
-// セルの写真そのもの（切れているか、黒帯が出ているか）が示す
-// 4本とも同じ形（矢羽根は H・V の折れ線）で、向きだけが違う
+// 入れ方ボタンは現在の状態ではなく行き先を示す。外向き=cover、内向き=contain。
 const FIT_PATH = {
   cover:   'M10 10L2.5 2.5M7 2.5H2.5V7M14 10L21.5 2.5M17 2.5H21.5V7'
          + 'M10 14L2.5 21.5M7 21.5H2.5V17M14 14L21.5 21.5M17 21.5H21.5V17',
@@ -144,27 +117,20 @@ const xidError = document.getElementById('xidError');
 // 押印に入れる集会名と、下の弧に入れる礼
 const STAMP_TEXT = 'VRC旅行好き集会';
 const STAMP_EN = 'THANKS FOR SHARING!';
-// 第100回（2026/10/13）の記念押印。押した時刻がこれより前なら金の「100th」版になり、
-// 過ぎたらいつもの青に戻る。日本時間で決めるので、端末のタイムゾーンには左右されない。
-// 案の見比べは dev/stamp-100th.html（採用は「0a 同じ大きさ」）
+// 記念押印の期限（日本時間）。表示条件と比較ページ: docs/design.md「押印」。
 const ANNIV_UNTIL = Date.parse('2026-10-13T22:00:00+09:00');
 // 金。紙とのコントラスト比 2.8（青は 3.3）。これより明るい金・黄は紙に溶ける
 const STAMP_GOLD = '#b8860b';
 
-// 押印の中身の振り分け。A は地球を大きく日付を控えめに、B は地球を上に逃がして
-// 日付を最大にした状態で、STAMP_BALANCE がそのあいだの位置（0 で A、1 で B）。
-// 上げるほど日付が大きくなるが、中身の塊ごと上に寄るので下の余白が増える。
-// 上下の余白が釣り合うのは 0.20、日付を立たせつつ収まるのが 0.33 あたり。
-// 見比べたいときは dev/stamp-lab.html を開く
+// 押印の地球と日付の配分。0=地球を大きく、1=日付を大きくする。
+// 比較ページ: dev/stamp-lab.html。
 const STAMP_A = {gy:-0.11, gr:0.25,  dy:0.44, dw:1.25, en:0.092};
 const STAMP_B = {gy:-0.32, gr:0.175, dy:0.16, dw:1.50, en:0.097};
 const STAMP_BALANCE = 0.33;
 // 日付は作った日を自動で入れる。sv-SE は YYYY-MM-DD 形式
 let TODAY;
 
-// 種から作る乱数（mulberry32）。連番の種でも先頭から散る作りにしてある。
-// 素朴な LCG だと seed*1103515245 が 2^53 を超えて精度が落ち、1分違いの種で
-// ほとんど同じ値が並ぶ（＝角度も位置もほぼ動かない）
+// 種付き乱数（mulberry32）。連番の種でも角度や位置が偏らないようにする。
 const prng = a=>()=>{
   a |= 0; a = a + 0x6D2B79F5 | 0;
   let t = Math.imul(a ^ a>>>15, 1 | a);
@@ -172,17 +138,13 @@ const prng = a=>()=>{
   return ((t ^ t>>>14) >>> 0) / 4294967296;
 };
 
-// 押印の振れ。実際の押印は毎回わずかに違うので、角度と位置と掠れを振る。
-// 種は押した時刻のミリ秒。連打しても別の絵になる。描画のたびに時計や乱数を引くと
-// プレビューと出力が食い違うので、引くのはここだけにして、metrics も描画も
-// 入れた値を読むだけにする
+// 押印の時計・乱数はここで取り、metrics() と描画は確定した値だけを読む。
 let stamp;
 function rollStamp(seed = Date.now()){
   TODAY = new Date().toLocaleDateString('sv-SE').replace(/-/g, '.');
   const rnd = prng(seed);
   // dx・dy は空きに対する割合。実際に何px動かせるかは metrics が決める
-  // gold は押した時刻で決める（種は selftest が差し替えるので、種からは決めない）
-  // gold は押した時刻で決める（selftest は種を差し替えるので、種からは決めない）
+  // gold は現在時刻で決める。selftest が差し替える乱数の種には依存させない。
   stamp = {seed, deg: -18 + rnd()*21, dx: rnd(), dy: rnd(), gold: Date.now() < ANNIV_UNTIL};
 }
 rollStamp();
@@ -245,9 +207,7 @@ const clampUnits = (s, maxUnits)=>{
   return out;
 };
 
-// 行頭に置けない字（、。」など）と、行末に置けない字（「（など）。メモ欄の折り返しと
-// 画像の折り返しを一致させたいので、並びは決め打ちではなく Chrome の line-break:auto を
-// 実測して写した。小書き仮名（っゃ）と長音（ー）はブラウザが行頭を許すので入れていない
+// メモ欄の line-break:auto と折り返しを合わせる禁則。小書き仮名・長音は含めない。
 const NO_START = '、。，．・：；！？‼⁉”’」』）］｝〉》】〕｠〟ゝゞ々‐〜%‰℃°,.:;!?)]}»';
 const NO_END   = '「『（［｛〈《【〔〖“‘￥＄$([{«';
 // 半角の英数字は語の途中で割らない（ブラウザと同じ。2025 が 20 と 25 に分かれない）。
@@ -291,8 +251,7 @@ function wrapText(text, maxUnits, maxLines, font, maxW){
   return lines;
 }
 
-// 名前とIDがハッシュタグにぶつかるときは、削らずに字を小さくして収める。
-// 下限は置かないので、長いほどどこまでも小さくなる。
+// 名前とIDはバーに収まるまで縮める（最小1px）。残る名前のはみ出しは fitName() で省略。
 function fitBarFont(who, barFont, W, outer, avatarD){
   const gap = Math.round(barFont*0.45);
   let hashW = 0;
@@ -395,8 +354,7 @@ function metrics(){
   const areaW = W - outer*2;
   const textAreaW = W - outerText - outerStamp;   // 参考値（字の大きさには使わない）
 
-  // 字の大きさは余白では動かさない。余白から割り出していたころは、メモの左を広げると
-  // 字まで小さくなって、余白だけ見たいときに比べられなかった
+  // 余白の変更で字まで小さくならないよう、文字サイズは TEXT_PX に固定する。
   const textSize = Math.round(TEXT_PX*k);
   const lineH = Math.round(textSize*1.6);
   // 上のバーはメモより大きく見せる。高さはアイコンが収まる大きさで決める
@@ -408,23 +366,16 @@ function metrics(){
   // ミシン目の穴の大きさと間隔
   const perfDot = Math.max(2, Math.round(textSize*0.19));
   const perfStep = Math.round(textSize*0.62);
-  // 切り欠きは指定した大きさをそのまま使う。余白で頭打ちにすると、写真の下を詰めただけで
-  // 切り欠きまで小さくなって、片方だけ見たいときに比べられない。
-  // 上下の空きより大きくすると写真やメモに掛かるが、それは見れば分かるので
-  // 止めずに ?lab の表示で知らせる（video.html の切り出し位置には効くので下の注記も参照）
+  // 切り欠きは余白で頭打ちにしない。重なりは ?lab で警告し、動画側の切り出しも照合する。
   const notchR = Math.round(FRAME.notch*k);
   const textH = lineH*TEXT_LINES;
   const textW = textSize*TEXT_COLS;
 
-  // 写真に使える高さはレイアウトによらず固定にする。こうするとミシン目と本文の位置が
-  // どのレイアウトでも同じ高さに来るので、ワールドに並べたときに横一線に揃う。
+  // 空のメモ領域も確保し、ミシン目と本文の高さをレイアウト間で固定する。
   const contentTop = barH + outerTop;
   const photoH = H - contentTop - photoBottom - textTop - textH - outerBottom;
 
-  // 写真の塊そのものの高さも揃える。レイアウトごとに「幅で頭打ちになる高さ」が違うので
-  // （1枚は幅いっぱいで 1916/1.5、2枚はもっと背を伸ばせる…）、そのままだと同じ紙でも
-  // 写真の上端と下端がレイアウトで上下してしまう。いちばん低いものに全部を合わせる。
-  // 揃える代わりに、背を伸ばせるレイアウト（2枚・3枚）は写真が小さくなる
+  // 全レイアウトの最小高に合わせる。個別の最大化より、写真の上下位置が揃うことを優先。
   const blockH = Math.min(photoH, ...LAYOUTS.map(l => blockGeometry(l, areaW, photoH, gutterX, gutterY).H));
   const geo = blockGeometry(L, areaW, blockH, gutterX, gutterY);
 
@@ -440,8 +391,7 @@ function metrics(){
   const who = { name:nameInput.value.trim(), xid:xidInput.value.trim().replace(/^[@＠]/,''), avatar:state.avatar };
   const whoFont = fitBarFont(who, barFont, W, outerBar, avatarD);
 
-  // 押印は本文の右、ミシン目の下に残る空きいっぱいまで大きくする。
-  // 右と下の位置はメモの余白ではなく stampPad で決めるので、メモを動かしても押印は動かない
+  // 押印はメモ右端から紙の右下までの空きに収め、右と下は別々の余白で決める。
   const stampLeft = textX + textW + textRight;   // メモの右端＋メモ右の余白から
   const gapX = (W - outerStamp) - stampLeft, gapY = (H - stampBottom) - perfY;
   const stampR = Math.floor(Math.min(gapX, gapY) / 2 * 0.94);
@@ -460,10 +410,8 @@ function metrics(){
     w: stampR*2 + slideXMax, h: stampR*2 + slideYMax,
   };
 
-  // 並び順のコード（縦向きのPDF417風）。半券の右端に敷く。
-  // 右端は写真の右端に揃える（W - outer）。上下はメモの行の塊の中央に置く。
-  // 押印の右端（W - outerStamp）との間にクワイエットゾーンが空き、そこから右の列は
-  // 押印が絶対に届かない＝いつでも読める。video.html は同じ式で位置を出す
+  // コードの右端は写真、上下はメモの中央に揃える。
+  // 動画側は位置を定数で持つため、配置変更時は video.js の CODE.x/y も照合する。
   const codeColW = Math.round(CODE.colW*k), codeStep = Math.round(CODE.step*k);
   const codeW = codeColW*CODE.cols, codeH = codeStep*CODE.rows;
   const codeX = (W - outer) - codeW;
@@ -498,10 +446,7 @@ function overflowOf(img, w, h, fit){
 }
 
 // -- プレビュー ------------------------------------------------------------
-// 作り直す範囲は2つに分けてある。写真・ミシン目・押印はレイアウトや写真が変わった
-// ときだけ作り直し、字を打っているあいだは上のバーと本文だけを書き換える。
-// 打つたびに全部作り直すと、そのたびに写真4枚ぶんの背景を貼り直すことになり、
-// iPhone では入力が目に見えて遅れる。
+// 文字入力は renderText() だけで更新し、写真の背景を貼り直さない。
 
 // 出力の実寸をプレビューの割合に直す。字だけ cqw（.grid が container なので、
 // 画面の大きさによらず出力と同じ比率で並ぶ）
@@ -568,10 +513,7 @@ function renderPreview(){
     } else {
       const plus = document.createElement('div');
       plus.className = 'plus';
-      // 空いている枠にも「何枚目か」を出す。写真は前から詰まるので、この番号は
-      // そのままここに入る写真の番号になり、削除・トリミングの案内（「3枚目を削除」）や
-      // 断り（「あと1枚」）と同じ数え方で読める。写真を入れると番号ごと写真に置き換わる。
-      // 1枚のレイアウトでは出さない。見分ける相手のいない番号は、何も言っていない
+      // 空き枠だけに投入順の番号を出す。1枚レイアウトでは不要。
       if(m.count > 1){
         const n = document.createElement('span');
         n.className = 'n';
@@ -824,8 +766,7 @@ cropFrame.addEventListener('pointerup', endCropDrag);
 cropFrame.addEventListener('pointercancel', endCropDrag);
 
 // -- 押印 ------------------------------------------------------------------
-// パスポートの入国スタンプ風。1枚の絵として描いておき、プレビューと出力の両方が
-// 同じ絵を使う。かすれの入り方まで一致させたいので、SVGで描き直すのはやめた。
+// 押印は同じラスタ画像を使い回し、出力と演出で掠れまで一致させる。
 
 const STAMP_PX = 560;          // 絵の内部解像度。出力の押印は最大でも400px程度
 let stampCache = null;
@@ -984,16 +925,8 @@ const INK_DATE = 0.13;            // 日付の帯だけはこの割合に固定�
 const INK_EDGE = [2.6, 9];        // 閾値の切れ。小さいほど滲み、大きいほど縁の立った欠け
 const INK_EDGE_CELLS = 11;        // 滲みと欠けが入れ替わる区画の粗さ
 
-// インクの乗り残しを作る。実際の押印はゴムの当たりムラで欠けるので、雑音を拡大した
-// 濃淡を作り、濃いところから抜く。閾値は分布ではなく「面積の何割を抜くか」から決めるので、
-// 雑音の混ぜ方を変えても掠れ具合は変わらない。
-// 抜き方は場所ごとに変える。全部を二値で抜くと欠けの縁が一本調子になり、全部を濃淡のまま
-// 抜くと薄まるだけで掠れに見えない。硬い区画（欠け）と柔らかい区画（滲み）を混ぜる。
-// 掠れ具合そのものも押すたびに変わる。インクの乗りや紙で毎回違うので、模様だけでなく
-// 量も振る。ただし日付の帯は固定にする。掠れの強い日に当たると別の日に読めてしまう。
-// 横に走る擦れ筋と、押しの傾きによる片寄りは入れない。パスポートの入国印は台に置いて
-// まっすぐ押すものなので、実物にどちらも見当たらない（没案は stamp-lab.html に残してある）。
-// 同じ種なら同じ絵になるので、プレビューと出力は一致する。
+// 面積率で雑音を抜き、欠けと滲みを混ぜる。日付の帯だけ掠れ量を固定する。
+// 同じ種で同じ絵を作る。表現上の理由: docs/design.md「押印」。
 function distress(ctx, size, band, seed){
   const rnd = prng(seed);
   const amount = INK_AMOUNT[0] + rnd()*(INK_AMOUNT[1] - INK_AMOUNT[0]);
@@ -1076,13 +1009,9 @@ function bindCell(cell, m){
 }
 
 // -- 画像の読み込み --------------------------------------------------------
-// 写真は Blob の URL（blob:…）で持つ。dataURL にすると1枚が数MBの文字列になり、
-// プレビューに貼るたび・トリミングに渡すたびに、その文字列を丸ごと扱うことになる。
+// 写真は Blob URL で保持し、不要時に releaseImage() で解放する。
 
-// 取り込む写真の長辺の上限。超えるぶんは縮めてから持つ。
-// 出力は2048pxで、一番細かく使うのは4枚並びのマス目（987px）を拡大3倍で切り出す
-// ときの2961px。ふつうのiPhoneの写真（12MP＝4032px）はそのまま通り、48MPで撮った
-// 8000px級だけが縮む。原寸のまま4枚持つと写真だけで数百MBを占め、端末が重くなる。
+// 読み込み時の長辺上限。高解像度写真を複数保持する際のメモリ負荷を抑える。
 const LOAD_MAX_PX = 4096;
 
 function loadFiles(files, startIndex){
@@ -1163,9 +1092,8 @@ avatarInput.addEventListener('change', e=>{
   reader.readAsDataURL(file);
 });
 
-// 出力に入るアイコンは 108px 相当。ただし円に切り抜くとき使われるのは短いほうの辺なので、
-// 横長でも短辺が108を割らないよう、長辺256まで見て縮める（2.37:1までなら足りる）。
-// WebPはPNGの1/5の重さで、透過も残る。非対応の端末では toDataURL が黙ってPNGを返す
+// 保存用アイコンを長辺256px以下にする。通常の入力経路では正方形にトリミング済み。
+// WebP非対応端末で toDataURL() がPNGを返した場合も、そのまま保存する。
 function avatarSize(w, h){
   const s = Math.min(1, 256/Math.max(w, h));
   return [Math.round(w*s), Math.round(h*s)];
@@ -1254,11 +1182,7 @@ function layoutIcon(L){
 }
 
 // -- 作る画像（組）--------------------------------------------------------
-// 写真が4枚に収まらないときは、投稿する画像そのものを増やす。1組＝画像1枚ぶんの写真で、
-// いま編集している組は state に置いたままにし、切り替えるときだけ控えと入れ替える。
-// こうすると写真を読む側（プレビュー・トリミング・compose）は何も変わらない。
-// 組ごとに持つのは 写真・トリミング・写真の入れ方・レイアウト・メモ。名前・XのID・アイコンは
-// 全部の組で共通なので、2枚目を作るために打ち直す必要がない
+// 現在の組を state、他の組を sheets に控える。共通項目と画面構成: docs/design.md「組の状態」。
 const MAX_SHEETS = 4;      // Xの1投稿に載る画像の上限
 // 各組の控え。いま見ている組のぶんは中身が state に居るので、ここの値は古い
 const sheets = [null];
@@ -1291,14 +1215,11 @@ function openSheet(i){
   loadSheet(i);
 }
 function addSheet(){
-  // レイアウトは今の組から写す（枚数の見当は同じことが多い）。写真の入れ方は写真に
-  // 付いているもので、始めたばかりの組には写真が無いので、写す相手がいない。
-  // メモは空で始める。同じ文が2枚に焼かれると複製に見えるし、写しても結局は打ち直す
+  // レイアウトだけ引き継ぎ、写真・メモは空で始める。
   sheets.push({layout: state.layout, caption: '', ...blankPhotos()});
   openSheet(sheets.length - 1);
 }
-// 消す前に必ず一度訊く。押し間違いで写真ごと消えるうえ、写真の入っていない組でも、
-// 消えたことに気づかないまま作業を続けるほうが困る
+// 写真の有無にかかわらず、組の削除前には確認する。
 const dropOverlay = document.getElementById('dropOverlay');
 const dropAsk = document.getElementById('dropAsk');
 const dropNote = document.getElementById('dropNote');
@@ -1460,21 +1381,14 @@ const shareCaptionRow = document.getElementById('shareCaptionRow');
 const shareGroup = document.getElementById('shareGroup');
 document.getElementById('resultClose').addEventListener('click', ()=> resultOverlay.classList.remove('open'));
 
-// ダウンロードでも共有でも同じ名前で渡す
-// 何枚作っても上書きにならないよう、作成した時刻を末尾に付ける（端末の時計で十分）。
-// 組が2つ以上あるときは、そのあとに組の番号も付ける。作った順と投稿の順は別物なので
-// （2枚目を先に作り直すこともある）、時刻だけだと並べ直したときに入れ替わる。
-// Xに添付する順番は添付する人が決めるものなので、名前で見分けが付けば足りる
+// 共有・保存に共通の名前。複数組には末尾に組番号を付ける。
 function outName(){
   const d = new Date(), p = n => String(n).padStart(2, '0');
   return 'ryokozuki_' + d.getFullYear() + p(d.getMonth()+1) + p(d.getDate())
     + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds())
     + (sheets.length > 1 ? '_' + (sheetIndex + 1) : '') + '.jpg';
 }
-// 画像に添える文。送り先がXなら投稿欄に、LINEなどなら本文に入る。
-// 名前は上のバーで読めるので渡さない。メモは画像に焼いた行を渡すが、枠の幅で折り返しただけの
-// 改行は外して段落に戻す（そのまま渡すと、Xの細い画面で二重に折り返ってとても読みにくくなる）。
-// 自分で入れた改行は残り、5行で切った結果も長さの上限も画像と一致する（TEXT_COLS の注記）。
+// 画像に焼いた本文から共有文を作る。自動折り返しは除き、入力した改行は残す。
 function buildShareText({lines, text}){
   const paras = [];
   let i = 0;
@@ -1487,9 +1401,7 @@ function buildShareText({lines, text}){
   const body = paras.join('\n').trim();
   return body ? body + '\n' + BRAND : BRAND;
 }
-// 作成のたびに、そのとき画像に焼いた本文から作り直す。
-// メモを共有するかの選択は、メモがあるときだけ出す（無ければ選ぶものが無い）。
-// 共有そのものが使えない端末では、囲いごと出ないので気にしなくていい。
+// 作成時の本文を控え、メモがある場合だけ共有するかの選択を出す。
 let shareText = BRAND;
 function updateShareText(){
   shareText = buildShareText(metrics());
@@ -1507,8 +1419,7 @@ function dataUrlToFile(dataUrl, name){
   return new File([bytes], name, {type});
 }
 
-// この端末が「画像そのもの」を共有できるか。ファイルを渡さない canShare() は当てにならないので、
-// 1バイトのJPEGで実際に訊く。Firefox や古いiOSはここで false になり、ダウンロードだけが出る。
+// ファイルなしの canShare() では判定できないため、JPEGのFileを渡して確認する。
 const CAN_SHARE_FILES = (()=>{
   try{
     return !!(navigator.canShare && navigator.share
@@ -1523,18 +1434,13 @@ const IS_IOS = /iP(hone|ad|od)/.test(navigator.userAgent)
 
 // 共有が使えるならそれが主役。使えないならダウンロードが主役（iOSを除く）。
 shareGroup.hidden = !CAN_SHARE_FILES;
-// iOSではダウンロードを出さない。ファイルアプリ行きで写真アプリには入らないうえ、
-// 古いiOSやアプリ内ブラウザでは押しても何も起きない。押しても目的に届かないため。
-// 共有が使えるならそれで保存でき、使えないなら画像の長押しで保存する（下の案内文）
+// iOSは共有または長押しで写真アプリへ保存する。端末別の仕様: docs/design.md「共有と保存」。
 resultDownload.hidden = IS_IOS;
 resultDownload.classList.toggle('ghost', CAN_SHARE_FILES);
 // 案内文は、押せるものが「閉じる」だけになるiOSの共有なしのときだけ出す
 saveNote.hidden = !(IS_IOS && !CAN_SHARE_FILES);
 
-// スマホの共有はXのアプリまで文ごと届くが、PCの共有シートにXは並ばない（そもそも共有が
-// 無いことも多い）。PCでは画像をダウンロードして投稿欄に置くことになるので、
-// そこに貼る文だけを取れる道を別に用意する。
-// 共有で届く組み合わせ（スマホ＋ファイルを共有できる）のときだけ、要らないので隠す。
+// コピー欄は、スマホでファイル共有が使える場合にだけ隠す。
 const IS_MOBILE = IS_IOS || /Android/i.test(navigator.userAgent);
 copyArea.hidden = IS_MOBILE && CAN_SHARE_FILES;
 
@@ -1586,7 +1492,7 @@ resultShare.addEventListener('click', async ()=>{
   // メモを共有しない選択なら、これまでどおりハッシュタグだけを渡す。
   // 組が2つ以上でも渡す文は1つで、中身は1枚目のメモ（composeAll で作っている）
   const text = shareCaption.checked ? shareText : BRAND;
-  // 文を受け取らない共有先もあるので、断られたら画像だけで開く
+  // canShare() が文付きの共有を受け付けない場合は、画像だけを渡す。
   const withText = {files, text};
   const data = text && navigator.canShare(withText) ? withText : {files};
   shareError.textContent = '';
@@ -1604,10 +1510,7 @@ resultShare.addEventListener('click', async ()=>{
 
 // -- 出来上がり ------------------------------------------------------------
 
-// 全部の組を作る。押印は組ごとに振り直す（同じ絵が並ぶと写しに見える）。
-// iOS は共有をタップの延長でしか開かないので、共有のときに作るのではなく、
-// ここで File まで作っておいて、共有では渡すだけにする。
-// 投稿に添える文は1枚目のメモ（投稿は1つなので、組ごとのメモを並べても読めない）
+// 全組の画像と共有用Fileを作成する。共有操作時の非同期生成を避け、文は1枚目から取る。
 function composeAll(){
   const back = sheetIndex, multi = sheets.length > 1, out = [];
   // コードに焼く日時はここで1回だけ取る。組ごとに取ると4枚作るあいだに秒をまたいで、
@@ -1634,8 +1537,7 @@ function composeAll(){
   return out;
 }
 
-// 出来上がりの表示。組が2つ以上あるときは、コマ送りで全部見て回れる。
-// 共有はいま見ているものではなく、作った全部を渡す（ダウンロードは見ているもの）
+// コマ送りで表示する画像と、通常リンク用の保存先を更新する。複数組の保存は後続のclickで処理。
 let shots = [], shotIndex = 0;
 function showShot(i, src){
   shotIndex = (i + shots.length) % shots.length;   // 端まで行ったら反対の端へ回る
@@ -1646,9 +1548,7 @@ function showShot(i, src){
   resultImg.src = src || shot.dataUrl;
 }
 
-// 組が2つ以上あるときは、ダウンロードもまとめて保存する。a を1つずつ作って押すだけ。
-// 間を空けないと端末によっては2枚目以降が落ちる。ブラウザが「複数のファイルを
-// ダウンロードしますか」と訊いてくることがあるが、そのときは画面に出ているので断らない
+// 複数組は DOWNLOAD_GAP ごとに保存し、連続ダウンロードの取りこぼしを避ける。
 const DOWNLOAD_GAP = 150;
 resultDownload.addEventListener('click', e=>{
   if(shots.length < 2) return;           // 1枚なら href のまま端末に任せる
@@ -1663,8 +1563,7 @@ resultDownload.addEventListener('click', e=>{
 shotPrev.addEventListener("click", ()=> showShot(shotIndex - 1));
 shotNext.addEventListener("click", ()=> showShot(shotIndex + 1));
 
-// コマ送りと注意書きは、組が2つ以上あるときだけ。共有できない端末には
-// 共有の話をしても仕方がないので、そのときはダウンロードの話にする
+// 複数組ではコマ送りと1枚目のメモについて案内する。
 function updateShotNote(){
   const multi = shots.length > 1;
   shotNav.hidden = !multi;
@@ -1672,8 +1571,7 @@ function updateShotNote(){
   copyNote.textContent = multi
     ? "PCで投稿される方はこちらから1枚目のメモをコピーできます"
     : "PCで投稿される方はこちらからメモをコピーできます";
-  // 画像は全部出ていくがメモは1枚目のものだけ、という食い違いだけを断る。
-  // 何枚出ていくかは見れば分かるし、メモが無ければ言うことも無い
+  // 全画像を共有しても、投稿文は1枚目のメモだけであることを示す。
   shotNote.hidden = !multi || shareText === BRAND;
   shotNote.textContent = "共有されるテキストは1枚目のメモのみです";
 }
@@ -1832,8 +1730,7 @@ function compose(withStamp = true){
     ctx.restore();
   }
 
-  // Xは5MB超を受け付けず、2048²の写真をPNGで出すと簡単に超える。
-  // そのうえX側でどのみちJPEG(q85)に再変換されるので、PNGで出す意味がない。
+  // 写真のファイルサイズを抑えるため、JPEGで書き出す。
   return canvas.toDataURL('image/jpeg', 0.92);
 }
 
@@ -1899,9 +1796,7 @@ function drawTopBar(ctx, m){
   }
 }
 
-// canvas には字間の指定が無いので、1文字ずつ置いて詰める。
-// かなは字面が全角の枠より細く（き は左右に 0.15em ずつ引っ込んでいる）、漢字と
-// 同じだけ空けるとそこだけ穴が空いて見える。隣がかなの所は送りを足さない
+// 字間を1文字ずつ調整する。隣がかなの場合は送りを足さず、字面の細さを補う。
 const KANA = /[ぁ-ゟァ-ー]/;
 const trackAt = (a, b, tracking)=> (KANA.test(a) || KANA.test(b)) ? 0 : tracking;
 
@@ -1941,7 +1836,6 @@ function drawImageIn(ctx, img, x, y, w, h, fit, focal, zoom = 1){
 }
 
 loadProfile();
-// 日付は今日を初期値に（旅行の日付に変えられるよう入力欄にしてある）
 renderControls();
 renderPreview();
 updateCounter();
@@ -1954,19 +1848,9 @@ if(document.fonts && document.fonts.ready){
   document.fonts.ready.then(()=>{ stampCache = null; renderPreview(); fitCaptionWidth(); });
 }
 
-// -- 調整用: ?lab を付けて開くと、台紙のふちと角丸をスライダーで動かせる --------
-// 決まった値は FRAME に書き写す。普通に開いたときは何も出ず、出力にも影響しない。
-// -- 調整用スライダーの入り口 ----------------------------------------------
-// 重要：スライダーは FRAME を書き換えるので、プレビューだけでなく**出力画像も変わる**。
-// プレビューと出力を食い違わせないためにわざとそうしてある（見た絵がそのまま出ないと、
-// 数値を決める道具として使えない）。裏を返すと、公開サイトで誰でも開けてしまうと、
-// 参加者が知らないうちに規格外の寸法で画像を作れてしまう。
-//
-// そこで入り口を場所で分ける：
-//   公開サイト（https）… ?lab / #lab を自分で打った人だけ。キーも記憶も無し
-//   手元（file:// ・localhost・エディタの data: プレビュー）… Shift+L と記憶も使える
-// 手元で緩めているのは、エディタの埋め込みプレビューがページを data: URL として配り、
-// クエリもハッシュも localStorage も使えなくなって ?lab が毎回落ちるため。
+// -- 調整パネル ------------------------------------------------------------
+// FRAME を直接変更するため、プレビューと出力の両方に反映される。
+// HTTPSでは明示的なクエリ/ハッシュのみ許可する。開き方: docs/development.md「調整パネル」。
 const DEV = location.protocol !== 'https:';
 const LAB_KEY = 'yonkoma.lab';
 const labStored = v =>{
@@ -2102,13 +1986,8 @@ function buildLab(){
 
 // -- 動画作成ツールへの入り口 ----------------------------------------------
 
-// フッターの著作権表示が video.html へのリンクになっている。その手前には Cloudflare
-// Access が掛かっていて、押すと集会のツールとは似ても似つかない認証画面がいきなり出る。
-// 著作権表示のつもりで押した人がそこに放り出されないよう、行くかどうかを一度だけ訊く。
-// 主役は「戻る」側。ここへ来る人の多くは、行くつもりで押していないため。
-//
-// リンクは href を持ったまま残してある。JSが動かない端末では、この確認が出ないかわりに
-// ふつうのリンクとして video.html へ移動する（行けなくなるよりは通したほうがいい）。
+// 認証画面へ突然移動しないよう確認を挟む。hrefは残し、JS無効時の移動も保つ。
+// 画面と認証の仕様: docs/design.md「動画の構成と並べ替え」、docs/deployment.md。
 const videoLink = document.getElementById('videoLink');
 const videoOverlay = document.getElementById('videoOverlay');
 const videoBack = document.getElementById('videoBack');

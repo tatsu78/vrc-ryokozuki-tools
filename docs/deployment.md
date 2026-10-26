@@ -40,6 +40,8 @@ git log --oneline -S PASS_HASH -- public/video.html
 
 [notify-discord.mjs](../notify-discord.mjs) がデプロイ先URLとコミットへのリンクを送ります。`main` は緑の Production、他のブランチは青の Preview として表示します。
 
+通知は上記の Build command の実行中に送ります。公開完了後の確認通知ではなく、そのURLが配信可能になったことまでは検証しません。
+
 Cloudflare Pages の **Settings → Variables and Secrets** に設定します。
 
 | 環境変数 | 要否 | 内容 |

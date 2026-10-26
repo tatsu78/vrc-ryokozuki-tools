@@ -1,5 +1,4 @@
-// -- 検証（?selftest=1） ---------------------------------------------------
-// 見ただけでは気づけない2つを見る。コマの並びと、切り出す範囲。
+// コマ順・録画時間・配置・コード互換性・マス目探しを検証する（?selftest=1）。
 if(new URLSearchParams(location.search).get('selftest') === '1'){
   const ok = (cond, msg)=> console[cond ? 'log' : 'error'](`${cond ? 'OK ' : 'NG '} ${msg}`);
   const saved = {items: state.items, sec: state.sec, mode: state.mode};
@@ -77,8 +76,7 @@ if(new URLSearchParams(location.search).get('selftest') === '1'){
   for(const m of MODES)
     ok(m.id.split('+').every(p=> ['whole','band','cells'].includes(p)), `見せ方 ${m.id} が読める綴り`);
 
-  // 録画の時間割。3コマ・1秒ずつなら 0〜2秒が本編、2〜3秒は最後のコマの余白、3秒で終わり。
-  // 余白が消えると、一定間隔で見る再生（YamaPlayerのスライドショー）で最後のコマが映らなくなる
+  // 3コマ・1秒ずつなら0〜3秒が本編、3〜4秒は最後のコマを保持し、4秒で終了する。
   ok(frameAt(0, 1000, 3) === 0 && frameAt(1500, 1000, 3) === 1 && frameAt(2999, 1000, 3) === 2,
      '録画の時間割：1秒ずつ順にコマが進む');
   ok(frameAt(3000, 1000, 3) === 2 && frameAt(3999, 1000, 3) === 2,
@@ -101,12 +99,8 @@ if(new URLSearchParams(location.search).get('selftest') === '1'){
   // 「写真だけ」で切り出す高さが、全体より確実に小さい（＝寄って見える）こと
   ok(PHOTO_BOTTOM - PHOTO_TOP > 0 && PHOTO_BOTTOM - PHOTO_TOP < 1, '切り出す高さが元より小さい');
 
-  // よんコマの出力に見立てた絵。紙一色ではなく、実物と同じ
-  // 「青い台紙＋角丸のカード＋穴の列＋両端の切り欠き」で描く。
-  // ここを実物と同じ構造にしておかないと、端が青いことで起きる不具合を取り逃がす
-  // （実際、外周削りが端で止まる不具合はこの絵にしてから初めて出た）。
-  // 数値は index.html の metrics() のもの: card {16,167,2016,1865} / cardR 15 /
-  // perfY 1595 / perfDot 9 / perfStep 29 / notchR 26
+  // 青い台紙・紙のカード・穴・切り欠きを再現する。省略すると境界色の不具合を取り逃がす。
+  // 下の寸法は写真側の metrics() と手動で照合する。
   const よんコマ風 = (rects)=>{
     const c = document.createElement('canvas'); c.width = c.height = 2048;
     const x = c.getContext('2d');
@@ -131,9 +125,8 @@ if(new URLSearchParams(location.search).get('selftest') === '1'){
     return c;
   };
 
-  // マス目探し。よんコマの出力に見立てた絵を描いて、実際に見つけられるか試す。
-  // 使うのは手で選ぶときと同じ LAYOUT_CELLS なので、その表が index.html とずれていれば
-  // ここで落ちる（絵をその表で描き、探した結果が同じ位置に戻るかを見ている）。
+  // LAYOUT_CELLSで描いた画像から同じマス目を検出できるか確かめる。
+  // 写真側のmetrics()は呼ばないため、表と写真側の一致は別途照合が必要。
   for(const [name, rects] of Object.entries(LAYOUT_CELLS)){
     const c = よんコマ風(rects);
     const found = findCells(c);
@@ -151,7 +144,7 @@ if(new URLSearchParams(location.search).get('selftest') === '1'){
 
   // 苦手な絵でも、変な位置で割らずに「見つからない」側へ倒れること。
   // 紙と同じ色で埋まった写真と、隙間そっくりの細い紙色の縞を入れた写真の2つで見る。
-  // 写真の領域は 36,187 から 1976×1366（index.html の areaW×photoH）
+  // 検出が苦手な色・縞の試料。範囲は固定値なので、配置変更時は写真側とも照合する。
   for(const [name, draw] of [
     ['紙と同じ色の写真', x=>{ x.fillStyle = '#f2ece1'; x.fillRect(36,187,1976,1366); }],
     ['隙間そっくりの縞', x=>{ x.fillStyle = '#333'; x.fillRect(36,187,1976,1366);
@@ -164,8 +157,7 @@ if(new URLSearchParams(location.search).get('selftest') === '1'){
   }
 
   // -- 並び順のコード --------------------------------------------------
-  // 出力側（index.html）と同じ決まりでコードを描き、縮小＋再圧縮を通して読み戻す。
-  // 片方だけ直したときに、ここが落ちて気づけるようにしてある
+  // 独立したv1形式の試料を描き、破損・縮小・再圧縮への読み取りを確かめる。
   let コード付き;
   {
     // 寸法は index.html の metrics() が出す値。変えたら両方を直すこと

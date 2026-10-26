@@ -1,16 +1,5 @@
-// notify-discord.mjs
-// Cloudflare Pages のビルド完了後に実行し、デプロイ URL を Discord に通知する。
-//
-// 環境変数:
-//   DISCORD_WEBHOOK_URL … 必須 / Secret。Discord チャンネルの Webhook URL
-//   PRODUCTION_URL      … 任意。本番の独自ドメイン。未設定なら CF_PAGES_URL を使う
-//   PRODUCTION_BRANCH   … 任意。本番ブランチ名。既定は main
-//   CF_PAGES_URL / CF_PAGES_BRANCH / CF_PAGES_COMMIT_SHA
-//                       … Cloudflare Pages がビルド時に自動で注入する
-//
-// 使い方: Cloudflare Pages の Build command を
-//   node notify-discord.mjs
-// にする（このリポジトリにはビルド工程が無いため、通知だけを実行する）。
+// Cloudflare PagesのBuild commandからデプロイ先URLを通知する。
+// 環境変数と設定手順: docs/deployment.md「Discord 通知」。
 
 import { execSync } from 'node:child_process';
 

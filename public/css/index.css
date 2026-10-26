@@ -58,9 +58,7 @@
   .howto .note:last-child{padding-bottom:12px;}
   .howto b{color:var(--ui-text);}
 
-  /* 組のカード。上のタブで切り替わる中身（写真・レイアウト・メモ）を
-     まとめて囲う。この枠の中だけが組で入れ替わり、外にあるもの（投稿者）は動かない。
-     紙色は出力画像そのものにだけ使う。台紙まで紙色にすると書き出し範囲が分からなくなる */
+  /* 組ごとに切り替わる編集カード。出力画像と区別するため操作画面側の色を使う */
   .panel-frame{
     background:var(--ui-card);
     border:1px solid var(--ui-line);
@@ -70,9 +68,7 @@
     padding:12px 12px 18px;
     box-shadow:0 20px 40px -12px rgba(0,0,0,0.6);
   }
-  /* プレビューは出力比そのままの台紙。中身は canvas と同じ数値を % にして置くので、
-     見たままが出力される（余白の出方も含めて一致する）。
-     台紙は上のバーと同じ青。紙はこの上に角丸のカード（.card）として載る */
+  /* 出力と同じ比率の台紙。中身の寸法はJSで割合へ変換する */
   .grid{
     position:relative;
     aspect-ratio:1/1;
@@ -114,11 +110,7 @@
     color:var(--ink);opacity:0.5;font-size:12px;
   }
   .cell .plus b{font-size:24px;font-weight:400;line-height:1;}
-  /* 何枚目の枠かは左上に小さく、数字だけ。＋ と同じ列に「1枚目」と積んでいたときは、
-     枠の真ん中に3行も字が並んで、肝心の「タップして追加」まで読みにくくなっていた。
-     隅に出しておけば、順番を知りたいときだけ目をやれば済む。
-     「枚目」を落とすのは、4つ並んだ数字が互いに何なのかを説明してしまうため
-     （読み上げ用に title には「◯枚目」を入れている） */
+  /* 空き枠の番号は左上に置き、中央の写真追加操作と分ける */
   .cell .plus .n{
     position:absolute;top:5px;left:7px;
     font-size:12px;line-height:1;opacity:0.75;
@@ -140,9 +132,7 @@
   .cell-btn:hover{background:rgba(21,19,28,0.85);}
   .cell-btn.del{top:5px;right:5px;}
   .cell-btn.crop{bottom:5px;right:5px;}
-  /* 写真の入れ方は左下。右下のトリミングの隣に並べないのは、「全体を見せる」に
-     すると隣のトリミングが消えて、押したボタンそのものが動いて見えるため。
-     左下なら、切り替えても押した場所に居続ける */
+  /* containでトリミングを隠しても入れ方ボタンが動かないよう、反対側の隅に置く */
   .cell-btn.fit{bottom:5px;left:5px;}
   .cell-btn.crop svg{width:15px;height:15px;fill:currentColor;display:block;}
   /* 入れ方の矢印は塗りではなく線で描くので、色は svg の stroke に付けてある */
@@ -179,8 +169,7 @@
   .crop-hint{color:var(--ui-text);font-size:12px;margin:16px 0 0;text-align:center;}
   .overlay-actions button.primary{background:var(--teal);color:#f1ede1;border-color:transparent;}
 
-  /* 調整用のスライダー（?lab のときだけ作られる）。出力には出ない。
-     プレビューの真下に流し込むので、どの画面幅でも紙に被らない */
+  /* 調整パネルはプレビュー直下の通常フローに置き、画像への重なりを避ける */
   .lab{
     margin-top:10px;
     background:var(--ui-card);border:1px solid var(--ui-line);border-radius:10px;
@@ -331,12 +320,9 @@
     text-align:center;color:var(--ui-mut);
     font-size:11px;letter-spacing:0.08em;margin:18px 0 -4px;
   }
-  /* 投稿者はカードの外（上）。組を変えても動かないものだと、位置で示す */
+  /* 共通の投稿者欄は、組ごとに切り替わるカードの外に置く */
   .who-block{margin:0 0 14px;}
-  /* 組のタブ。カードの上端に接続し、選ばれているものだけカードと地続きに見せる。
-     レイアウト（丸いピル）と同じ形にしないのは、あちらが「この組の設定を
-     選ぶ」もので、こちらは「編集する対象を切り替える」ものだから。同じ形だと
-     [1枚目][2枚目] と レイアウトの [1枚][2枚] を取り違える */
+  /* 対象を切り替えるタブはカードに接続し、レイアウト選択ボタンと区別する */
   .sheet-tabs{
     display:flex;gap:4px;padding:0 10px;
     margin-bottom:-1px;            /* カードの上の枠線に、タブの下の枠線を重ねる */
@@ -359,8 +345,7 @@
   }
   /* ＋ は中身を持たないので、自分が余白を持つ */
   button.sheet-tab{padding:7px 14px;cursor:pointer;}
-  /* 消す ✕ は、開いている組のタブの中だけに出す。写真の ✕ と同じ記号にして、
-     「これを消す」を置き場所で示す（どの組が消えるのか迷わせない） */
+  /* 削除対象が分かるよう、開いている組のタブ内に置く */
   .sheet-tab > .tab-close{
     padding:7px 11px 7px 3px;margin-left:-9px;
     font-size:11px;opacity:0.65;
@@ -412,8 +397,7 @@
     padding:24px;z-index:50;
   }
   .overlay.open{display:flex;}
-  /* カードを紙の色にすると、紙で出来ている出力画像と地続きに見えて、
-     どこまでが画像なのか分からなくなる。カードは操作画面側の色で持つ */
+  /* 出力画像との境界が分かるよう、結果カードは操作画面側の色にする */
   .overlay-card{background:var(--ui-card);border-radius:8px;padding:16px;max-width:420px;width:100%;text-align:center;}
   .overlay-card img{width:100%;border-radius:4px;display:block;-webkit-touch-callout:default;}
   /* 出来上がりの上に押印を落とす演出。画像と同じ枠に重ねるので、位置は出力と同じ割合で持つ */
@@ -441,10 +425,7 @@
   /* アプリでよくある共有ボタンに合わせて、文字の前に共有の記号を置く */
   #resultShare{display:inline-flex;align-items:center;gap:7px;}
   #resultShare svg{width:15px;height:15px;flex:none;}
-  /* 共有ボタンと、その共有にしか効かないチェックをひとまとめにして、
-     ダウンロードや閉じるには関わらないことを囲いで示す。
-     チェックが出ないとき（メモが無いとき）はボタン1つなので囲わない。
-     :not([hidden]) が要る。class で display を指定すると hidden が効かなくなるため */
+  /* 共有だけに効くチェックを囲う。display指定でhiddenを打ち消さないよう条件を付ける */
   .share-group:not([hidden]){display:flex;flex-direction:column;align-items:center;gap:9px;}
   .share-group:has(#shareCaptionRow:not([hidden])){
     border:1px solid var(--ui-line);border-radius:16px;padding:10px 14px;}
@@ -456,10 +437,7 @@
   #shareCaptionRow:not([hidden]){display:flex;align-items:center;gap:7px;
     color:var(--ui-mut);font-size:12px;cursor:pointer;}
   #shareCaptionRow input{accent-color:var(--blue);width:15px;height:15px;margin:0;}
-  /* メモを写すのは、画像を送る・保存する・閉じるとは役割が違う。3つの下に、何のための
-     ものかを添えた別の区画として置く。ボタンは覚えた名前を消すのと同じ控えめな下線付きの
-     文字にして、上の3つと同じ操作には見せない。
-     :not([hidden]) が要る。class で display を指定すると hidden が効かなくなるため */
+  /* コピーは保存操作の列から分ける。display指定はhiddenでないときだけ適用する */
   .copy-area:not([hidden]){display:block;margin-top:16px;}
   .overlay-card .copy-area p{color:var(--ui-mut);font-size:12px;line-height:1.5;margin:0;}
   /* 字は小さくても押しやすいよう、上下に余白を持たせて指の当たる幅を確保する。

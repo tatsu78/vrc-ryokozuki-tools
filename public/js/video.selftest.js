@@ -2,6 +2,10 @@
 if(new URLSearchParams(location.search).get('selftest') === '1'){
   const ok = (cond, msg)=> console[cond ? 'log' : 'error'](`${cond ? 'OK ' : 'NG '} ${msg}`);
   const saved = {items: state.items, sec: state.sec, mode: state.mode};
+  const invite = $('discordInvite');
+  const inviteChecked = invite.checked;
+  ok(invite.defaultChecked && slides().length === 0, 'Discord招待：初期設定はオン、画像がなければコマを追加しない');
+  invite.checked = false;
 
   // コマの並び。マス目は2枚見つかったことにして、画像2枚で組み合わせを見る
   // 本体の cellsOf() と名前がぶつからないよう、こちらは作り物のマス目という名前にする
@@ -13,6 +17,11 @@ if(new URLSearchParams(location.search).get('selftest') === '1'){
 
   state.mode = 'whole';
   ok(slides().length === 2 && slides().every(s=> s.rect === WHOLE), '全体：1枚につき1コマ');
+  invite.checked = true;
+  const withInvite = slides();
+  ok(withInvite.length === 3 && withInvite[1].img === B && withInvite[2].name === 'Discord',
+     'Discord招待：最後の画像の後に招待ページを追加する');
+  invite.checked = false;
   state.mode = 'band';
   ok(slides().length === 2 && slides().every(s=> s.rect === BAND), '写真だけ：1枚につき1コマ');
 
@@ -226,6 +235,7 @@ if(new URLSearchParams(location.search).get('selftest') === '1'){
     }
   }
 
+  invite.checked = inviteChecked;
   Object.assign(state, saved);
   render();
 

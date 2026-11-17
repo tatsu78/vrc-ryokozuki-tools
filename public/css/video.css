@@ -114,6 +114,8 @@
   }
   .output-actions button:disabled{background:var(--ui-card);border-color:var(--ui-line);color:var(--ui-mut);cursor:default;}
   .output-actions .hint{margin:5px 0 0;}
+  .discord-invite{display:flex;align-items:center;gap:7px;margin-top:8px;min-height:28px;font-size:13px;cursor:pointer;}
+  .discord-invite input{flex:none;margin:0;accent-color:var(--teal);}
   .video-settings summary{color:var(--ui-text);cursor:pointer;font-size:14px;font-weight:700;margin-bottom:10px;}
   .hint{text-align:center;color:var(--ui-mut);font-size:12px;margin-top:10px;line-height:1.7;}
   /* コードから読めた「何枚目か」。一覧の名前のとなりに小さく出す */

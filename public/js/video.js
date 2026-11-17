@@ -379,6 +379,80 @@ function drawSlide(ctx, img, rect){
 // 間欠的にフレームを表示するプレイヤー向けに、末尾を1コマ分延長する。詳細: docs/design.md「動画の録画」。
 const TAIL = 1;
 
+const DISCORD_INVITE_URL = 'https://discord.gg/FxRa9AXF2j';
+// 上のURLを符号化した固定QR（Version 3 / 誤り訂正 M）。URL変更時は行列も再生成する。
+const DISCORD_INVITE_QR = [
+  '11111110010100011011101111111',
+  '10000010000100000010001000001',
+  '10111010110100101001001011101',
+  '10111010110010001110101011101',
+  '10111010101001110100101011101',
+  '10000010110001111010001000001',
+  '11111110101010101010101111111',
+  '00000000100011010000000000000',
+  '10111110000010110001101111100',
+  '01011000100000011011111110001',
+  '11011110011110000010001100000',
+  '00001000000010101001101011010',
+  '00001110111010001000000001100',
+  '11100101001101110100101110001',
+  '11011111011011111010110101100',
+  '10111001001101010011111010010',
+  '00111010010110110001000101100',
+  '10000001101010011011011110101',
+  '10111110110100000100100110100',
+  '10010101000110101011110000010',
+  '10110010101000001110111110111',
+  '00000000100001110000100011111',
+  '11111110001101111111101011100',
+  '10000010100011010011100010000',
+  '10111010101100110100111110101',
+  '10111010111101011111110001100',
+  '10111010101100000111011111110',
+  '10000010000011001010101011010',
+  '11111110110001100011011110100',
+];
+
+function drawFrame(ctx, slide){
+  if(slide.img){
+    drawSlide(ctx, slide.img, slide.rect);
+    return;
+  }
+  ctx.save();
+  ctx.fillStyle = '#111427';
+  ctx.fillRect(0, 0, OUT.w, OUT.h);
+  ctx.fillStyle = '#1d2241';
+  ctx.fillRect(104, 188, 1712, 704);
+  ctx.fillStyle = '#8991ff';
+  ctx.fillRect(104, 188, 10, 704);
+
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.font = 'bold 44px sans-serif';
+  ctx.fillText('Discordに参加', 200, 384);
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 80px sans-serif';
+  ctx.fillText('VRC旅行好き集会', 200, 490);
+  ctx.fillStyle = '#c7cbff';
+  ctx.font = '48px sans-serif';
+  ctx.fillText(DISCORD_INVITE_URL, 200, 620);
+
+  const moduleSize = 18, quietZone = 4;
+  const qrSize = (DISCORD_INVITE_QR.length + 2 * quietZone) * moduleSize;
+  const qrX = 1128, qrY = Math.floor((OUT.h - qrSize) / 2);
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(qrX, qrY, qrSize, qrSize);
+  ctx.fillStyle = '#000';
+  DISCORD_INVITE_QR.forEach((row, y)=>{
+    for(let x = 0; x < row.length; x++){
+      if(row[x] === '1'){
+        ctx.fillRect(qrX + (x + quietZone) * moduleSize, qrY + (y + quietZone) * moduleSize, moduleSize, moduleSize);
+      }
+    }
+  });
+  ctx.restore();
+}
+
 // 録画開始から t ミリ秒に映すコマ。最後のコマは余白のあいだ映したままにし、
 // 余白まで過ぎたら null＝おしまい
 function frameAt(t, per, count){
@@ -403,6 +477,9 @@ function slides(){
         else cells.forEach((rect, k)=> add(rect, `写真${k+1}枚目`));
       }
     }
+  }
+  if(out.length && $('discordInvite').checked){
+    out.push({name:'Discord', what:'招待URL・QRコード'});
   }
   return out;
 }
@@ -447,7 +524,7 @@ function render(){
   state.frame = list.length ? Math.min(state.frame, list.length - 1) : 0;
   const now = list[state.frame];
   if(!recording){
-    if(now) drawSlide(sctx, now.img, now.rect);
+    if(now) drawFrame(sctx, now);
     else sctx.clearRect(0, 0, OUT.w, OUT.h);
   }
 
@@ -468,6 +545,7 @@ function step(delta){
 }
 $('framePrev').addEventListener('click', ()=> step(-1));
 $('frameNext').addEventListener('click', ()=> step(1));
+$('discordInvite').addEventListener('change', render);
 // 矢印キーでも送れるようにする。文字を打っている最中や選択欄の操作は邪魔しない
 addEventListener('keydown', e=>{
   if($('resultOverlay').classList.contains('open')) return;
@@ -498,7 +576,7 @@ async function record(list, onProgress){
   rec.ondataavailable = e=> e.data.size && chunks.push(e.data);
   const stopped = new Promise(r=> rec.onstop = r);
 
-  drawSlide(sctx, list[0].img, list[0].rect);
+  drawFrame(sctx, list[0]);
   // start() を呼んだ瞬間から録れているとは限らないので、始まった合図を待ってから数える
   await new Promise(r=>{ rec.onstart = r; rec.start(); });
 
@@ -509,7 +587,7 @@ async function record(list, onProgress){
       const i = frameAt(t, per, list.length);
       if(i === null){ done(); return; }
       // captureStream は canvas の中身を定期的に拾うので、絵が変わらなくても描き続ける
-      drawSlide(sctx, list[i].img, list[i].rect);
+      drawFrame(sctx, list[i]);
       onProgress(t/total);
       // requestAnimationFrame ではなくタイマーで回す。裏に隠れたタブでは rAF が止まり、
       // 録画だけが進んで終わらなくなるため（タイマーも遅くはなるが止まりはしない）

@@ -422,9 +422,9 @@ function drawFrame(ctx, slide){
   ctx.fillStyle = '#111427';
   ctx.fillRect(0, 0, OUT.w, OUT.h);
   ctx.fillStyle = '#1d2241';
-  ctx.fillRect(104, 188, 1712, 704);
+  ctx.fillRect(104, 156, 1712, 768);
   ctx.fillStyle = '#8991ff';
-  ctx.fillRect(104, 188, 10, 704);
+  ctx.fillRect(104, 156, 10, 768);
 
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
@@ -437,16 +437,17 @@ function drawFrame(ctx, slide){
   ctx.font = '48px sans-serif';
   ctx.fillText(DISCORD_INVITE_URL, 200, 620);
 
-  const moduleSize = 18, quietZone = 4;
-  const qrSize = (DISCORD_INVITE_QR.length + 2 * quietZone) * moduleSize;
-  const qrX = 1128, qrY = Math.floor((OUT.h - qrSize) / 2);
+  const qrSize = 760, quietZone = 4;
+  const moduleSize = qrSize / (DISCORD_INVITE_QR.length + 2 * quietZone);
+  const qrX = 1034, qrY = (OUT.h - qrSize) / 2;
+  const edge = n => Math.round((n + quietZone) * moduleSize);
   ctx.fillStyle = '#fff';
   ctx.fillRect(qrX, qrY, qrSize, qrSize);
   ctx.fillStyle = '#000';
   DISCORD_INVITE_QR.forEach((row, y)=>{
     for(let x = 0; x < row.length; x++){
       if(row[x] === '1'){
-        ctx.fillRect(qrX + (x + quietZone) * moduleSize, qrY + (y + quietZone) * moduleSize, moduleSize, moduleSize);
+        ctx.fillRect(qrX + edge(x), qrY + edge(y), edge(x + 1) - edge(x), edge(y + 1) - edge(y));
       }
     }
   });

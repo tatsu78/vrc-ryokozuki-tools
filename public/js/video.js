@@ -251,24 +251,30 @@ function codeName(it, items){
   // 2枚目以降か、同じ群がほかにも入っていれば組があったと分かる
   const multi = it.code.i > 1 || items.some(o => o !== it && o.code
     && o.code.sec === it.code.sec && o.code.who === it.code.who);
+  const extension = it.file && !['image/jpeg', 'image/jpg'].includes(it.file.type)
+    ? (it.file.name.match(/\.[a-z0-9]{1,10}$/i)?.[0].toLowerCase() || '.img') : '.jpg';
   return 'PostedImage_' + d.getFullYear() + p(d.getMonth()+1) + p(d.getDate())
     + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds())
-    + (multi ? '_' + it.code.i : '') + '.jpg';
+    + (multi ? '_' + it.code.i : '') + extension;
 }
 // 手動で決めた順番を、後から追加した画像の自動整列で崩さない。
 let handOrdered = false;
+let pendingItems = [], pendingCount = 0;
 
 function addFiles(files){
   const list = [...files].filter(f => f.type.startsWith('image/'));
   if(!list.length) return;
   // 置き場所を先に確保する。onload の中で push すると読み込みが終わった順に並び、
   // 選んだ順が崩れる（大きい画像が後ろへ回る）
-  const items = list.map(f => ({img:null, url:'', name:f.name, cells:[], layout:null, code:null}));
-  state.items.push(...items);
-  let left = list.length;
+  const items = list.map(file => ({file, img:null, url:'', name:file.name, cells:[], layout:null, code:null}));
+  pendingItems.push(...items);
+  pendingCount += items.length;
+  updateZipAction();
+  createBtn.disabled = true;
   const done = ()=>{
-    if(--left) return;
-    state.items = state.items.filter(it => it.img);   // 読めなかった画像は外す
+    if(--pendingCount) return;
+    state.items.push(...pendingItems.filter(it => it.img));
+    pendingItems = [];
     if(!handOrdered) sortByCode();
     for(const it of state.items) if(it.code) it.name = codeName(it, state.items);
     render();
@@ -321,12 +327,40 @@ listEl.addEventListener('click', e=>{
   render();
 });
 
-// コードを読めた画像だけ、内容を変えず名前を戻して保存する。連続保存の間隔は写真側と同じ。
-$('renameBtn').addEventListener('click', ()=>{
-  state.items.filter(it => it.code).forEach((it, i)=> setTimeout(()=>{
-    const a = document.createElement('a');
-    a.href = it.url; a.download = it.name; a.click();
-  }, i*150));
+let savingZip = false, zipFailed = false, recording = false;
+
+function updateZipAction(){
+  const count = state.items.length;
+  $('renameBtn').disabled = !count || !!pendingCount || savingZip;
+  const note = $('renameHint');
+  note.classList.toggle('bad', zipFailed && !savingZip);
+  if(savingZip) note.textContent = 'ZIPを作成中…';
+  else if(pendingCount) note.textContent = '画像を読み込み中…';
+  else if(!zipFailed) note.textContent = count ? `${count}枚をZIPにまとめます` : '画像を追加すると保存できます';
+}
+
+$('renameBtn').addEventListener('click', async ()=>{
+  const entries = state.items.slice();
+  const date = new Date();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  savingZip = true;
+  zipFailed = false;
+  updateZipAction();
+  try{
+    const url = URL.createObjectURL(await imageZip(entries));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `PostedImages_${date.getFullYear()}${month}${day}.zip`;
+    try{ link.click(); }
+    finally{ setTimeout(()=> URL.revokeObjectURL(url), 60_000); }
+  }catch(err){
+    zipFailed = true;
+    $('renameHint').textContent = err.message || 'ZIPを作成できませんでした。';
+  }finally{
+    savingZip = false;
+    updateZipAction();
+  }
 });
 
 // -- 描画 ------------------------------------------------------------------
@@ -396,12 +430,12 @@ function render(){
 
   // コードが読めなかった画像があるときだけ断る。読めた画像は並べ替え済みなので何も言わない
   const blind = state.items.filter(it => !it.code).length;
-  $('renameRow').hidden = blind === state.items.length;
+  updateZipAction();
   const note = $('orderNote');
   note.hidden = !blind;
   note.textContent = blind === state.items.length
-    ? '並び順のコードが見つかりませんでした。一覧の並びをご確認ください。'
-    : `${blind}枚は並び順のコードが読めませんでした。その${blind}枚だけ、一覧の並びをご確認ください。`;
+    ? '並び順のコードが見つかりませんでした。ZIPにはすべて元の名前で入ります。'
+    : `並び順のコードが読めなかった${blind}枚は、元の名前でZIPに入ります。`;
 
   $('secRow').innerHTML = SECONDS.map(n=>
     `<button type="button" data-key="sec" data-val="${n}" class="${state.sec === n ? 'active' : ''}">${n}秒</button>`).join('');
@@ -412,15 +446,17 @@ function render(){
   // 見せ方や並びを変えるとコマ数が変わるので、見ている位置を範囲内に収め直す
   state.frame = list.length ? Math.min(state.frame, list.length - 1) : 0;
   const now = list[state.frame];
-  if(now) drawSlide(sctx, now.img, now.rect);
-  else sctx.clearRect(0, 0, OUT.w, OUT.h);
+  if(!recording){
+    if(now) drawSlide(sctx, now.img, now.rect);
+    else sctx.clearRect(0, 0, OUT.w, OUT.h);
+  }
 
   $('stageNav').hidden = list.length < 2;
   $('frameCount').textContent = `${state.frame + 1} / ${list.length}`;
   $('stageNote').textContent = now
     ? `${now.name}：${now.what}　／　全体で${list.length}コマ・${(list.length + TAIL)*state.sec}秒（最後のコマは1コマ分長め）`
     : '画像を追加すると、ここに1コマ目が出ます';
-  createBtn.classList.toggle('ready', list.length > 0);
+  createBtn.disabled = !list.length || !!pendingCount || recording;
 }
 
 // コマ送り。端では反対の端へ回る（何度も見返すときに行き止まらないように）
@@ -497,6 +533,7 @@ createBtn.addEventListener('click', async ()=>{
     hintEl.textContent = '⚠ 画像がありません。まず追加してください。';
     return;
   }
+  recording = true;
   createBtn.disabled = true;
   try{
     const blob = await record(list, p=>{
@@ -521,7 +558,7 @@ createBtn.addEventListener('click', async ()=>{
     hintEl.classList.add('bad');
     hintEl.textContent = '⚠ ' + (err.message || '動画を作れませんでした。');
   }finally{
-    createBtn.disabled = false;
+    recording = false;
     render();   // 録画で最後のコマが残っているので、見ていたコマに戻す
   }
 });

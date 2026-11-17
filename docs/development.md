@@ -20,10 +20,11 @@ Node.js を使う検証と通知スクリプトのバージョンは [`.nvmrc`](
 | [public/css/index.css](../public/css/index.css) | 写真側のスタイル |
 | [public/js/index.js](../public/js/index.js) | 写真側の画面操作・画像生成・共有 |
 | [public/js/index.selftest.js](../public/js/index.selftest.js) | 写真側のブラウザ自己テスト |
-| [public/video.html](../public/video.html) | 動画作成ツールの画面・メタ情報 |
+| [public/video.html](../public/video.html) | 動画作成・画像リネームの画面・メタ情報 |
 | [public/css/video.css](../public/css/video.css) | 動画側のスタイル |
 | [public/js/video.js](../public/js/video.js) | 画像の読み込み・並べ替え・動画生成・共有 |
 | [public/js/video.selftest.js](../public/js/video.selftest.js) | 動画側のブラウザ自己テスト |
+| [public/js/zip.js](../public/js/zip.js) | リネームした画像のZIP生成 |
 | [public/js/image-code.js](../public/js/image-code.js) | 両ページ共通の並び順コードの形式・符号化・復号 |
 | [tests/image-code.test.cjs](../tests/image-code.test.cjs) | 共通コードの互換性テスト |
 | [notify-discord.mjs](../notify-discord.mjs) | Cloudflare Pages のデプロイ通知 |

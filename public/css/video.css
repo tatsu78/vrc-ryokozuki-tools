@@ -27,6 +27,7 @@
   h1 span{color:var(--stamp);display:inline-block;}
   header p{color:var(--ui-mut);font-size:14px;line-height:1.7;margin:0;}
   main{width:100%;max-width:560px;}
+  #app{width:100%;max-width:560px;}
 
   .howto{
     background:var(--ui-card);border:1px solid var(--ui-line);border-radius:10px;
@@ -105,26 +106,22 @@
   .controls button.active{background:var(--teal);border-color:var(--teal);color:#f1ede1;}
   .controls-label{text-align:center;color:var(--ui-mut);font-size:11px;letter-spacing:0.08em;margin:18px 0 -4px;}
 
-  .stamp-btn{
-    margin:28px auto 0;
-    display:flex;flex-direction:column;align-items:center;justify-content:center;
-    width:112px;height:112px;border-radius:50%;
-    border:3px solid var(--stamp);color:var(--stamp);background:transparent;
-    font-family:inherit;font-weight:900;font-size:15px;
-    letter-spacing:0.1em;transform:rotate(-8deg);cursor:pointer;
-    transition:transform 0.12s ease, background 0.12s ease, color 0.12s ease;
+  .output-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:16px 0;}
+  .output-actions button{
+    width:100%;min-height:48px;padding:8px 6px;border:1px solid transparent;border-radius:8px;
+    background:var(--teal);color:var(--ui-text);cursor:pointer;
+    font-family:inherit;font-size:14px;font-weight:700;line-height:1.4;
   }
-  .stamp-btn small{font-weight:500;font-size:10px;letter-spacing:0.05em;margin-top:2px;}
-  .stamp-btn:active{transform:rotate(-8deg) scale(0.94);}
-  .stamp-btn.ready{background:var(--stamp);color:#f2ece1;}
-  .stamp-btn:disabled{opacity:0.5;cursor:default;}
+  .output-actions button:disabled{background:var(--ui-card);border-color:var(--ui-line);color:var(--ui-mut);cursor:default;}
+  .output-actions .hint{margin:5px 0 0;}
+  .video-settings summary{color:var(--ui-text);cursor:pointer;font-size:14px;font-weight:700;margin-bottom:10px;}
   .hint{text-align:center;color:var(--ui-mut);font-size:12px;margin-top:10px;line-height:1.7;}
   /* コードから読めた「何枚目か」。一覧の名前のとなりに小さく出す */
   .tag{display:inline-block;background:rgba(45,212,191,.16);color:var(--teal);
        border-radius:4px;padding:1px 6px;font-size:11px;font-weight:700;white-space:nowrap;}
   .hint.bad{color:#f0a08c;}
 
-  footer{margin-top:40px;color:#5c5848;font-size:11px;text-align:center;max-width:480px;line-height:1.6;}
+  footer{margin:40px auto 0;color:#5c5848;font-size:11px;text-align:center;max-width:480px;line-height:1.6;}
   footer a{color:inherit;}
   input[type=file]{display:none;}
 

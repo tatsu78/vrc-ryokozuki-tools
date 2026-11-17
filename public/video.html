@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>旅行好き写真 動画作成ツール</title>
+<title>旅行好き写真 動画作成・画像リネーム</title>
 <link rel="icon" type="image/png" href="/favicon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700;900&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
@@ -13,8 +13,8 @@
 
 <div id="app">
 <header>
-  <h1>旅行好き写真<span>動画作成ツール</span></h1>
-  <p>「旅行好き写真画像作成ツール」で作った画像を、<br>1本のスライドショー動画にまとめます。<br>データはローカルで処理され、外部に送信されません。</p>
+  <h1>旅行好き写真<br><span>動画作成・画像リネーム</span></h1>
+  <p>画像をスライドショー動画にしたり、<br>ファイル名を戻してZIPにまとめたりできます。<br>画像はお使いの端末内で処理します。</p>
 </header>
 
 <main>
@@ -25,22 +25,11 @@
       <li><b>▲▼</b> で順番を入れ替え、<b>✕</b> で外せます</li>
       <li>1枚あたりの秒数と、写真の見せ方を選びます。<b>全体と1枚ずつ</b>を選ぶと、画像の全体を映したあと、その画像に入っている写真を1枚ずつ大きく映します。最後にもう一度全体を映したいときは<b>全体→1枚ずつ→全体</b>を選びます</li>
       <li>写真の枚数は自動で読み取ります（一覧に出ます）。合っていなければ、その行で<b>レイアウトを選び直せます</b>。Xから保存し直した画像など、小さく縮んだものは読み取れないことがあります</li>
-      <li>Xから保存した画像も、並び順のコードが読めれば自動で並びます。一覧の下の<b>画像をダウンロード</b>で、作ったときのファイル名（PostedImage_…）に付け直して保存できます。動画を作らず、名前を戻すだけにも使えます</li>
-      <li><b>作成</b>を押すと録画が始まります。<b>動画の長さと同じだけ時間がかかるので、この画面を開いたまま待ってください</b></li>
+      <li><b>名前を戻してZIP保存</b>で一覧の画像をまとめて保存できます。並び順のコードが読めた画像は作成時の名前（PostedImage_…）に戻し、ほかの画像は元の名前で入れます</li>
+      <li><b>動画を作成</b>を押すと録画が始まります。<b>動画の長さと同じだけ時間がかかるので、この画面を開いたまま待ってください</b></li>
       <li>できあがったら<b>共有</b>か<b>ダウンロード</b>で保存します</li>
     </ol>
   </details>
-
-  <div class="panel-frame">
-    <canvas id="stage" width="1920" height="1080"></canvas>
-    <!-- 作る前に1コマずつ見て回れるようにする。矢印キーでも送れる -->
-    <div class="stage-nav" id="stageNav" hidden>
-      <button type="button" id="framePrev" aria-label="前のコマ">◀</button>
-      <span id="frameCount" aria-live="polite"></span>
-      <button type="button" id="frameNext" aria-label="次のコマ">▶</button>
-    </div>
-    <p class="stage-note" id="stageNote"></p>
-  </div>
 
   <div class="drop" id="drop">
     ここに画像をドラッグ&amp;ドロップ、または
@@ -49,21 +38,33 @@
 
   <ul class="list" id="list"></ul>
   <p class="hint" id="orderNote" hidden></p>
-  <div id="renameRow" hidden>
-    <div class="controls"><button type="button" id="renameBtn">画像をダウンロード（名前を戻す）</button></div>
+  <div class="output-actions">
+    <div>
+      <button type="button" id="createBtn" aria-describedby="hint" disabled>動画を作成</button>
+      <p class="hint" id="hint" role="status"></p>
+    </div>
+    <div>
+      <button type="button" id="renameBtn" aria-describedby="renameHint" disabled>名前を戻してZIP保存</button>
+      <p class="hint" id="renameHint" role="status"></p>
+    </div>
   </div>
 
-  <p class="controls-label">1枚あたりの秒数</p>
-  <div class="controls" id="secRow"></div>
-
-  <p class="controls-label">写真の見せ方</p>
-  <div class="controls" id="modeRow"></div>
-
-  <button class="stamp-btn" id="createBtn">
-    作成
-    <small>CREATE</small>
-  </button>
-  <p class="hint" id="hint"></p>
+  <details class="video-settings" open>
+    <summary>動画の設定・プレビュー</summary>
+    <div class="panel-frame">
+      <canvas id="stage" width="1920" height="1080"></canvas>
+      <div class="stage-nav" id="stageNav" hidden>
+        <button type="button" id="framePrev" aria-label="前のコマ">◀</button>
+        <span id="frameCount" aria-live="polite"></span>
+        <button type="button" id="frameNext" aria-label="次のコマ">▶</button>
+      </div>
+      <p class="stage-note" id="stageNote"></p>
+    </div>
+    <p class="controls-label">1枚あたりの秒数</p>
+    <div class="controls" id="secRow"></div>
+    <p class="controls-label">写真の見せ方</p>
+    <div class="controls" id="modeRow"></div>
+  </details>
 </main>
 
 <footer>
@@ -87,6 +88,7 @@
 </div>
 
 <script src="js/image-code.js"></script>
+<script src="js/zip.js"></script>
 <script src="js/video.js"></script>
 </body>
 </html>

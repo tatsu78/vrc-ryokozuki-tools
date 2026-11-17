@@ -88,7 +88,7 @@ function selftest(){
       `カードの上下が台紙のふちと合わない (${a.id})`, a.card);
     console.assert(a.outer === a.frameSide + a.photoSide && a.outerTop === a.frameTop + a.photoTop
                 && a.outerText === a.frameSide + a.textLeft && a.outerBottom === a.frameBottom + a.textBottom
-                && a.outerStamp === a.frameSide + a.stampPad && a.stampBottom === a.frameBottom + a.stampPad
+                && a.outerStamp === a.frameSide + a.stampRight && a.stampBottom === a.frameBottom + a.stampPad
                 && a.outerBar === a.frameSide + a.barSide,
       `中身までの距離がふち＋余白になっていない (${a.id})`);
     // 写真とメモが、それぞれの余白ぶんカードの内側に収まっているか

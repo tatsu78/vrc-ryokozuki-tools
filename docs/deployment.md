@@ -30,13 +30,14 @@
 
 ## 動画作成ツールの認証
 
-本番の `/video.html` は Cloudflare Access（Zero Trust）のメール認証で保護しています。ページが配信される前に認証する構成で、ページ内の合言葉は廃止しています。
+現在、`vrc-ryokozuki-tools.pages.dev` の `/video` は認証なしで開けます。旧URLでは `/video.html` を Cloudflare Access（Zero Trust）のメール認証で保護していましたが、新しいホストには設定していません。ページ内の合言葉は廃止済みです。
 
-利用者を追加・削除するときは、Cloudflare の **Zero Trust → Access → Applications** で `/video.html` のポリシーを変更します。リポジトリの変更やデプロイは不要です。
+写真側のフッターから動画側へ進むときの確認画面は、認証画面へ突然移動しないための案内です。認証を戻すときにそのまま使えるよう、文言は「メール認証が必要です」のまま残しています。
 
-Pages は `/video.html` を `/video` へ転送するため、アプリケーションの宛先には両方のパスを入れます。デプロイごとのプレビューURL（`*.vrc-ryokozuki-tools.pages.dev`）は、Pages の **Settings → General → Access policy** で保護します。`vrc-ryokozuki-tools.pages.dev` への移行後、この設定はまだ済んでいません。
+認証を戻すときは次のとおりです。リポジトリの変更やデプロイは不要です。
 
-写真側のフッターから動画側へ進むときの確認画面は、認証画面へ突然移動しないための案内です。認証の仕組みは Cloudflare 側にあります。
+- **Zero Trust → Access → Applications** で、旧URL用のアプリケーションに `vrc-ryokozuki-tools.pages.dev` の宛先を追加します。Pages は `/video.html` を `/video` へ転送するため、両方のパスを入れます。利用者の追加・削除もこのアプリケーションのポリシーで行います。
+- デプロイごとのプレビューURL（`*.vrc-ryokozuki-tools.pages.dev`）は、Pages の **Settings → General → Access policy** で保護します。
 
 ### 以前の合言葉の実装を調べる
 

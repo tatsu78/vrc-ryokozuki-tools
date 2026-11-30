@@ -252,7 +252,7 @@ function selftest(){
     console.assert(CODE_DATA*2 === 68, '1組が68ビットでない', CODE_DATA*2);
     // 上下の印が鏡でないこと。鏡だと列が180°回転対称になり、上下を見分けられない
     console.assert(CODE_START.length === CODE_STOP.length
-      && [...CODE_STOP].reverse().some((v, k) => v !== CODE_START[k]),
+      && CODE_STOP.toReversed().some((v, k) => v !== CODE_START[k]),
       '上下の印が鏡になっている（列が180°回転対称で、向きを持たない）');
     // どちらの端も外側はインクで締まっていること。本物のPDF417もそうなっている
     // （読み取りへの効きは実測では確かめられていない。形をそろえるための決めごと）
@@ -298,13 +298,13 @@ function selftest(){
   // 3つのボタンの高さは揃える。塗りつぶす側だけ枠を消すと2px低くなるので、そこを見張る。
   // 隠れていると寸法が取れないので、測る間だけ開けて元に戻す（iOSではダウンロードも隠れている）
   const resultClose = document.getElementById('resultClose');
-  const wasOpen = resultOverlay.classList.contains('open'),
+  const wasOpen = resultOverlay.open,
         wasHidden = shareGroup.hidden, wasDownload = resultDownload.hidden;
-  resultOverlay.classList.add('open'); shareGroup.hidden = false; resultDownload.hidden = false;
+  if(!wasOpen) resultOverlay.showModal(); shareGroup.hidden = false; resultDownload.hidden = false;
   const btnH = [resultShare, resultDownload, resultClose]
     .map(el => Math.round(el.getBoundingClientRect().height));
   shareGroup.hidden = wasHidden; resultDownload.hidden = wasDownload;
-  if(!wasOpen) resultOverlay.classList.remove('open');
+  if(!wasOpen) resultOverlay.close();
   console.assert(new Set(btnH).size === 1,
     '共有・ダウンロード・閉じるの高さが揃っていない', btnH);
   // コピーは役割が違うので、3つと同じ列にも同じ形にもしない（覚えた名前を消すのと同じ見た目）。
@@ -625,11 +625,11 @@ function selftest(){
       `${MAX_SHEETS}組まで増やしても ＋ が消えない`, sheets.length, sheetRow.children.length);
     // 消すときは必ず一度訊き、「戻る」を主役にしていること
     askDropSheet();
-    console.assert(dropOverlay.classList.contains('open'), '組を消すのに確認が出ない');
+    console.assert(dropOverlay.open, '組を消すのに確認が出ない');
     console.assert(document.activeElement === dropCancel,
       '確認で「戻る」に焦点が当たっていない', document.activeElement);
     dropCancel.click();
-    console.assert(!dropOverlay.classList.contains('open') && sheets.length === MAX_SHEETS,
+    console.assert(!dropOverlay.open && sheets.length === MAX_SHEETS,
       '「戻る」で閉じない、または組が消えている', sheets.length);
     // 消すと組が減り、先頭に戻ること
     askDropSheet();
@@ -743,12 +743,12 @@ function selftest(){
   console.assert(videoLink.getAttribute('href') === 'video.html',
     'JSが動かないときの逃げ道（リンクの href）が無い');
   videoLink.click();
-  console.assert(videoOverlay.classList.contains('open'),
+  console.assert(videoOverlay.open,
     '入り口を押しても、確かめる画面が出ない');
   console.assert(document.activeElement === videoBack,
     '確かめる画面で「戻る」に焦点が当たっていない', document.activeElement);
   videoBack.click();
-  console.assert(!videoOverlay.classList.contains('open'), '「戻る」で閉じない');
+  console.assert(!videoOverlay.open, '「戻る」で閉じない');
 
   console.log('selftest done');
 }

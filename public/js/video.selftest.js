@@ -178,7 +178,7 @@ if(new URLSearchParams(location.search).get('selftest') === '1'){
        'コード：右端が写真の右端（1982）に揃う');
     ok(CODE_DATA*2 === 68, `コード：1組は68ビット（${CODE_DATA*2}）`);
     ok(CODE_START.length === CODE_STOP.length
-       && [...CODE_STOP].reverse().some((v, k) => v !== CODE_START[k]),
+       && CODE_STOP.toReversed().some((v, k) => v !== CODE_START[k]),
        'コード：上下の印が鏡でない（列が180°回転対称でない）');
     ok(CODE_START[0] === 1 && CODE_STOP[CODE_STOP.length-1] === 1,
        'コード：外側の端がインクで締まっている');

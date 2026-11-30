@@ -549,7 +549,7 @@ $('frameNext').addEventListener('click', ()=> step(1));
 $('discordInvite').addEventListener('change', render);
 // 矢印キーでも送れるようにする。文字を打っている最中や選択欄の操作は邪魔しない
 addEventListener('keydown', e=>{
-  if($('resultOverlay').classList.contains('open')) return;
+  if($('resultOverlay').open) return;
   // closest? としているのは、どこも触っていないときの相手が window や document になり、
   // その2つは要素ではないので closest を持っていないため
   if(e.target.closest?.('input, select, textarea')) return;
@@ -632,7 +632,7 @@ createBtn.addEventListener('click', async ()=>{
     $('saveNote').hidden = !(IS_IOS && canShare);
     $('shareError').textContent = '';
     hintEl.textContent = '';
-    $('resultOverlay').classList.add('open');
+    $('resultOverlay').showModal();
   }catch(err){
     hintEl.classList.add('bad');
     hintEl.textContent = '⚠ ' + (err.message || '動画を作れませんでした。');
@@ -652,10 +652,9 @@ $('resultShare').addEventListener('click', async ()=>{
     $('shareError').textContent = '共有できませんでした。ダウンロードから保存してください。';
   }
 });
-$('resultClose').addEventListener('click', ()=>{
-  $('resultOverlay').classList.remove('open');
-  $('resultVideo').pause();
-});
+$('resultClose').addEventListener('click', ()=> $('resultOverlay').close());
+// Esc で閉じたときも再生を止める
+$('resultOverlay').addEventListener('close', ()=> $('resultVideo').pause());
 
 render();
 

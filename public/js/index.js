@@ -462,7 +462,7 @@ let LAB = false;
 
 function renderPreview(){
   const m = metrics();
-  grid.innerHTML = '';
+  grid.replaceChildren();
 
   // 紙のカード。いちばん下に敷いて、この上に写真も字も乗せる
   const card = document.createElement('div');
@@ -716,8 +716,8 @@ function startCrop(c, round){
   cropFrame.classList.toggle('round', round);
   cropImg.src = c.img.src;
   cropZoom.value = c.zoom;
-  layoutCropFrame();
-  cropOverlay.classList.add('open');
+  cropOverlay.showModal();
+  layoutCropFrame();   // 開いてからでないと写真の寸法が取れない
 }
 
 function openCrop(i){
@@ -729,9 +729,11 @@ function openCrop(i){
 function closeCrop(keep){
   if(keep && crop) crop.done(crop.focal, crop.zoom);
   crop = null;
-  cropOverlay.classList.remove('open');
+  if(cropOverlay.open) cropOverlay.close();
   renderPreview();
 }
+// Esc や戻る操作で閉じたときはキャンセル扱い。ボタンで閉じたときは crop が空なので何もしない
+cropOverlay.addEventListener('close', ()=>{ if(crop) closeCrop(false); });
 
 cropZoom.addEventListener('input', ()=>{
   if(!crop) return;
@@ -1228,18 +1230,17 @@ const dropCancel = document.getElementById('dropCancel');
 function askDropSheet(){
   dropAsk.textContent = `${sheetIndex + 1}枚目を消しますか？`;
   dropNote.hidden = !state.images.some(Boolean);
-  dropOverlay.classList.add('open');
-  dropCancel.focus();      // 主役に焦点を当てる。Enter を叩けば消さない側になる
+  dropOverlay.showModal(); // 焦点は autofocus の「戻る」へ。Enter を叩けば消さない側になる
 }
 function dropSheet(){
   state.images.forEach(releaseImage);
   sheets.splice(sheetIndex, 1);
   loadSheet(0);            // 番号の詰め直しを考えずに済むよう、いつも先頭へ戻る
 }
-dropGo.addEventListener('click', ()=>{ dropOverlay.classList.remove('open'); dropSheet(); });
-dropCancel.addEventListener('click', ()=> dropOverlay.classList.remove('open'));
+dropGo.addEventListener('click', ()=>{ dropOverlay.close(); dropSheet(); });
+dropCancel.addEventListener('click', ()=> dropOverlay.close());
 function renderSheets(){
-  sheetRow.innerHTML = '';
+  sheetRow.replaceChildren();
   sheets.forEach((_, i)=>{
     const tab = document.createElement('div');
     tab.className = 'sheet-tab' + (i === sheetIndex ? ' active' : '');
@@ -1275,7 +1276,7 @@ function renderSheets(){
 
 function renderControls(){
   renderSheets();
-  layoutRow.innerHTML = '';
+  layoutRow.replaceChildren();
   LAYOUTS.forEach(L=>{
     const b = document.createElement('button');
     b.className = 'layout-btn' + (state.layout === L.id ? ' active' : '');
@@ -1379,7 +1380,7 @@ const shareError = document.getElementById('shareError');
 const shareCaption = document.getElementById('shareCaption');
 const shareCaptionRow = document.getElementById('shareCaptionRow');
 const shareGroup = document.getElementById('shareGroup');
-document.getElementById('resultClose').addEventListener('click', ()=> resultOverlay.classList.remove('open'));
+document.getElementById('resultClose').addEventListener('click', ()=> resultOverlay.close());
 
 // 共有・保存に共通の名前。複数組には末尾に組番号を付ける。
 function outName(){
@@ -1595,7 +1596,7 @@ createBtn.addEventListener('click', ()=>{
   shareError.textContent = '';
   // 前の画像でコピーした跡が残っていると、新しい画像の文を写したように見えてしまう
   resetCopyLabel();
-  resultOverlay.classList.add('open');
+  resultOverlay.showModal();
 });
 
 
@@ -1997,10 +1998,9 @@ videoLink.addEventListener('click', e=>{
   // click ではなく auxclick なので、ここに来ずに素通りする）
   if(e.metaKey || e.ctrlKey || e.shiftKey) return;
   e.preventDefault();
-  videoOverlay.classList.add('open');
-  videoBack.focus();   // 主役に焦点を当てる。Enter を叩けば戻る側になる
+  videoOverlay.showModal();   // 焦点は autofocus の「戻る」へ。Enter を叩けば戻る側になる
 });
-videoBack.addEventListener('click', ()=> videoOverlay.classList.remove('open'));
+videoBack.addEventListener('click', ()=> videoOverlay.close());
 
 // 検証コードは指定されたときだけ読み込む。通常の script なので file:// でも動く。
 if(new URLSearchParams(location.search).has('selftest')){

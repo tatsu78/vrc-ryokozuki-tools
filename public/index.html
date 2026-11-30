@@ -99,29 +99,29 @@
 
 <!-- 組を消す前の確認。押し間違いで写真ごと消えるので、必ず一度訊く。
      主役は「戻る」（teal で塗るほう）で、開いたときの焦点もそちらに当てる -->
-<div class="overlay" id="dropOverlay">
+<dialog class="overlay" id="dropOverlay" aria-labelledby="dropAsk">
   <div class="overlay-card">
     <p id="dropAsk"></p>
     <p id="dropNote" class="drop-note" hidden>入れた写真も一緒に外れます</p>
     <div class="overlay-actions">
       <button type="button" id="dropGo" class="ghost">消す</button>
-      <button type="button" id="dropCancel" class="primary">戻る</button>
+      <button type="button" id="dropCancel" class="primary" autofocus>戻る</button>
     </div>
   </div>
-</div>
+</dialog>
 
 <!-- 運営向けツールへ移動する前に認証画面を案内する -->
-<div class="overlay" id="videoOverlay">
+<dialog class="overlay" id="videoOverlay" aria-labelledby="videoAsk">
   <div class="overlay-card">
-    <p>動画作成・画像リネームを開くにはメール認証が必要です。認証画面に進みますか？</p>
+    <p id="videoAsk">動画作成・画像リネームを開くにはメール認証が必要です。認証画面に進みますか？</p>
     <div class="overlay-actions">
       <a href="video.html" id="videoGo" class="ghost">進む</a>
-      <button type="button" id="videoBack" class="primary">戻る</button>
+      <button type="button" id="videoBack" class="primary" autofocus>戻る</button>
     </div>
   </div>
-</div>
+</dialog>
 
-<div class="overlay" id="cropOverlay">
+<dialog class="overlay" id="cropOverlay" aria-label="写真のトリミング">
   <div class="crop-stage" id="cropStage">
     <img id="cropImg" alt="トリミング中の写真" draggable="false">
     <div class="crop-frame" id="cropFrame">
@@ -139,9 +139,9 @@
     <button id="cropDone" class="primary">完了</button>
     <button id="cropCancel">キャンセル</button>
   </div>
-</div>
+</dialog>
 
-<div class="overlay" id="resultOverlay">
+<dialog class="overlay" id="resultOverlay" aria-label="作成した画像">
   <div class="overlay-card">
     <div class="shot">
       <img id="resultImg" alt="合成した画像">
@@ -169,7 +169,7 @@
       <button type="button" id="resultCopy"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg><span id="resultCopyLabel">メモをコピー</span></button>
     </div>
   </div>
-</div>
+</dialog>
 
 <script src="js/image-code.js"></script>
 <script src="js/index.js"></script>

@@ -75,7 +75,7 @@
 
 <input type="file" id="fileInput" accept="image/*" multiple>
 
-<div class="overlay" id="resultOverlay">
+<dialog class="overlay" id="resultOverlay" aria-label="作成した動画">
   <div class="overlay-card">
     <video id="resultVideo" controls playsinline></video>
     <p id="saveNote" hidden>「ダウンロード」では写真アプリに入りません。<b>共有</b>から「ビデオを保存」を選んでください。</p>
@@ -86,7 +86,7 @@
     </div>
     <p class="share-error" id="shareError" role="alert"></p>
   </div>
-</div>
+</dialog>
 
 <script src="js/image-code.js"></script>
 <script src="js/zip.js"></script>

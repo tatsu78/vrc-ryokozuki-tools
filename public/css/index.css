@@ -391,12 +391,17 @@
   footer small a{color:inherit;text-decoration:none;}
   input[type=file]{display:none;}
 
+  /* <dialog> を画面いっぱいの透明な箱にして中身を中央に置き、暗幕は ::backdrop で敷く。
+     閉じているときの display:none を上書きしないよう、flex は [open] にだけ当てる */
   .overlay{
-    position:fixed;inset:0;background:rgba(21,19,28,0.92);
-    display:none;align-items:center;justify-content:center;flex-direction:column;
-    padding:24px;z-index:50;
+    width:100%;height:100%;max-width:none;max-height:none;margin:0;box-sizing:border-box;
+    border:0;background:transparent;color:inherit;
+    align-items:center;justify-content:center;flex-direction:column;
+    padding:24px;overscroll-behavior:contain;
   }
-  .overlay.open{display:flex;}
+  .overlay[open]{display:flex;}
+  /* 暗幕の上でスクロールしても背後のページが動かないようにする */
+  .overlay::backdrop{background:rgba(21,19,28,0.92);overflow:hidden;overscroll-behavior:contain;}
   /* 出力画像との境界が分かるよう、結果カードは操作画面側の色にする */
   .overlay-card{background:var(--ui-card);border-radius:8px;padding:16px;max-width:420px;width:100%;text-align:center;}
   .overlay-card img{width:100%;border-radius:4px;display:block;-webkit-touch-callout:default;}

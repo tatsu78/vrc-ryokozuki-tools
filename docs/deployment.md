@@ -4,28 +4,19 @@
 
 ## リポジトリ
 
-`main` は同じ履歴で、次の2か所に置いています。
+開発と配信は公開リポジトリ `tatsu78/vrc-ryokozuki-tools` で行います。参照のための公開で、利用条件は [LICENSE](../LICENSE) のとおりです。コミットの作成者メールには GitHub の noreply アドレスを使います。
 
-| リポジトリ | 公開 | 役割 |
+以前の非公開リポジトリ `tatsu78/vrc-ryokozuki-syukai-web` は、旧URLの転送のためだけに残しています。
+
+| 旧URL | 配信元 | 内容 |
 | --- | --- | --- |
-| `tatsu78/vrc-ryokozuki-tools` | 公開 | 参照用（[LICENSE](../LICENSE)） |
-| `tatsu78/vrc-ryokozuki-syukai-web` | 非公開 | Cloudflare Pages の接続先 |
+| `vrc-ryokozuki-syukai-web.pages.dev` | 非公開リポジトリの `moved` ブランチ | 全パスを `vrc-ryokozuki-tools.pages.dev` の同じパスへ 301 転送 |
 
-非公開側のブランチとプルリクエストには、公開前の古い履歴が残っています。公開側は、作成者メールとテスト用の人名などを書き換えた履歴から作りました。そのため、非公開側の `main` 以外の参照は公開側へ送らないでください。`git push --all` や `--mirror` も使いません。
-
-手元では、`origin` の push 先を両方にして、`git push` 一回で両方を更新します。
-
-```sh
-git clone https://github.com/tatsu78/vrc-ryokozuki-tools.git
-git remote set-url --add --push origin https://github.com/tatsu78/vrc-ryokozuki-tools.git
-git remote set-url --add --push origin https://github.com/tatsu78/vrc-ryokozuki-syukai-web.git
-```
-
-コミットの作成者メールには GitHub の noreply アドレスを使います。Discord 通知のコミットへのリンクは、ビルド時の `origin` である非公開側を指します。
+非公開リポジトリには、公開前の古い履歴（作成者メールとテスト用の人名などを書き換える前のもの）が残っています。そこのブランチやコミットを公開リポジトリへ送らないでください。旧Pagesプロジェクトを消すときは、旧URLが他人に取得されて古いリンクの行き先が変わる可能性を踏まえて判断します。
 
 ## Cloudflare Pages
 
-`main` への push で自動再デプロイされます。
+プロジェクト名は `vrc-ryokozuki-tools`（`vrc-ryokozuki-tools.pages.dev`）です。公開リポジトリの `main` への push で自動再デプロイされます。
 
 | 項目 | 設定 |
 | --- | --- |
@@ -42,6 +33,8 @@ git remote set-url --add --push origin https://github.com/tatsu78/vrc-ryokozuki-
 本番の `/video.html` は Cloudflare Access（Zero Trust）のメール認証で保護しています。ページが配信される前に認証する構成で、ページ内の合言葉は廃止しています。
 
 利用者を追加・削除するときは、Cloudflare の **Zero Trust → Access → Applications** で `/video.html` のポリシーを変更します。リポジトリの変更やデプロイは不要です。
+
+Pages は `/video.html` を `/video` へ転送するため、アプリケーションの宛先には両方のパスを入れます。デプロイごとのプレビューURL（`*.vrc-ryokozuki-tools.pages.dev`）は、Pages の **Settings → General → Access policy** で保護します。`vrc-ryokozuki-tools.pages.dev` への移行後、この設定はまだ済んでいません。
 
 写真側のフッターから動画側へ進むときの確認画面は、認証画面へ突然移動しないための案内です。認証の仕組みは Cloudflare 側にあります。
 

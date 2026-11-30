@@ -2,6 +2,27 @@
 
 [README](../README.md) · [開発ガイド](development.md) · [設計と仕様](design.md)
 
+## リポジトリ
+
+`main` は同じ履歴で、次の2か所に置いています。
+
+| リポジトリ | 公開 | 役割 |
+| --- | --- | --- |
+| `tatsu78/vrc-ryokozuki-tools` | 公開 | 参照用（[LICENSE](../LICENSE)） |
+| `tatsu78/vrc-ryokozuki-syukai-web` | 非公開 | Cloudflare Pages の接続先 |
+
+非公開側のブランチとプルリクエストには、公開前の古い履歴が残っています。公開側は、作成者メールとテスト用の人名などを書き換えた履歴から作りました。そのため、非公開側の `main` 以外の参照は公開側へ送らないでください。`git push --all` や `--mirror` も使いません。
+
+手元では、`origin` の push 先を両方にして、`git push` 一回で両方を更新します。
+
+```sh
+git clone https://github.com/tatsu78/vrc-ryokozuki-tools.git
+git remote set-url --add --push origin https://github.com/tatsu78/vrc-ryokozuki-tools.git
+git remote set-url --add --push origin https://github.com/tatsu78/vrc-ryokozuki-syukai-web.git
+```
+
+コミットの作成者メールには GitHub の noreply アドレスを使います。Discord 通知のコミットへのリンクは、ビルド時の `origin` である非公開側を指します。
+
 ## Cloudflare Pages
 
 `main` への push で自動再デプロイされます。

@@ -110,7 +110,7 @@ if(new URLSearchParams(location.search).get('selftest') === '1'){
 
   // 青い台紙・紙のカード・穴・切り欠きを再現する。省略すると境界色の不具合を取り逃がす。
   // 下の寸法は写真側の metrics() と手動で照合する。
-  const よんコマ風 = (rects)=>{
+  const 作成画像風 = (rects)=>{
     const c = document.createElement('canvas'); c.width = c.height = 2048;
     const x = c.getContext('2d');
     const F = {x:16, y:167, w:2016, h:1865, r:30}, perfY = 1582, notchR = 23;
@@ -137,7 +137,7 @@ if(new URLSearchParams(location.search).get('selftest') === '1'){
   // LAYOUT_CELLSで描いた画像から同じマス目を検出できるか確かめる。
   // 写真側のmetrics()は呼ばないため、表と写真側の一致は別途照合が必要。
   for(const [name, rects] of Object.entries(LAYOUT_CELLS)){
-    const c = よんコマ風(rects);
+    const c = 作成画像風(rects);
     const found = findCells(c);
     ok(found.length === rects.length, `マス目探し：${name} で${rects.length}枚見つかる（${found.length}枚）`);
     // 番号どおりの並び（上の段から、段の中は左から）で、位置も元のマス目と合っていること
@@ -146,7 +146,7 @@ if(new URLSearchParams(location.search).get('selftest') === '1'){
     ok(found.length === rects.length && Math.max(...ズレ) <= 3,
        `マス目探し：${name} の位置と並びが合う（最大ズレ ${Math.max(...ズレ).toFixed(1)}px）`);
   }
-  // よんコマ以外の写真（隙間の無い1枚絵）でも、帯まるごとの1枚として返ること
+  // 画像作成ツールで作っていない写真（隙間の無い1枚絵）でも、帯まるごとの1枚として返ること
   const plain = document.createElement('canvas'); plain.width = plain.height = 2048;
   const px = plain.getContext('2d'); px.fillStyle = '#246'; px.fillRect(0,0,2048,2048);
   ok(findCells(plain).length <= 1, 'マス目探し：ただの写真では分割しない');
@@ -159,7 +159,7 @@ if(new URLSearchParams(location.search).get('selftest') === '1'){
     ['隙間そっくりの縞', x=>{ x.fillStyle = '#333'; x.fillRect(36,187,1976,1366);
         x.fillStyle = '#f2ece1'; for(let y=187; y<1553; y+=40) x.fillRect(36,y,1976,6); }],
   ]){
-    const c = よんコマ風([]);
+    const c = 作成画像風([]);
     draw(c.getContext('2d'));
     const n = findCells(c).length;
     ok(n === 0 || n === 1, `マス目探し：${name} でも変な位置で割らない（${n}枚）`);
@@ -192,7 +192,7 @@ if(new URLSearchParams(location.search).get('selftest') === '1'){
       return d;
     };
     コード付き = (sec, who, i, lay)=>{
-      const c = よんコマ風([]);
+      const c = 作成画像風([]);
       const x = c.getContext('2d');
       x.fillStyle = '#221f28';                       // Δ195 のときの色
       const bits = 書く(sec, who, i, lay);
@@ -222,7 +222,7 @@ if(new URLSearchParams(location.search).get('selftest') === '1'){
       ok(!got || (got.i === 2 && got.lay === 3),
          'コード：1マス壊しても、誤った中身は返さない');
     }
-    ok(readCode(よんコマ風([])) === null, 'コード：無い絵から拾わない');
+    ok(readCode(作成画像風([])) === null, 'コード：無い絵から拾わない');
 
     // 名前を戻す。日時はこの端末の地域で出すので、期待する時刻も地域の時刻で作る
     {
@@ -243,7 +243,7 @@ if(new URLSearchParams(location.search).get('selftest') === '1'){
   // 隙間が紙の色でなくなるので、緩い見方が効いているかはここでしか分からない。
   // 画像の読み込みを待つので、この検証だけ非同期で最後に出る。
   (async ()=>{
-    const c = よんコマ風([]);          // 台紙・カード・ミシン目まで実物と同じ絵で
+    const c = 作成画像風([]);          // 台紙・カード・ミシン目まで実物と同じ絵で
     const x = c.getContext('2d');
     // 写真は粒を混ぜておく。のっぺりした面だと、実物より隙間が見つけやすくなってしまう。
     // 粒は種を固定した乱数で置く（Math.random だと結果が毎回変わって、通ったり落ちたりする）。

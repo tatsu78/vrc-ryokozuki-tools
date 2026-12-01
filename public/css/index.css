@@ -28,9 +28,8 @@
     align-items:center;
     padding:32px 16px 64px;
   }
-  header{max-width:640px;text-align:center;margin-bottom:24px;}
-  h1{font-weight:900;font-size:clamp(28px,6vw,40px);letter-spacing:0.02em;margin:0 0 8px;}
-  h1 span{color:var(--stamp);display:inline-block;}
+  header{width:100%;max-width:560px;margin-bottom:16px;}
+  h1{font-weight:700;font-size:clamp(22px,6vw,32px);line-height:1.35;margin:0 0 8px;}
   header p{color:var(--ui-mut);font-size:14px;line-height:1.7;margin:0;}
   main{width:100%;max-width:560px;}
 
@@ -385,7 +384,7 @@
   .inputs input.bad{border-color:var(--stamp);}
   /* 足りていない枠を赤い破線で示す */
   .grid.show-missing .cell:not(.has-img){outline-color:var(--stamp);outline-width:2px;}
-  footer{margin-top:40px;color:#5c5848;font-size:11px;text-align:center;max-width:480px;line-height:1.6;}
+  footer{margin-top:32px;color:var(--ui-mut);font-size:11px;text-align:center;max-width:480px;line-height:1.6;}
   footer small{display:block;margin-top:8px;font-size:inherit;}
   /* 動画作成ツールへの入り口。押すと行くかどうかを訊くので、見た目は普通の著作権表示のまま */
   footer small a{color:inherit;text-decoration:none;}

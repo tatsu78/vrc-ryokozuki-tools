@@ -69,15 +69,15 @@
     <div class="grid" id="grid"></div>
     <p class="formats">JPEG・PNG に対応（HEIC は一部環境のみ）</p>
 
+    <p class="controls-label">レイアウト</p>
+    <div class="controls" id="layoutRow"></div>
+
     <div class="inputs">
       <!-- maxlength は「文字数」で数えるので、半角だけの場合に備えて上限は半角ぶん（全角125文字＝半角250文字）で取る。
            全角で書いた場合の上限は文字数カウンタと折り返しで示す -->
       <textarea id="caption" maxlength="250" rows="5" placeholder="メモ（推奨・全角125文字・5行まで）"></textarea>
       <div class="counter" id="counter"></div>
     </div>
-
-    <p class="controls-label">レイアウト</p>
-    <div class="controls" id="layoutRow"></div>
   </div>
 
   <button class="stamp-btn" id="createBtn">

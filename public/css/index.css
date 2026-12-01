@@ -62,8 +62,7 @@
     background:var(--ui-card);
     border:1px solid var(--ui-line);
     border-radius:10px;
-    /* 下だけ広いのは、いちばん下に来る「レイアウト」のボタンが、カードの縁に
-       近すぎて詰まって見えるため。中の区切り（見出しの上下）が18pxなので、それに揃える */
+    /* メモの文字数表示と、カードの下端の間に余白を取る */
     padding:12px 12px 18px;
     box-shadow:0 20px 40px -12px rgba(0,0,0,0.6);
   }

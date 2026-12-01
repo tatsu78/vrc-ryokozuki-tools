@@ -13,8 +13,8 @@
 
 <div id="app">
 <header>
-  <h1>旅行好き写真<br><span>動画作成・画像リネーム</span></h1>
-  <p>画像をスライドショー動画にしたり、<br>ファイル名を戻してZIPにまとめたりできます。<br>画像はお使いの端末内で処理します。</p>
+  <h1>旅行好き写真 <span>動画作成・画像リネーム</span></h1>
+  <p>投稿画像からスライドショーを作成したり、ファイル名を戻してZIPで保存したりできます。</p>
 </header>
 
 <main>
@@ -23,7 +23,7 @@
     <ol>
       <li>画像を追加します。まとめて選べます（ドラッグ&amp;ドロップも可）</li>
       <li><b>▲▼</b> で順番を入れ替え、<b>✕</b> で外せます</li>
-      <li>1枚あたりの秒数と、写真の見せ方を選びます。<b>全体と1枚ずつ</b>を選ぶと、画像の全体を映したあと、その画像に入っている写真を1枚ずつ大きく映します。最後にもう一度全体を映したいときは<b>全体→1枚ずつ→全体</b>を選びます</li>
+      <li>1コマの長さと、写真の見せ方を選びます。<b>全体と1枚ずつ</b>を選ぶと、画像の全体を映したあと、その画像に入っている写真を1枚ずつ大きく映します。最後にもう一度全体を映したいときは<b>全体→1枚ずつ→全体</b>を選びます</li>
       <li>写真の枚数は自動で読み取ります（一覧に出ます）。合っていなければ、その行で<b>レイアウトを選び直せます</b>。Xから保存し直した画像など、小さく縮んだものは読み取れないことがあります</li>
       <li><b>名前を戻してZIP保存</b>で一覧の画像をまとめて保存できます。並び順のコードが読めた画像は作成時の名前（PostedImage_…）に戻し、ほかの画像は元の名前で入れます</li>
       <li><b>動画を作成</b>を押すと録画が始まります。<b>動画の長さと同じだけ時間がかかるので、この画面を開いたまま待ってください</b></li>
@@ -32,44 +32,43 @@
   </details>
 
   <div class="drop" id="drop">
-    ここに画像をドラッグ&amp;ドロップ、または
-    <div class="controls"><button type="button" id="addBtn">画像を追加</button></div>
+    <button type="button" class="action-btn primary-action" id="addBtn" aria-describedby="addNote">画像を追加</button>
+    <p id="addNote">複数選択・ドラッグ＆ドロップに対応</p>
+    <p class="hint" id="loadNote" role="status"></p>
   </div>
 
   <ul class="list" id="list"></ul>
   <p class="hint" id="orderNote" hidden></p>
-  <div class="output-actions">
-    <div>
-      <button type="button" id="createBtn" aria-describedby="hint" disabled>動画を作成</button>
-      <label class="discord-invite"><input type="checkbox" id="discordInvite" checked> 最後にDiscordの招待を表示</label>
-      <p class="hint" id="hint" role="status"></p>
-    </div>
-    <div>
-      <button type="button" id="renameBtn" aria-describedby="renameHint" disabled>名前を戻してZIP保存</button>
-      <p class="hint" id="renameHint" role="status"></p>
-    </div>
+  <div id="zipActions" class="zip-actions" hidden>
+    <button type="button" class="action-btn" id="renameBtn" aria-describedby="renameHint" disabled>名前を戻してZIP保存</button>
+    <p class="hint" id="renameHint" role="status"></p>
   </div>
 
-  <details class="video-settings" open>
-    <summary>動画の設定・プレビュー</summary>
-    <div class="panel-frame">
-      <canvas id="stage" width="1920" height="1080"></canvas>
-      <div class="stage-nav" id="stageNav" hidden>
-        <button type="button" id="framePrev" aria-label="前のコマ">◀</button>
-        <span id="frameCount" aria-live="polite"></span>
-        <button type="button" id="frameNext" aria-label="次のコマ">▶</button>
+  <section id="videoActions" class="video-actions" aria-label="動画作成" hidden>
+    <details class="video-settings" open>
+      <summary>動画の設定・プレビュー</summary>
+      <p class="controls-label">1コマの長さ</p>
+      <div class="controls" id="secRow"></div>
+      <p class="controls-label">写真の見せ方</p>
+      <div class="controls" id="modeRow"></div>
+      <label class="discord-invite"><input type="checkbox" id="discordInvite" checked> 最後にDiscordの招待を表示</label>
+      <div class="panel-frame">
+        <canvas id="stage" width="1920" height="1080"></canvas>
+        <div class="stage-nav" id="stageNav" hidden>
+          <button type="button" id="framePrev" aria-label="前のコマ">◀</button>
+          <span id="frameCount" aria-live="polite"></span>
+          <button type="button" id="frameNext" aria-label="次のコマ">▶</button>
+        </div>
+        <p class="stage-note" id="stageNote"></p>
       </div>
-      <p class="stage-note" id="stageNote"></p>
-    </div>
-    <p class="controls-label">1枚あたりの秒数</p>
-    <div class="controls" id="secRow"></div>
-    <p class="controls-label">写真の見せ方</p>
-    <div class="controls" id="modeRow"></div>
-  </details>
+    </details>
+    <button type="button" class="action-btn primary-action" id="createBtn" aria-describedby="hint" disabled>動画を作成</button>
+    <p class="hint" id="hint" role="status"></p>
+  </section>
 </main>
 
 <footer>
-  出力は1920×1080。余白は黒で埋めます。
+  画像は端末内で処理されます。動画は1920×1080で、余白は黒になります。
 </footer>
 </div>
 

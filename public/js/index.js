@@ -156,7 +156,10 @@ const AVATAR_BLANK = '<svg viewBox="0 0 24 24" aria-hidden="true">'
 const avatarInput = document.getElementById('avatarInput');
 const avatarBtn = document.getElementById('avatarBtn');
 const forgetBtn = document.getElementById('forgetBtn');
+const addPhotosBtn = document.getElementById('addPhotosBtn');
+const addPhotosNote = document.getElementById('addPhotosNote');
 const createBtn = document.getElementById('createBtn');
+const createHint = document.getElementById('createHint');
 const layoutRow = document.getElementById('layoutRow');
 const sheetRow = document.getElementById('sheetRow');
 const shotNav = document.getElementById('shotNav');
@@ -165,7 +168,6 @@ const shotNext = document.getElementById('shotNext');
 const shotAt = document.getElementById('shotAt');
 const shotNote = document.getElementById('shotNote');
 const counter = document.getElementById('counter');
-const hint = document.querySelector('.hint');
 let activeSlot = null;
 
 // メモ欄は画像と同じ位置で折り返るように、1行を全角 TEXT_COLS 文字ぶんにする。
@@ -521,7 +523,7 @@ function renderPreview(){
         n.title = `${i+1}枚目`;
         plus.appendChild(n);
       }
-      plus.insertAdjacentHTML('beforeend', '<b>＋</b>タップして追加');
+      plus.insertAdjacentHTML('beforeend', '<b aria-hidden="true">＋</b>写真を追加');
       cell.appendChild(plus);
     }
     bindCell(cell, m);
@@ -560,8 +562,9 @@ function renderPreview(){
     grid.appendChild(sa);
   }
 
-  updateStampState();
-  updateHint();
+  addPhotosBtn.disabled = state.images.slice(0, m.count).every(Boolean);
+  addPhotosNote.textContent = addPhotosBtn.disabled ? 'すべての枠に写真が入っています' : '複数選択できます';
+  updateCreateState();
 }
 
 // 字が変わったときだけ呼ぶ。写真・ミシン目・押印はそのまま置いておく。
@@ -570,7 +573,7 @@ function renderText(){
   const m = metrics();
   fillBar(m);
   fillBand(m);
-  updateStampState();
+  updateCreateState();
   return m;
 }
 
@@ -1017,9 +1020,13 @@ function bindCell(cell, m){
 const LOAD_MAX_PX = 4096;
 
 function loadFiles(files, startIndex){
-  [...files].filter(f=>f.type.startsWith('image/'))
-    .slice(0, countOf() - startIndex)
-    .forEach((file, n)=> loadFile(file, startIndex + n));
+  const photos = [...files].filter(f=>f.type.startsWith('image/'));
+  const count = countOf();
+  // 枠を指定しない追加では空き枠だけを埋める。枠を押した場合は指定位置から入れ替えられる。
+  for(let i = startIndex ?? 0, n = 0; i < count && n < photos.length; i++){
+    if(startIndex === null && state.images[i]) continue;
+    loadFile(photos[n++], i);
+  }
 }
 
 function loadFile(file, index){
@@ -1069,8 +1076,12 @@ function releaseImage(img){
   if(img && img.src.startsWith('blob:')) URL.revokeObjectURL(img.src);
 }
 
+addPhotosBtn.addEventListener('click', ()=>{
+  activeSlot = null;
+  fileInput.click();
+});
 fileInput.addEventListener('change', e=>{
-  if(activeSlot !== null) loadFiles(e.target.files, activeSlot);
+  loadFiles(e.target.files, activeSlot);
   fileInput.value = '';
 });
 
@@ -1121,12 +1132,10 @@ function setAvatar(url){
   img.src = url;
 }
 
-// 使い方は初めての人に開いて出す。一度閉じた人には次からも閉じたまま出す
-// （毎回たたみ直させないため）。覚えるのはこの端末のブラウザの中だけ
 const HOWTO_KEY = 'ryokozuki-howto';
 const howto = document.getElementById('howto');
 function restoreHowto(){
-  try{ howto.open = localStorage.getItem(HOWTO_KEY) !== 'closed'; }catch(e){}
+  try{ howto.open = localStorage.getItem(HOWTO_KEY) === 'open'; }catch(e){}
 }
 howto.addEventListener('toggle', ()=>{
   try{ localStorage.setItem(HOWTO_KEY, howto.open ? 'open' : 'closed'); }catch(e){}
@@ -1247,9 +1256,10 @@ function renderSheets(){
     const b = document.createElement('button');
     b.type = 'button';
     b.textContent = `${i+1}枚目`;
+    if(i === sheetIndex) b.setAttribute('aria-current', 'true');
     b.addEventListener('click', ()=>{ if(i !== sheetIndex) openSheet(i); });
     tab.appendChild(b);
-    // 消せるのは開いている組だけ。増やす ＋ と同じ並びに置いて、対になる操作だと見せる
+    // 消せるのは開いている組だけ。
     if(i === sheetIndex && sheets.length > 1){
       const x = document.createElement('button');
       x.type = 'button';
@@ -1265,10 +1275,8 @@ function renderSheets(){
   if(sheets.length < MAX_SHEETS){
     const add = document.createElement('button');
     add.type = 'button';
-    add.className = 'sheet-tab';
-    add.textContent = '＋';
-    add.title = '作る画像を増やす';
-    add.setAttribute('aria-label', '作る画像を増やす');
+    add.className = 'sheet-add';
+    add.innerHTML = '<span aria-hidden="true">＋</span> 出力画像を追加';
     add.addEventListener('click', addSheet);
     sheetRow.appendChild(add);
   }
@@ -1282,14 +1290,10 @@ function renderControls(){
     b.className = 'layout-btn' + (state.layout === L.id ? ' active' : '');
     b.innerHTML = layoutIcon(L) + `<small>${L.count}枚</small>`;
     b.setAttribute('aria-label', `${L.count}枚のレイアウト`);
+    b.setAttribute('aria-pressed', String(state.layout === L.id));
     b.addEventListener('click', ()=> setState('layout', L.id));
     layoutRow.appendChild(b);
   });
-  updateHint();
-}
-
-function updateHint(){
-  hint.textContent = `写真${countOf()}枚と名前がそろうと押せます`;
 }
 
 function setState(key, value){
@@ -1351,10 +1355,11 @@ function createProblems(){
 
 // 押される前からエラーを出すと急かしているように見えるので、一度押されてから出す
 let showErrors = false;
-function updateStampState(){
+function updateCreateState(){
   const p = createProblems();
   createBtn.classList.toggle('ready', p.length === 0);
   if(showErrors && !p.length) showErrors = false;
+  createHint.hidden = !p.length || showErrors;
   createError.innerHTML = showErrors ? p.map(t=>`<span>${t}</span>`).join('') : '';
   nameInput.classList.toggle('bad', showErrors && !nameInput.value.trim());
   grid.classList.toggle('show-missing', showErrors);
@@ -1581,9 +1586,8 @@ function updateShotNote(){
 createBtn.addEventListener('click', ()=>{
   if(createProblems().length){
     showErrors = true;
-    updateStampState();
-    createBtn.animate([{transform:'rotate(-8deg) translateX(0)'},{transform:'rotate(-8deg) translateX(-4px)'},{transform:'rotate(-8deg) translateX(4px)'},{transform:'rotate(-8deg) translateX(0)'}],{duration:220});
-    createError.scrollIntoView({block:'nearest', behavior:'smooth'});
+    updateCreateState();
+    createError.scrollIntoView({block:'nearest', behavior:REDUCED_MOTION ? 'instant' : 'smooth'});
     return;
   }
   // 押した瞬間に全部の組を作る。押印もここで押し直すので、プレビューと食い違わない

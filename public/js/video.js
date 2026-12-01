@@ -112,6 +112,7 @@ const $ = id => document.getElementById(id);
 const stage = $('stage'), sctx = stage.getContext('2d');
 const listEl = $('list'), hintEl = $('hint'), createBtn = $('createBtn');
 const fileInput = $('fileInput'), dropEl = $('drop');
+const addBtn = $('addBtn'), loadNote = $('loadNote');
 
 // -- 写真1枚ずつの切り出し --------------------------------------------------
 
@@ -263,18 +264,25 @@ let pendingItems = [], pendingCount = 0;
 
 function addFiles(files){
   const list = [...files].filter(f => f.type.startsWith('image/'));
-  if(!list.length) return;
+  if(!list.length){
+    if(files.length && !pendingCount) loadNote.textContent = '画像ファイルを選んでください。';
+    return;
+  }
   // 置き場所を先に確保する。onload の中で push すると読み込みが終わった順に並び、
   // 選んだ順が崩れる（大きい画像が後ろへ回る）
   const items = list.map(file => ({file, img:null, url:'', name:file.name, cells:[], layout:null, code:null}));
   pendingItems.push(...items);
   pendingCount += items.length;
+  loadNote.textContent = '画像を読み込み中…';
   updateZipAction();
   createBtn.disabled = true;
   const done = ()=>{
     if(--pendingCount) return;
-    state.items.push(...pendingItems.filter(it => it.img));
+    const loaded = pendingItems.filter(it => it.img);
+    const failed = pendingItems.length - loaded.length;
+    state.items.push(...loaded);
     pendingItems = [];
+    loadNote.textContent = failed ? `${failed}枚の画像を読み込めませんでした。` : '';
     if(!handOrdered) sortByCode();
     for(const it of state.items) if(it.code) it.name = codeName(it, state.items);
     render();
@@ -296,7 +304,7 @@ function addFiles(files){
   });
 }
 
-$('addBtn').addEventListener('click', ()=> fileInput.click());
+addBtn.addEventListener('click', ()=> fileInput.click());
 fileInput.addEventListener('change', ()=>{ addFiles(fileInput.files); fileInput.value = ''; });
 
 dropEl.addEventListener('dragover', e=>{ e.preventDefault(); dropEl.classList.add('dragover'); });
@@ -331,12 +339,13 @@ let savingZip = false, zipFailed = false, recording = false;
 
 function updateZipAction(){
   const count = state.items.length;
+  $('zipActions').hidden = !count && !savingZip;
   $('renameBtn').disabled = !count || !!pendingCount || savingZip;
   const note = $('renameHint');
   note.classList.toggle('bad', zipFailed && !savingZip);
   if(savingZip) note.textContent = 'ZIPを作成中…';
   else if(pendingCount) note.textContent = '画像を読み込み中…';
-  else if(!zipFailed) note.textContent = count ? `${count}枚をZIPにまとめます` : '画像を追加すると保存できます';
+  else if(!zipFailed) note.textContent = count ? `${count}枚をZIPにまとめます` : '';
 }
 
 $('renameBtn').addEventListener('click', async ()=>{
@@ -521,6 +530,8 @@ function render(){
     `<button type="button" data-key="mode" data-val="${m.id}" class="${state.mode === m.id ? 'active' : ''}">${m.label}</button>`).join('');
 
   const list = slides();
+  $('videoActions').hidden = !list.length && !recording;
+  addBtn.classList.toggle('primary-action', !state.items.length);
   // 見せ方や並びを変えるとコマ数が変わるので、見ている位置を範囲内に収め直す
   state.frame = list.length ? Math.min(state.frame, list.length - 1) : 0;
   const now = list[state.frame];
@@ -533,7 +544,7 @@ function render(){
   $('frameCount').textContent = `${state.frame + 1} / ${list.length}`;
   $('stageNote').textContent = now
     ? `${now.name}：${now.what}　／　全体で${list.length}コマ・${(list.length + TAIL)*state.sec}秒（最後のコマは1コマ分長め）`
-    : '画像を追加すると、ここに1コマ目が出ます';
+    : '';
   createBtn.disabled = !list.length || !!pendingCount || recording;
 }
 

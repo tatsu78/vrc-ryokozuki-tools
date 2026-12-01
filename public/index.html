@@ -24,20 +24,20 @@
 <body>
 
 <header>
-  <h1>旅行好き写真<span>画像作成ツール(β)</span></h1>
-  <p>#VRC旅行好き集会 向けの投稿画像作成ツールです。<br>写真やテキストをまとめて画像として生成できます。<br>データはローカルで処理され、外部に送信されません。</p>
+  <h1>旅行好き写真画像作成ツール</h1>
+  <p>写真を搭乗券風の画像にまとめて、#VRC旅行好き写真 に投稿できます。</p>
 </header>
 
 <main>
-  <details class="howto" id="howto" open>
+  <details class="howto" id="howto">
     <summary>使い方</summary>
     <ol>
       <li>名前を入れます（必須）。アイコン・X の ID は任意です</li>
-      <li>枠をタップして写真を選びます。まとめて選べます</li>
+      <li><b>写真を追加</b>で空いている枠に写真を入れます。枠を押して個別に選ぶこともできます</li>
       <li>写真の右下のボタンでトリミング、左下のボタンで<b>切り抜く／全体を見せる</b>の切り替え、右上の <b>✕</b> で削除できます</li>
       <li><b>メモ</b>（推奨）で画像にテキストを埋め込めます</li>
-      <li>プレビューの上の <b>＋</b> で複数枚同時に編集できます</li>
-      <li><b>作成</b>ボタンで画像を作成します</li>
+      <li><b>出力画像を追加</b>で、同じ投稿に載せる画像を増やせます</li>
+      <li><b>画像を作成</b>を押すと、すべての出力画像をまとめて作成します</li>
     </ol>
     <p class="note">※ 作成後に表示される<b>メモをコピー</b>でハッシュタグと一緒にコピーできます（PCにおすすめ）</p>
     <p class="note">※ 並べ替え自動化のため、作成日時と何枚目かを右下に模様として入れています</p>
@@ -51,10 +51,10 @@
         <button type="button" id="avatarBtn" class="avatar-btn" title="アイコンを選ぶ（任意）" aria-label="アイコンを選ぶ（任意）"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.2" r="4.2"/><path d="M3.6 22a8.4 8.4 0 0 1 16.8 0z"/></svg></button>
         <small aria-hidden="true">アイコン</small>
       </span>
-      <input id="nameInput" type="text" maxlength="40" placeholder="名前（必須）">
+      <input id="nameInput" type="text" maxlength="40" placeholder="名前（必須）" aria-label="名前（必須）">
       <div class="id-field">
         <span aria-hidden="true">@</span>
-        <input id="xidInput" type="text" maxlength="15" placeholder="X の ID（任意）"
+        <input id="xidInput" type="text" maxlength="15" placeholder="X の ID（任意）" aria-label="X の ID（任意）"
                autocapitalize="off" autocorrect="off" spellcheck="false">
       </div>
     </div>
@@ -66,30 +66,32 @@
        2枚目を作る。タブから下のカードの中だけが、組を切り替えると入れ替わる -->
   <div class="sheet-tabs" id="sheetRow"></div>
   <div class="panel-frame">
+    <div class="photo-actions">
+      <button type="button" id="addPhotosBtn" aria-describedby="addPhotosNote">写真を追加</button>
+      <span id="addPhotosNote">複数選択できます</span>
+    </div>
     <div class="grid" id="grid"></div>
     <p class="formats">JPEG・PNG に対応（HEIC は一部環境のみ）</p>
+
+    <p class="controls-label">レイアウト</p>
+    <div class="controls" id="layoutRow"></div>
 
     <div class="inputs">
       <!-- maxlength は「文字数」で数えるので、半角だけの場合に備えて上限は半角ぶん（全角125文字＝半角250文字）で取る。
            全角で書いた場合の上限は文字数カウンタと折り返しで示す -->
-      <textarea id="caption" maxlength="250" rows="5" placeholder="メモ（推奨・全角125文字・5行まで）"></textarea>
+      <textarea id="caption" maxlength="250" rows="5" placeholder="メモ（推奨・全角125文字・5行まで）" aria-label="画像に載せるメモ"></textarea>
       <div class="counter" id="counter"></div>
     </div>
-
-    <p class="controls-label">レイアウト</p>
-    <div class="controls" id="layoutRow"></div>
   </div>
 
-  <button class="stamp-btn" id="createBtn">
-    作成
-    <small>CREATE</small>
-  </button>
+  <button type="button" class="create-btn" id="createBtn" aria-describedby="createHint createError">画像を作成</button>
+  <p class="hint" id="createHint">名前と、各レイアウトに必要な写真を入れてください。</p>
   <p class="create-error" id="createError" role="alert"></p>
-  <p class="hint"></p>
 </main>
 
 <footer>
-  出力は2048×2048のJPEG。名前とアイコンはこの端末にだけ保存されます。
+  写真とメモは端末内で処理されます。出力は2048×2048のJPEGです。<br>
+  名前・XのID・アイコンはこの端末に保存されます。
   <small><a href="video.html" id="videoLink">© 2026 VRC旅行好き集会</a></small>
 </footer>
 

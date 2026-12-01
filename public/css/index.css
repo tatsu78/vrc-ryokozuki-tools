@@ -13,24 +13,22 @@
     --ui-mut:#a29c8c;
     --teal:#3e7c74;
     --stamp:#c1442d;
+    --create-bg:#a83e29;
   }
   *{box-sizing:border-box;}
   html,body{margin:0;padding:0;}
   body{
-    background:
-      radial-gradient(circle, rgba(241,237,225,0.05) 1px, transparent 1px) 0 0/16px 16px,
-      var(--ui-bg);
+    background:var(--ui-bg);
     color:var(--ui-text);
     font-family:'Zen Kaku Gothic New', sans-serif;
     min-height:100vh;
     display:flex;
     flex-direction:column;
     align-items:center;
-    padding:32px 16px 64px;
+    padding:24px 16px 48px;
   }
-  header{max-width:640px;text-align:center;margin-bottom:24px;}
-  h1{font-weight:900;font-size:clamp(28px,6vw,40px);letter-spacing:0.02em;margin:0 0 8px;}
-  h1 span{color:var(--stamp);display:inline-block;}
+  header{width:100%;max-width:560px;margin-bottom:16px;}
+  h1{font-weight:700;font-size:clamp(22px,6vw,32px);line-height:1.35;margin:0 0 8px;}
   header p{color:var(--ui-mut);font-size:14px;line-height:1.7;margin:0;}
   main{width:100%;max-width:560px;}
 
@@ -39,7 +37,7 @@
     background:var(--ui-card);
     border:1px solid var(--ui-line);
     border-radius:10px;
-    margin-bottom:14px;
+    margin-bottom:16px;
     font-size:13px;
   }
   .howto summary{
@@ -63,11 +61,17 @@
     background:var(--ui-card);
     border:1px solid var(--ui-line);
     border-radius:10px;
-    /* 下だけ広いのは、いちばん下に来る「レイアウト」のボタンが、カードの縁に
-       近すぎて詰まって見えるため。中の区切り（見出しの上下）が18pxなので、それに揃える */
-    padding:12px 12px 18px;
-    box-shadow:0 20px 40px -12px rgba(0,0,0,0.6);
+    padding:12px;
   }
+  .photo-actions{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:12px;}
+  .photo-actions button{
+    min-height:44px;padding:8px 16px;border:1px solid var(--ui-text);border-radius:6px;
+    background:var(--ui-text);color:var(--ui-bg);font:inherit;font-size:14px;font-weight:700;cursor:pointer;
+  }
+  .photo-actions button:disabled{
+    background:transparent;color:var(--ui-mut);border-color:var(--ui-line);cursor:default;
+  }
+  .photo-actions span{color:var(--ui-mut);font-size:12px;}
   /* 出力と同じ比率の台紙。中身の寸法はJSで割合へ変換する */
   .grid{
     position:relative;
@@ -75,7 +79,6 @@
     background:var(--blue);
     overflow:hidden;
     border-radius:2px;
-    box-shadow:0 2px 12px rgba(0,0,0,0.45);
     container-type:inline-size; /* 文字サイズを cqw で出力と同じ比率にする */
   }
 
@@ -107,7 +110,7 @@
     position:absolute;inset:0;
     display:flex;align-items:center;justify-content:center;
     flex-direction:column;gap:4px;
-    color:var(--ink);opacity:0.5;font-size:12px;
+    color:var(--ink);opacity:0.7;font-size:12px;
   }
   .cell .plus b{font-size:24px;font-weight:400;line-height:1;}
   /* 空き枠の番号は左上に置き、中央の写真追加操作と分ける */
@@ -321,10 +324,10 @@
     font-size:11px;letter-spacing:0.08em;margin:18px 0 -4px;
   }
   /* 共通の投稿者欄は、組ごとに切り替わるカードの外に置く */
-  .who-block{margin:0 0 14px;}
+  .who-block{margin:0 0 16px;}
   /* 対象を切り替えるタブはカードに接続し、レイアウト選択ボタンと区別する */
   .sheet-tabs{
-    display:flex;gap:4px;padding:0 10px;
+    display:flex;flex-wrap:wrap;gap:4px;align-items:end;
     margin-bottom:-1px;            /* カードの上の枠線に、タブの下の枠線を重ねる */
     position:relative;z-index:1;   /* 重ねたところをタブ側が上書きできるように */
   }
@@ -341,10 +344,13 @@
   /* タブの中身（名前と ✕）は枠を持たず、タブの色と字をそのまま継ぐ */
   .sheet-tab > button{
     border:0;background:none;color:inherit;font:inherit;cursor:pointer;
-    padding:7px 14px;
+    padding:8px 10px;
   }
-  /* ＋ は中身を持たないので、自分が余白を持つ */
-  button.sheet-tab{padding:7px 14px;cursor:pointer;}
+  .sheet-add{
+    margin:0 0 4px auto;padding:4px 8px;min-height:32px;
+    background:transparent;color:var(--ui-text);border:1px solid var(--ui-line);border-radius:6px;
+    font:inherit;font-size:12px;cursor:pointer;
+  }
   /* 削除対象が分かるよう、開いている組のタブ内に置く */
   .sheet-tab > .tab-close{
     padding:7px 11px 7px 3px;margin-left:-9px;
@@ -363,21 +369,16 @@
     margin:10px 0 0;color:var(--ui-mut);font-size:12px;line-height:1.7;
   }
 
-  .stamp-btn{
-    margin:28px auto 0;
-    display:flex;flex-direction:column;align-items:center;justify-content:center;
-    width:112px;height:112px;border-radius:50%;
-    border:3px solid var(--stamp);color:var(--stamp);background:transparent;
-    font-family:'Zen Kaku Gothic New',sans-serif;font-weight:900;font-size:15px;
-    letter-spacing:0.1em;transform:rotate(-8deg);cursor:pointer;
-    transition:transform 0.12s ease, background 0.12s ease, color 0.12s ease;
+  .create-btn{
+    display:block;width:100%;min-height:48px;margin-top:16px;padding:8px 16px;
+    border:1px solid var(--ui-line);border-radius:8px;background:var(--ui-card);color:var(--ui-text);
+    font:inherit;font-size:15px;font-weight:700;cursor:pointer;
   }
-  .stamp-btn small{font-weight:500;font-size:10px;letter-spacing:0.05em;margin-top:2px;}
-  .stamp-btn:active{transform:rotate(-8deg) scale(0.94);}
-  .stamp-btn.ready{background:var(--stamp);color:var(--paper);}
-  .hint{text-align:center;color:var(--ui-mut);font-size:12px;margin-top:10px;}
+  .create-btn.ready{border-color:transparent;background:var(--create-bg);color:var(--paper);}
+  .hint{text-align:center;color:var(--ui-mut);font-size:12px;margin:8px 0 0;}
   /* 作れない理由。押されるまでは出さない */
-  .create-error{margin:14px 0 0;text-align:center;}
+  .create-error{margin:8px 0 0;text-align:center;}
+  .create-error:empty{display:none;}
   .create-error span{
     display:block;color:#f0a08c;font-size:13px;line-height:1.7;
   }
@@ -385,7 +386,7 @@
   .inputs input.bad{border-color:var(--stamp);}
   /* 足りていない枠を赤い破線で示す */
   .grid.show-missing .cell:not(.has-img){outline-color:var(--stamp);outline-width:2px;}
-  footer{margin-top:40px;color:#5c5848;font-size:11px;text-align:center;max-width:480px;line-height:1.6;}
+  footer{margin-top:32px;color:var(--ui-mut);font-size:11px;text-align:center;max-width:480px;line-height:1.6;}
   footer small{display:block;margin-top:8px;font-size:inherit;}
   /* 動画作成ツールへの入り口。押すと行くかどうかを訊くので、見た目は普通の著作権表示のまま */
   footer small a{color:inherit;text-decoration:none;}

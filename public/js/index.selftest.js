@@ -205,7 +205,7 @@ function selftest(){
     state.layout = 'p4';
     state.images = [fake(3000,2000), null, null, null];
     renderPreview();
-    console.assert(!cellAt(0).querySelector('.plus'), '写真の入った枠に「タップして追加」が残っている');
+    console.assert(!cellAt(0).querySelector('.plus'), '写真の入った枠に「写真を追加」が残っている');
     console.assert(numAt(1) === '2', '1枚入れたあとの空き枠が2枚目になっていない', numAt(1));
     // 消したぶんは繰り上がるので、番号も繰り上がって前から並び直すこと
     removeImage(0);
@@ -718,19 +718,22 @@ function selftest(){
   [captionInput.value, nameInput.value, xidInput.value] = keep;
   if(keepAvatar) setAvatar(keepAvatar);   // 試しに入れたアイコンを、元のものへ戻す
   renderControls(); renderPreview(); updateCounter();
-  // 使い方。初めての人には開いて出し、一度閉じた人には閉じたまま出すこと
+  // 使い方は初回は閉じて出し、次からは最後の開閉状態を復元する。
   {
     const keepHowto = (()=>{ try{ return localStorage.getItem(HOWTO_KEY); }catch(e){ return null; } })();
     try{
       localStorage.setItem(HOWTO_KEY, 'closed'); restoreHowto();
       console.assert(!howto.open, '閉じたと覚えているのに、次も開いてしまう');
       localStorage.removeItem(HOWTO_KEY); restoreHowto();
-      console.assert(howto.open, '初めての人に使い方が開いて出ない');
+      console.assert(!howto.open, '初めての人に使い方が開いて出る');
       // details の toggle は非同期に飛ぶので、ここでは自分で鳴らして中身を見る
       howto.open = false; howto.dispatchEvent(new Event('toggle'));
       console.assert(localStorage.getItem(HOWTO_KEY) === 'closed', '閉じたことを覚えていない');
       howto.open = true; howto.dispatchEvent(new Event('toggle'));
       console.assert(localStorage.getItem(HOWTO_KEY) === 'open', '開き直したことを覚えていない');
+      howto.open = false;
+      restoreHowto();
+      console.assert(howto.open, '開いたと覚えているのに、次は閉じてしまう');
       if(keepHowto === null) localStorage.removeItem(HOWTO_KEY);
       else localStorage.setItem(HOWTO_KEY, keepHowto);
       restoreHowto();
